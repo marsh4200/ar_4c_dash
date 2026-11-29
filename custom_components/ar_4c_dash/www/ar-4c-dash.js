@@ -29,6 +29,7 @@ const LINE = {
   sunup: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0M12 4v4M9.5 6.5L12 4l2.5 2.5M4.5 13l1.6.9M19.5 13l-1.6.9"/>',
   sundn: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0M12 4v4M9.5 5.5L12 8l2.5-2.5M4.5 13l1.6.9M19.5 13l-1.6.9"/>',
   garage: '<path d="M3 10.5L12 4l9 6.5V20H3z"/><path d="M6.5 20v-8h11v8M6.5 14.7h11M6.5 17.4h11"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   icons: '<circle cx="7.5" cy="7.5" r="3.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><path d="M7.5 13.5l4 6.5h-8z"/><circle cx="16.5" cy="16.5" r="3.5"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   rooms: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
@@ -547,7 +548,7 @@ svg{flex:none}
 .bgt{position:relative}.bgt.up i{display:grid;place-items:center;border:1.5px dashed rgba(255,255,255,.3);background:rgba(255,255,255,.04)}.bgt.up i svg{width:22px;height:22px}.bgt .tdel{position:absolute;top:-5px;right:-5px;width:20px;height:20px;border-radius:50%;background:#3a3438;display:grid;place-items:center}.bgt .tdel svg{width:11px;height:11px}
 .hsc{padding:0 16px 4px;margin-top:auto}.hsc+.bot{margin-top:0}
 .ib.hid{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;-webkit-tap-highlight-color:transparent}
-.ib.gear{animation:gearIn .35s ease-out}@keyframes gearIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.shx{display:flex;align-items:center;gap:6px}
 .ppl{display:flex;gap:14px;padding:14px 20px 2px;overflow-x:auto;scrollbar-width:none;flex:none}
 .pp{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:48px;opacity:.5;filter:grayscale(1);transition:opacity .4s,filter .4s}
 .pp.home{opacity:1;filter:none}
@@ -1170,7 +1171,7 @@ class Ar4cDash extends HTMLElement {
       ? '<div class="room two" data-act="rooms"><span class="hm">' + esc(this.hm.name) + '</span><span class="rn">' + this.roomName() + line("down") + "</span></div>"
       : '<div class="room" data-act="rooms">' + this.roomName() + line("down") + "</div>";
     return (
-      '<div class="top"><div class="ib" data-act="menu" title="Home Assistant menu">' + MENU + "</div>" + roomEl + '<div class="sp"></div>' + (this.gearUntil > Date.now() ? '<div class="ib gear" data-act="settings">' + line("icons") + "</div>" : '<div class="ib hid" data-act="gtap"></div>') + "</div>" +
+      '<div class="top"><div class="ib" data-act="menu" title="Home Assistant menu">' + MENU + "</div>" + roomEl + '<div class="sp"></div>' + '<div class="ib" data-act="settings" title="Settings">' + line("gear") + "</div>" + "</div>" +
       '<div class="hero"><div class="clock"><div class="t">' + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) + '</div><div class="d">' + now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) + (wtxt ? "<i>" + esc(wtxt) + "</i>" : "") + "</div></div>" + this.statusHtml() + "</div>" + this.peopleHtml() +
       (this.empty ? '<div class="empty" style="margin-top:auto">' + (this.admin ? 'Nothing set up yet.<br><br><span class="pill" style="display:inline-flex" data-act="setup">' + line("rooms") + "Set up rooms</span>" : "Nothing set up yet. Ask the person who looks after Home Assistant to set up the 4C Dash.") + "</div>" : '<div class="grid">' + (g || '<div class="empty" style="grid-column:1/-1">Nothing set up for this room yet.</div>') + "</div>") +
       (this.houseScenes && this.houseScenes.length && !this.empty ? '<div class="chips hsc">' + this.houseScenes.map((e) => '<div class="chip dot sc" data-act="scene" data-e="' + esc(e) + '"><i></i>' + esc(this.name(e)) + "</div>").join("") + "</div>" : "") +
@@ -2421,9 +2422,10 @@ class Ar4cDash extends HTMLElement {
       });
       return '<div class="sheet"><div class="shh"><b>Rooms</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' + h + "</div></div>";
     }
-    const tab = this.setTab || "icons";
-    let h = '<div class="chips" style="padding:0 4px 4px"><div class="chip' + (tab === "icons" ? " on" : "") + '" data-act="stab" data-v="icons">Icons</div><div class="chip' + (tab === "look" ? " on" : "") + '" data-act="stab" data-v="look">Look</div>' + (this.admin ? '<div class="chip' + (tab === "setup" ? " on" : "") + '" data-act="stab" data-v="setup">Setup</div>' : "") + "</div>";
-    if (tab === "setup" && this.admin) return '<div class="sheet"><div class="shh"><b>Settings</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' + h + this.setupHtml() + "</div>" + (this.pick ? this.pickHtml() : "") + (this.logoPick ? this.logoPickHtml() : "") + "</div>";
+    // the gear opens Look only; 12 quick taps just left of the close cross unlock Icons and Setup
+    const tab = this.setOpen ? this.setTab || "look" : "look";
+    let h = this.setOpen ? '<div class="chips" style="padding:0 4px 4px"><div class="chip' + (tab === "look" ? " on" : "") + '" data-act="stab" data-v="look">Look</div><div class="chip' + (tab === "icons" ? " on" : "") + '" data-act="stab" data-v="icons">Icons</div>' + (this.admin ? '<div class="chip' + (tab === "setup" ? " on" : "") + '" data-act="stab" data-v="setup">Setup</div>' : "") + "</div>" : "";
+    if (tab === "setup" && this.admin) return '<div class="sheet">' + this.setHead() + '<div class="shb">' + h + this.setupHtml() + "</div>" + (this.pick ? this.pickHtml() : "") + (this.logoPick ? this.logoPickHtml() : "") + "</div>";
     if (tab === "icons") {
       h += '<div class="hint" style="text-align:left;padding:4px 4px 2px">An icon you change here changes on every phone.</div>';
       // the Utilities 3D slider's sections come after the home buttons
@@ -2461,7 +2463,7 @@ class Ar4cDash extends HTMLElement {
         const z = Math.round(Math.max(1, Math.min(1.5, Number(this.conf.statusScale || 1))) * 100);
         h += '<div class="setrow" style="flex-wrap:wrap"><span class="lbl">Top right size</span><span class="lbl" data-zv style="margin-left:auto">' + z + '%</span><input type="range" class="rng" data-in="ssize" min="100" max="150" step="5" value="' + z + '"></div>';
       }
-      if (this.admin) h += this.brandSetupHtml();
+      if (this.admin && this.setOpen) h += this.brandSetupHtml();
       h += '<div class="lbl" style="padding:6px 4px">Background</div><div class="bgs">';
       const bt = (v, img, l) => (h += '<div class="bgt' + ((this.P.bg || "") === v ? " on" : "") + '" data-act="bg" data-v="' + esc(v) + '"><i style="background-image:url(&quot;' + esc(img) + '&quot;)"></i><small>' + esc(l) + "</small></div>");
       bt("", this.url(this.room().image) || this.url(this.rc.houseImage) || BASE + "/backgrounds/thumbs/villa.jpg", "As set up");
@@ -2471,7 +2473,10 @@ class Ar4cDash extends HTMLElement {
       Object.keys(PRESETS).forEach((k) => bt("preset:" + k, BASE + "/backgrounds/thumbs/" + PRESETS[k], BG_NAMES[k] || k));
       h += "</div>";
     }
-    return '<div class="sheet"><div class="shh"><b>Settings</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' + h + "</div>" + (this.logoUp ? '<div class="pick">' + this.upHtml() + "</div>" : "") + "</div>";
+    return '<div class="sheet">' + this.setHead() + '<div class="shb">' + h + "</div>" + (this.logoUp ? '<div class="pick">' + this.upHtml() + "</div>" : "") + "</div>";
+  }
+  setHead() {
+    return '<div class="shh"><b>Settings</b><div class="shx"><div class="ib hid" data-act="stap"></div><div class="ib" data-act="close">' + line("x") + "</div></div></div>";
   }
   upList(kind) {
     return this._hass.callWS({ type: "ar_4c_dash/logo", op: "list", kind }).then((r) => { this.up[kind] = (r && r.logos) || []; this._render(true); }).catch(() => {});
@@ -3186,15 +3191,14 @@ class Ar4cDash extends HTMLElement {
       case "go": this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
       case "back": if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
       case "rooms": this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
-      case "gtap": {
-        // the settings button stays hidden from guests: 10 quick taps where it sits show it for 20 seconds
+      case "stap": {
+        // Icons and Setup stay hidden from guests: 12 quick taps just left of the close cross unlock them
+        if (this.setOpen) return;
         const now = Date.now();
-        this.gTaps = now - (this.gLast || 0) < 1500 ? (this.gTaps || 0) + 1 : 1;
-        this.gLast = now;
-        if (this.gTaps < 10) return;
-        this.gTaps = 0; this.gearUntil = now + 20000;
-        clearTimeout(this._gearT);
-        this._gearT = setTimeout(() => { this.gearUntil = 0; this._render(true); }, 20000);
+        this.sTaps = now - (this.sLast || 0) < 1500 ? (this.sTaps || 0) + 1 : 1;
+        this.sLast = now;
+        if (this.sTaps < 12) return;
+        this.sTaps = 0; this.setOpen = true;
         break;
       }
       case "up-del": {
@@ -3206,7 +3210,7 @@ class Ar4cDash extends HTMLElement {
         this._hass.callWS({ type: "ar_4c_dash/logo", op: "delete", kind, url: v }).catch(() => {});
         break;
       }
-      case "settings": this.upList("icon"); this.upList("bg"); clearTimeout(this._gearT); this.gearUntil = 0; this.sheet = "settings"; this._sheetIn = true; this.icOpen = this.icOpen || this.cats()[0]; break;
+      case "settings": this.upList("icon"); this.upList("bg"); this.setOpen = false; this.sTaps = 0; this.setTab = "look"; this.sheet = "settings"; this._sheetIn = true; this.icOpen = this.icOpen || this.cats()[0]; break;
       case "close": if (this.dirty) this._toast("Setup not saved"); this.tdraft = null; this.sdraft = null; this.delAsk = false; this.sheet = null; this.draft = null; this.dirty = false; this.pick = null; break;
       case "room": this.ri = Number(v); this.P.room = this.ri; this.sheet = null; this.cl = null; this._save(); this.libOpen = null; if (this.wv) this.wv.view = null; if (this.page !== "home" && this.cats().indexOf(this.page) < 0) this.page = "home"; break;
       case "roomoff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); } this._toast(room.name + ": lights off"); break;
@@ -3347,7 +3351,7 @@ class Ar4cDash extends HTMLElement {
       case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, home: this.homeId() }).catch(() => {}); this._toast("Mute"); return;
       case "stab": this.setTab = v; if (v === "setup") this.draftStart(); break;
       case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); return;
-      case "setup": this.sheet = "settings"; this._sheetIn = true; this.setTab = "setup"; this.draftStart(); break;
+      case "setup": this.sheet = "settings"; this._sheetIn = true; this.setOpen = true; this.setTab = "setup"; this.draftStart(); break;
       case "s-open": this.sOpen = this.sOpen === Number(v) ? null : Number(v); this.delArm = null; break;
       case "s-add": this.draft.rooms.push({ name: "Room " + (this.draft.rooms.length + 1), lights: [], climate: [], music: [], watch: [], shades: [], scenes: [] }); this.sOpen = this.draft.rooms.length - 1; this.dirty = true; break;
       case "s-del": { const i = Number(v); if (this.delArm !== i) { this.delArm = i; break; } this.draft.rooms.splice(i, 1); this.delArm = null; this.sOpen = null; this.dirty = true; break; }
