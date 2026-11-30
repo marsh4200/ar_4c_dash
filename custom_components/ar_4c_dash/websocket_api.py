@@ -48,7 +48,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
-from . import listen, routines, watch
+from . import listen, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
@@ -266,7 +266,7 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(st, dict) or st.get("t") not in watch.STEP_TYPES:
             continue
         x: dict[str, Any] = {"t": st["t"]}
-        for k in ("e", "offE"):
+        for k in ("e", "offE", "via"):
             if _ent(st.get(k)):
                 x[k] = st[k]
         for k in ("v", "offV", "label"):
@@ -276,6 +276,10 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
             x["s"] = max(0, min(30, float(st["s"])))
         if st.get("off") is False:
             x["off"] = False
+        if st["t"] == "vol":
+            x["m"] = st.get("m") if st.get("m") in watch.VOL_MODES else "set"
+            if isinstance(st.get("n"), (int, float)) and not isinstance(st.get("n"), bool):
+                x["n"] = max(0, min(100, int(st["n"])))
         if st["t"] == "action" and isinstance(st.get("d"), dict):
             x["d"] = {str(k)[:40]: v for k, v in list(st["d"].items())[:10] if isinstance(v, (str, int, float, bool))}
         steps.append(x)
@@ -406,6 +410,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_watch)
     websocket_api.async_register_command(hass, ws_watch_subscribe)
     websocket_api.async_register_command(hass, ws_listen)
+    websocket_api.async_register_command(hass, ws_step_options)
     websocket_api.async_register_command(hass, ws_homes)
     websocket_api.async_register_command(hass, ws_users)
     routines.async_setup(hass)
@@ -719,3 +724,14 @@ async def ws_listen(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         connection.send_result(msg["id"], res)
     except Exception as err:  # noqa: BLE001
         connection.send_error(msg["id"], "listen", str(err) or "That didn't work")
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/step_options", vol.Required("entity_id"): str, vol.Required("kind"): vol.In(("input", "app", "cmd"))})
+@websocket_api.async_response
+async def ws_step_options(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Setup: what a Watch step can pick for this device (inputs, apps, keys)."""
+    try:
+        connection.send_result(msg["id"], await step_options.options(hass, msg["entity_id"], msg["kind"]))
+    except Exception as err:  # noqa: BLE001
+        connection.send_error(msg["id"], "step_options", str(err) or "Couldn't read that device")

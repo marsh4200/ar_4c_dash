@@ -884,16 +884,38 @@ class Ar4cDash extends HTMLElement {
       } else if ((k === "rname" || k === "rurl") && this.draft && this.draft.rtsp) {
         const c = this.draft.rtsp[Number(t.getAttribute("data-v"))];
         if (c) { c[k === "rname" ? "name" : "url"] = t.value; this.dirty = true; const sv = this.shadowRoot.querySelector('[data-act="s-save"]'); if (sv) { sv.textContent = "Save for everyone"; sv.style.cssText = "justify-content:center;background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent"; } }
-      } else if (this.draft && (k === "sname" || k === "stv" || k === "sts" || k === "stt" || k === "rkind")) {
+      } else if (this.draft && (k === "sname" || k === "stv" || k === "sts" || k === "stt" || k === "rkind" || k === "stm" || k === "stn")) {
         const key = t.getAttribute("data-v").split(":");
         const sc = this.srcAt(key[0] + ":" + key[1]);
         if (k === "sname") sc.name = t.value;
         else if (k === "rkind") { if (sc.remote) sc.remote.kind = t.value; }
         else {
           const st = sc.steps[Number(key[2])];
-          if (k === "stv") st.v = t.value;
+          if (k === "stv" && t.tagName === "SELECT") {
+            if (t.value === "__type") { st._typed = true; this.dirty = true; this._render(true); return; }
+            const kind = st.t === "cmd" ? "cmd" : st.t === "app" ? "app" : "input";
+            const o = ((this._sopt || {})[kind + "|" + st.e] || { opts: [] }).opts.filter((x) => x.v === t.value)[0];
+            st.v = t.value;
+            if (o && o.via) st.via = o.via; else delete st.via;
+            if (o && o.l && o.l !== o.v) st.label = o.l; else delete st.label;
+          } else if (k === "stv") { st.v = t.value; delete st.via; delete st.label; }
           else if (k === "sts") st.s = Math.max(0, Math.min(30, Number(t.value) || 0));
-          else { st.t = t.value; this.dirty = true; this._render(true); return; }
+          else if (k === "stn") st.n = Math.max(0, Math.min(100, Number(t.value) || 0));
+          else if (k === "stm") {
+            const was = st.m || "set"; st.m = t.value;
+            if (t.value === "set" && was !== "set") st.n = 30;
+            else if ((t.value === "up" || t.value === "down") && (was === "set" || was === "mute" || was === "unmute")) st.n = 2;
+            else if (t.value === "mute" || t.value === "unmute") delete st.n;
+            this.dirty = true; this._render(true); return;
+          }
+          else {
+            st.t = t.value;
+            delete st.v; delete st.via; delete st.label; delete st._typed;
+            if (st.t === "vol") { st.m = "set"; st.n = 30; if (st.e && st.e.indexOf("media_player.") !== 0) delete st.e; }
+            else { delete st.m; delete st.n; }
+            if (st.t === "wait") { st.s = st.s || 2; delete st.e; }
+            this.dirty = true; this._render(true); return;
+          }
         }
         this.dirty = true;
         const sv = this.shadowRoot.querySelector('[data-act="s-save"]');
@@ -2621,37 +2643,55 @@ class Ar4cDash extends HTMLElement {
     return h + '<div class="chip" style="border-style:dashed;align-self:flex-start;margin-top:4px" data-act="w-add" data-v="' + i + '">' + line("plus") + "Add source</div>";
   }
   stepHtml(st, key) {
-    const T = [["on", "Turn on"], ["input", "Switch input"], ["app", "Open app"], ["scene", "Run scene / script"], ["wait", "Wait"], ["cmd", "Remote command"], ["press", "Press button"]];
-    let h = '<div class="stp"><select class="inp sel" data-in="stt" data-v="' + key + '">' + T.map((o) => '<option value="' + o[0] + '"' + (o[0] === st.t ? " selected" : "") + ">" + o[1] + "</option>").join("") + (T.some((o) => o[0] === st.t) ? "" : '<option selected value="' + esc(st.t) + '">' + esc(st.t) + "</option>") + "</select>";
-    if (st.t === "wait") h += '<input class="inp" type="number" min="0" max="30" step="1" data-in="sts" data-v="' + key + '" value="' + esc(st.s || 2) + '" style="width:84px"><span class="lbl">seconds</span>';
-    else h += st.e ? '<div class="chip" data-act="s-pick" data-w="w:' + key + '">' + esc(this.name(st.e)) + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + '">' + line("plus") + "Device</div>";
-    if (st.t === "input" || st.t === "app" || st.t === "source" || st.t === "cmd") {
-      const ph = st.t === "cmd" ? "Command" : st.t === "app" ? "App" : "Input";
-      const opts = st.t === "cmd" ? [] : this.stepOpts(st.e);
-      if (opts.length) {
-        // what this device offers: pick from its own list, no typing
-        const cur = st.v || "";
-        h += '<select class="inp sel opts" data-in="stv" data-v="' + key + '">' + '<option value=""' + (cur ? "" : " selected") + ">Choose " + ph.toLowerCase() + "\u2026</option>" +
-          (cur && opts.indexOf(cur) < 0 ? '<option selected value="' + esc(cur) + '">' + esc(cur) + " (not in list now)</option>" : "") +
-          opts.map((x) => '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>";
-      } else {
-        h += '<input class="inp" data-in="stv" data-v="' + key + '" value="' + esc(st.v || "") + '" placeholder="' + ph + '">';
-        if (st.e && st.t !== "cmd") h += '<div class="hint" style="flex-basis:100%;text-align:left;padding:0 4px">' + (this.st(st.e) && ["off", "standby", "unavailable"].indexOf(this.st(st.e).state) >= 0 ? "Switch " + esc(this.name(st.e)) + " on to see its list, or type it." : esc(this.name(st.e)) + " doesn't list its " + (st.t === "app" ? "apps" : "inputs") + ": type it.") + "</div>";
-      }
+    const T = [["on", "Turn on"], ["input", "Switch input"], ["app", "Open app"], ["cmd", "Remote command"], ["vol", "Volume"], ["scene", "Run scene / script"], ["wait", "Wait"], ["press", "Press button"]];
+    const sel = (inKey, list, cur, extra) => '<select class="inp sel' + (extra || "") + '" data-in="' + inKey + '" data-v="' + key + '">' + list.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
+    let h = '<div class="stp">' + sel("stt", T.some((o) => o[0] === st.t) ? T : T.concat([[st.t, st.t]]), st.t);
+    if (st.t === "wait") {
+      const W = [1, 2, 3, 4, 5, 8, 10, 15, 20, 30], cur = st.s == null ? 2 : Number(st.s);
+      return h + sel("sts", (W.indexOf(cur) < 0 ? W.concat([cur]).sort((x, y) => x - y) : W).map((n) => [n, n + (n === 1 ? " second" : " seconds")]), cur) + this.stepTail(key);
     }
-    return h + '<div class="ib sm" data-act="st-up" data-v="' + key + '">' + line("up") + '</div><div class="ib sm" data-act="st-rm" data-v="' + key + '">' + line("x") + "</div></div>";
+    h += st.e ? '<div class="chip" data-act="s-pick" data-w="w:' + key + '">' + esc(this.name(st.e)) + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + '">' + line("plus") + (st.t === "vol" ? "Media player" : "Device") + "</div>";
+    if (st.t === "vol") {
+      const m = st.m || "set";
+      h += sel("stm", [["set", "Set to"], ["up", "Up by"], ["down", "Down by"], ["mute", "Mute"], ["unmute", "Unmute"]], m);
+      if (m === "set") { const P = []; for (let n = 0; n <= 100; n += 5) P.push([n, n + "%"]); const c = st.n == null ? 30 : Math.round(st.n / 5) * 5; h += sel("stn", P, c, " opts"); }
+      else if (m === "up" || m === "down") { const P = []; for (let n = 1; n <= 10; n++) P.push([n, n + (n === 1 ? " step" : " steps")]); h += sel("stn", P, st.n == null ? 1 : Math.min(10, Math.max(1, st.n)), " opts"); }
+      return h + this.stepTail(key);
+    }
+    if (st.t === "input" || st.t === "app" || st.t === "source" || st.t === "cmd") {
+      const kind = st.t === "cmd" ? "cmd" : st.t === "app" ? "app" : "input";
+      const what = kind === "cmd" ? "command" : kind === "app" ? "app" : "input";
+      const r = st.e ? this.stepOpts(st.e, kind) : null;
+      const opts = (r && r.opts) || [];
+      if (!st.e) h += '<div class="hint" style="flex:1;text-align:left;padding:0 4px">Pick the device first</div>';
+      else if (r && r.loading) h += '<div class="hint" style="flex:1;text-align:left;padding:0 4px">Reading ' + esc(this.name(st.e)) + "’s " + what + "s…</div>";
+      else if (opts.length && !st._typed) {
+        const cur = st.v || "", known = opts.some((o) => o.v === cur);
+        h += '<select class="inp sel opts" data-in="stv" data-v="' + key + '"><option value=""' + (cur ? "" : " selected") + ">Choose " + what + "…</option>" +
+          (cur && !known ? '<option selected value="' + esc(cur) + '">' + esc(st.label || cur) + " (not in the list now)</option>" : "") +
+          opts.map((o) => '<option value="' + esc(o.v) + '"' + (o.v === cur ? " selected" : "") + ">" + esc(o.l || o.v) + "</option>").join("") +
+          '<option value="__type">Something else (type it)…</option></select>';
+      } else {
+        h += '<input class="inp" data-in="stv" data-v="' + key + '" value="' + esc(st.v || "") + '" placeholder="' + (kind === "cmd" ? "Command" : kind === "app" ? "App" : "Input") + '">';
+        if (opts.length) h += '<div class="chip" data-act="st-list" data-v="' + key + '">' + line("chevl") + "List</div>";
+      }
+      if (r && r.note) h += '<div class="hint" style="flex-basis:100%;text-align:left;padding:0 4px">' + esc(r.note) + "</div>";
+    }
+    return h + this.stepTail(key);
   }
-  // inputs / apps the picked device offers (media players: source_list,
-  // remotes such as Android TV / Harmony: activity_list); remembered per device,
-  // since most TVs only list them while they're on
-  stepOpts(e) {
-    if (!e) return [];
-    const s = this.st(e), a = (s && s.attributes) || {};
-    const d = e.split(".")[0];
-    const now = d === "remote" ? a.activity_list : d === "media_player" ? a.source_list : null;
-    const seen = this._optSeen || (this._optSeen = {});
-    if (Array.isArray(now) && now.length) seen[e] = now.slice(0, 200).map(String);
-    return seen[e] || [];
+  stepTail(key) { return '<div class="ib sm" data-act="st-up" data-v="' + key + '">' + line("up") + '</div><div class="ib sm" data-act="st-rm" data-v="' + key + '">' + line("x") + "</div></div>"; }
+  // what the picked device offers for a step (Home Assistant reads it: inputs,
+  // the device's input selector, apps, remote / ADB keys, Broadlink codes),
+  // asked once per device and kind while Setup is open
+  stepOpts(e, kind) {
+    const c = this._sopt || (this._sopt = {}), k = kind + "|" + e;
+    if (c[k]) return c[k];
+    c[k] = { loading: true, opts: [] };
+    this._hass.callWS({ type: "ar_4c_dash/step_options", entity_id: e, kind })
+      .then((r) => { c[k] = { opts: (r && r.opts) || [], note: (r && r.note) || "" }; })
+      .catch(() => { c[k] = { opts: [], note: "Couldn’t read " + this.name(e) + ": type it." }; })
+      .then(() => { if (!this.typing()) this._render(true); else this._later = true; });
+    return c[k];
   }
   srcAt(key) { const k = key.split(":").map(Number); return this.draft.rooms[k[0]].sources[k[1]]; }
   logoPickHtml() {
@@ -2721,7 +2761,7 @@ class Ar4cDash extends HTMLElement {
       else if (f === "player" || f === "volume") doms = ["media_player"];
       else {
         const t = (this.srcAt(w[1] + ":" + w[2]).steps[Number(f)] || {}).t;
-        doms = { on: ["media_player", "remote", "switch", "button", "input_button", "light", "fan"], input: ["media_player", "remote", "button", "input_button"], app: ["media_player", "remote", "button"], source: ["media_player", "remote", "button"], scene: ["scene", "script"], cmd: ["remote"], press: ["button", "input_button"] }[t] || ["media_player", "remote", "switch", "button"];
+        doms = { on: ["media_player", "remote", "switch", "button", "input_button", "light", "fan"], input: ["media_player", "remote", "button", "input_button"], app: ["media_player", "remote", "button"], source: ["media_player", "remote", "button"], scene: ["scene", "script"], cmd: ["remote", "media_player"], vol: ["media_player"], press: ["button", "input_button"] }[t] || ["media_player", "remote", "switch", "button"];
       }
     }
     const cSw = k === "climate" && w[0] !== "w" && w[0] !== "h";
@@ -3373,7 +3413,7 @@ class Ar4cDash extends HTMLElement {
       case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, home: this.homeId() }).catch(() => {}); this._toast("Mute"); return;
       case "stab": this.setTab = v; if (v === "setup") this.draftStart(); break;
       case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); return;
-      case "setup": this.sheet = "settings"; this._sheetIn = true; this.setOpen = true; this.setTab = "setup"; this.draftStart(); break;
+      case "setup": this._sopt = null; this.sheet = "settings"; this._sheetIn = true; this.setOpen = true; this.setTab = "setup"; this.draftStart(); break;
       case "s-open": this.sOpen = this.sOpen === Number(v) ? null : Number(v); this.delArm = null; break;
       case "s-add": this.draft.rooms.push({ name: "Room " + (this.draft.rooms.length + 1), lights: [], climate: [], music: [], watch: [], shades: [], scenes: [] }); this.sOpen = this.draft.rooms.length - 1; this.dirty = true; break;
       case "s-del": { const i = Number(v); if (this.delArm !== i) { this.delArm = i; break; } this.draft.rooms.splice(i, 1); this.delArm = null; this.sOpen = null; this.dirty = true; break; }
@@ -3385,7 +3425,7 @@ class Ar4cDash extends HTMLElement {
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), f = w[3];
         if (f === "remote") sc.remote = { e, kind: (sc.remote && sc.remote.kind) || "appletv" };
         else if (f === "player" || f === "volume") sc[f] = e;
-        else sc.steps[Number(f)].e = e;
+        else { const st = sc.steps[Number(f)]; if (st.e !== e) { delete st.v; delete st.via; delete st.label; delete st._typed; } st.e = e; }
         this.pick = null; this.dirty = true; break;
       } else { const w = this.pick.split(":"); if (w[1] === "ptemp") { (this.draft.status = this.draft.status || {}).temp = e; this.pick = null; this.dirty = true; break; } if (w[1] === "gsensor") { (this.draft.garageSensors = this.draft.garageSensors || {})[w.slice(2).join(":")] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "solar") { const so = (this.draft.solar = this.draft.solar || { mode: "simple" }); so.e = so.e || {}; so.e[w[2]] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "weather") { this.draft.weather = e; this.pick = null; } else this.pickArr(true).push(e); this.dirty = true; break; }
       case "p-done": this.pick = null; break;
@@ -3397,6 +3437,7 @@ class Ar4cDash extends HTMLElement {
       case "w-clr": { const k = v.split(":"); const sc = this.srcAt(k[0] + ":" + k[1]); delete sc[k[2]]; this.dirty = true; break; }
       case "st-add": { const sc = this.srcAt(v); (sc.steps = sc.steps || []).push({ t: (sc.steps || []).length ? "input" : "on" }); this.dirty = true; break; }
       case "st-rm": { const k = v.split(":"); this.srcAt(k[0] + ":" + k[1]).steps.splice(Number(k[2]), 1); this.dirty = true; break; }
+      case "st-list": { const k = v.split(":"); delete this.srcAt(k[0] + ":" + k[1]).steps[Number(k[2])]._typed; break; }
       case "st-up": { const k = v.split(":"), a = this.srcAt(k[0] + ":" + k[1]).steps, n = Number(k[2]); if (n > 0) { [a[n - 1], a[n]] = [a[n], a[n - 1]]; this.dirty = true; } break; }
       case "s-logo": this.logoPick = v; this.logoUp = null; this.logoList(); break;
       case "logo-x": this.logoPick = null; this.logoUp = null; break;

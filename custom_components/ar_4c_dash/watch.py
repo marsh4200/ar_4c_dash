@@ -33,7 +33,8 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 _DATA = f"{DOMAIN}_watch"
 SIGNAL_WATCH = f"{DOMAIN}_watch_changed"
-STEP_TYPES = ("on", "press", "input", "source", "app", "scene", "wait", "cmd", "action")
+STEP_TYPES = ("on", "press", "input", "source", "app", "scene", "wait", "cmd", "action", "vol")
+VOL_MODES = ("set", "up", "down", "mute", "unmute")
 STEP_TIMEOUT = 20.0
 #: after switching a TV / box on, wait up to this long for it to report "on"
 #: before the next step (inputs can't be changed on a TV that is still booting)
@@ -108,7 +109,14 @@ def step_label(hass: Any, st: dict[str, Any]) -> list[str]:
     if t == "wait":
         return ["Waiting " + str(st.get("s") or 0) + " s", ""]
     if t == "cmd":
-        return ["Sending " + str(v or "?"), n]
+        return ["Sending " + str(st.get("label") or v or "?"), n]
+    if t == "vol":
+        m, k = st.get("m") or "set", st.get("n")
+        if m == "set":
+            return ["Volume to " + str(int(k if isinstance(k, (int, float)) else 30)) + "%", n]
+        if m in ("up", "down"):
+            return ["Volume " + m + " " + str(int(k if isinstance(k, (int, float)) else 1)), n]
+        return ["Muting" if m == "mute" else "Unmuting", n]
     return [str(st.get("label") or v or "Action"), n]
 
 
@@ -165,6 +173,19 @@ async def run_step(hass: Any, st: dict[str, Any]) -> str:
         if e.startswith("media_player."):
             await _wait_on(hass, e)
         return "done"
+    via = _ent(st.get("via"))
+    if t in ("input", "source", "app") and via and _dom(via) == "select":
+        # the device's own input selector (many amps / receivers)
+        if not isinstance(v, str) or not v:
+            raise ValueError("no input picked")
+        sel = hass.states.get(via)
+        if sel is not None and sel.state == v:
+            return "skip"
+        if cur is not None and cur.state in OFF_STATES and d == "media_player":
+            await _call(hass, "homeassistant", "turn_on", {"entity_id": e})
+            await _wait_on(hass, e)
+        await _call(hass, "select", "select_option", {"entity_id": via, "option": v})
+        return "done"
     if t in ("input", "source", "app"):
         if not e or not isinstance(v, str) or not v:
             raise ValueError("no device / input picked")
@@ -186,8 +207,37 @@ async def run_step(hass: Any, st: dict[str, Any]) -> str:
     if t == "cmd":
         if not e or not v:
             raise ValueError("no remote / command picked")
+        if d == "media_player":
+            # ADB (androidtv): the command is an adb shell command, e.g. input keyevent 3
+            await _call(hass, "androidtv", "adb_command", {"entity_id": e, "command": v})
+            return "done"
+        if "/" in v and _platform(hass, e) == "broadlink":
+            dev, cmd = v.split("/", 1)
+            await _call(hass, "remote", "send_command", {"entity_id": e, "device": dev, "command": cmd})
+            return "done"
         await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
         return "done"
+    if t == "vol":
+        if not e:
+            raise ValueError("no media player picked")
+        m, k = st.get("m") or "set", st.get("n")
+        if m == "mute" or m == "unmute":
+            await _call(hass, "media_player", "volume_mute", {"entity_id": e, "is_volume_muted": m == "mute"})
+            return "done"
+        if cur is not None and cur.state in OFF_STATES:
+            await _call(hass, "homeassistant", "turn_on", {"entity_id": e})
+            await _wait_on(hass, e)
+        if m == "set":
+            pct = max(0.0, min(100.0, float(k if isinstance(k, (int, float)) else 30)))
+            await _call(hass, "media_player", "volume_set", {"entity_id": e, "volume_level": round(pct / 100, 2)})
+            return "done"
+        if m in ("up", "down"):
+            for i in range(max(1, min(20, int(k if isinstance(k, (int, float)) else 1)))):
+                if i:
+                    await asyncio.sleep(0.2)
+                await _call(hass, "media_player", "volume_" + m, {"entity_id": e})
+            return "done"
+        raise ValueError(f"unknown volume change {m!r}")
     if t == "action":
         if not isinstance(v, str) or "." not in v:
             raise ValueError("no action picked")
