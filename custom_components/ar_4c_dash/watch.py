@@ -147,6 +147,13 @@ async def run_step(hass: Any, st: dict[str, Any]) -> str:
     if t in ("input", "source", "app") and d == "remote":
         if not isinstance(v, str) or not v:
             raise ValueError("no command picked")
+        acts = cur.attributes.get("activity_list") if cur is not None else None
+        if isinstance(acts, list) and v in acts:
+            # one of the remote's own activities / apps (picked from its list)
+            if cur is not None and cur.attributes.get("current_activity") == v and cur.state not in OFF_STATES:
+                return "skip"
+            await _call(hass, "remote", "turn_on", {"entity_id": e, "activity": v})
+            return "done"
         await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
         return "done"
     if t == "on":

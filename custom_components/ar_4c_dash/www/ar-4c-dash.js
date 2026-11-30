@@ -535,6 +535,7 @@ svg{flex:none}
 .stp{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;border:1px solid rgba(255,255,255,.1);border-radius:14px}
 .stp .inp{height:38px;font-size:14px;flex:1;min-width:120px}
 .stp .sel,.sel{flex:0 0 auto;width:auto;min-width:0;padding:0 8px;height:38px;font-size:14px}
+.stp .sel.opts{flex:1;min-width:140px;max-width:100%}
 .ib.sm{width:32px;height:32px}
 .ib.sm svg{width:15px;height:15px}
 .lgs img{width:28px;height:28px;object-fit:contain}
@@ -2625,11 +2626,32 @@ class Ar4cDash extends HTMLElement {
     if (st.t === "wait") h += '<input class="inp" type="number" min="0" max="30" step="1" data-in="sts" data-v="' + key + '" value="' + esc(st.s || 2) + '" style="width:84px"><span class="lbl">seconds</span>';
     else h += st.e ? '<div class="chip" data-act="s-pick" data-w="w:' + key + '">' + esc(this.name(st.e)) + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + '">' + line("plus") + "Device</div>";
     if (st.t === "input" || st.t === "app" || st.t === "source" || st.t === "cmd") {
-      const sl = st.e && this.st(st.e) && this.st(st.e).attributes.source_list;
-      const dl = "dl" + key.replace(/:/g, "-");
-      h += '<input class="inp" data-in="stv" data-v="' + key + '" value="' + esc(st.v || "") + '" placeholder="' + (st.t === "cmd" ? "Command" : st.t === "app" ? "App" : "Input") + '"' + (Array.isArray(sl) ? ' list="' + dl + '"><datalist id="' + dl + '">' + sl.slice(0, 80).map((x) => '<option value="' + esc(x) + '">').join("") + "</datalist" : "") + ">";
+      const ph = st.t === "cmd" ? "Command" : st.t === "app" ? "App" : "Input";
+      const opts = st.t === "cmd" ? [] : this.stepOpts(st.e);
+      if (opts.length) {
+        // what this device offers: pick from its own list, no typing
+        const cur = st.v || "";
+        h += '<select class="inp sel opts" data-in="stv" data-v="' + key + '">' + '<option value=""' + (cur ? "" : " selected") + ">Choose " + ph.toLowerCase() + "\u2026</option>" +
+          (cur && opts.indexOf(cur) < 0 ? '<option selected value="' + esc(cur) + '">' + esc(cur) + " (not in list now)</option>" : "") +
+          opts.map((x) => '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>";
+      } else {
+        h += '<input class="inp" data-in="stv" data-v="' + key + '" value="' + esc(st.v || "") + '" placeholder="' + ph + '">';
+        if (st.e && st.t !== "cmd") h += '<div class="hint" style="flex-basis:100%;text-align:left;padding:0 4px">' + (this.st(st.e) && ["off", "standby", "unavailable"].indexOf(this.st(st.e).state) >= 0 ? "Switch " + esc(this.name(st.e)) + " on to see its list, or type it." : esc(this.name(st.e)) + " doesn't list its " + (st.t === "app" ? "apps" : "inputs") + ": type it.") + "</div>";
+      }
     }
     return h + '<div class="ib sm" data-act="st-up" data-v="' + key + '">' + line("up") + '</div><div class="ib sm" data-act="st-rm" data-v="' + key + '">' + line("x") + "</div></div>";
+  }
+  // inputs / apps the picked device offers (media players: source_list,
+  // remotes such as Android TV / Harmony: activity_list); remembered per device,
+  // since most TVs only list them while they're on
+  stepOpts(e) {
+    if (!e) return [];
+    const s = this.st(e), a = (s && s.attributes) || {};
+    const d = e.split(".")[0];
+    const now = d === "remote" ? a.activity_list : d === "media_player" ? a.source_list : null;
+    const seen = this._optSeen || (this._optSeen = {});
+    if (Array.isArray(now) && now.length) seen[e] = now.slice(0, 200).map(String);
+    return seen[e] || [];
   }
   srcAt(key) { const k = key.split(":").map(Number); return this.draft.rooms[k[0]].sources[k[1]]; }
   logoPickHtml() {
