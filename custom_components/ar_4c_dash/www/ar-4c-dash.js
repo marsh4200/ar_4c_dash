@@ -2632,7 +2632,7 @@ class Ar4cDash extends HTMLElement {
         h += '<div class="lbl">Steps</div>';
         (sc.steps || []).forEach((st, k) => (h += this.stepHtml(st, key + ":" + k)));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-add" data-v="' + key + '">' + line("plus") + "Add step</div>";
-        h += '<div class="lbl">When leaving this source</div><div class="hint" style="text-align:left;padding:0">Runs when another source is picked or the TV goes off, e.g. a scene that puts the lights back.</div>';
+        h += '<div class="lbl">When leaving this source</div><div class="hint" style="text-align:left;padding:0">Optional extra steps when another source is picked or the TV goes off, e.g. a scene that puts the lights back. Which devices switch off is set with the switches under Devices and power, below this room\u2019s sources.</div>';
         (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k)));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-addx" data-v="' + key + '">' + line("plus") + "Add leaving step</div>";
         const one = (label, f, val, extra) => '<div class="lbl">' + label + '</div><div class="wrapc" style="justify-content:flex-start">' + (val ? '<div class="chip" data-act="w-clr" data-v="' + key + ":" + f + '">' + esc(this.name(val)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + ":" + f + '">' + line("plus") + "Choose</div>") + (extra || "") + "</div>";
@@ -2719,14 +2719,19 @@ class Ar4cDash extends HTMLElement {
   powerOn(rm, d, k) { const p = (rm.watchPower || {})[d.e]; return p && typeof p[k] === "boolean" ? p[k] : !d.keep; }
   powerHtml(rm, i) {
     const devs = this.powerDevs(rm);
-    if (!devs.length) return "";
-    let h = '<div class="lbl" style="margin-top:10px">Devices and power</div><div class="hint" style="text-align:left;padding:0">TV off switches off what\u2019s lit under TV off. Changing source switches off what the new source doesn\u2019t use, if lit under Change; a device left on has its playback stopped. What both sources use stays on.</div>';
+    const G = "display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;gap:8px;align-items:center";
+    let h = '<div class="lbl" style="margin-top:14px">Devices and power</div><div class="card" style="background:transparent;padding:12px;gap:0">';
+    h += '<div class="hint" style="padding:0 0 10px;text-align:left">Like Control4 and Savant. <b style="font-weight:500">TV off</b>: switches off what\u2019s on. <b style="font-weight:500">Change</b>: going to a source that doesn\u2019t use it switches it off (left on: its playback is stopped). What both sources use (TV, amp) stays on.</div>';
+    if (!devs.length) return h + '<div class="hint" style="padding:0;text-align:left">Nothing yet: add a source above with a Turn on (or Switch input / Open app) step, a Player or a Volume device, and it shows here.</div></div>';
+    h += '<div style="' + G + ';padding:0 0 6px;font-size:11.5px;color:var(--muted)"><span>Device</span><span style="text-align:center">TV off</span><span style="text-align:center">Change</span></div>';
     devs.forEach((d) => {
-      h += '<div class="it" style="margin-top:4px"><div class="ih" style="cursor:default"><b>' + esc(this.name(d.e)) + "</b><small>" + esc(d.by.join(", ")) + "</small></div>";
-      h += '<div class="wrapc" style="justify-content:flex-start;padding:0 10px 10px">' + [["tv", "Off at TV off"], ["sw", "Off on change"]].map((o) => '<div class="chip' + (this.powerOn(rm, d, o[0]) ? " on" : "") + '" data-act="w-pow" data-v="' + i + '" data-e="' + esc(d.e) + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div></div>";
+      h += '<div style="' + G + ';padding:10px 0;border-top:1px solid rgba(255,255,255,.08)"><div style="min-width:0"><b style="font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(this.name(d.e)) + '</b><small style="color:var(--muted);font-size:12px">' + esc(d.by.join(", ")) + "</small></div>";
+      ["tv", "sw"].forEach((k) => (h += '<div style="display:flex;justify-content:center"><div class="sw' + (this.powerOn(rm, d, k) ? " on" : "") + '" data-act="w-pow" data-v="' + i + '" data-e="' + esc(d.e) + '" data-k="' + k + '" title="' + (k === "tv" ? "Off at TV off" : "Off when changing to a source that doesn\u2019t use it") + '"></div></div>'));
+      h += "</div>";
     });
-    return h;
+    return h + "</div>";
   }
+
   logoPickHtml() {
     const sc = this.srcAt(this.logoPick), cur = (sc.logo || {}).src || "";
     if (this.logoUp) return '<div class="pick">' + this.upHtml() + "</div>";
