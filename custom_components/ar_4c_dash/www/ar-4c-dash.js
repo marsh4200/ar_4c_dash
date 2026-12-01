@@ -890,7 +890,7 @@ class Ar4cDash extends HTMLElement {
         if (k === "sname") sc.name = t.value;
         else if (k === "rkind") { if (sc.remote) sc.remote.kind = t.value; }
         else {
-          const st = sc.steps[Number(key[2])];
+          const st = this.stepAt(key.join(":"));
           if (k === "stv" && t.tagName === "SELECT") {
             if (t.value === "__type") { st._typed = true; this.dirty = true; this._render(true); return; }
             const kind = st.t === "cmd" ? "cmd" : st.t === "app" ? "app" : "input";
@@ -2556,6 +2556,7 @@ class Ar4cDash extends HTMLElement {
         if (!rm.whole) {
           SETUP_CATS.forEach((c) => (h += '<div class="lbl">' + c[1] + "</div>" + this.chipsFor(rm[c[0]], i + ":" + c[0])));
           h += this.sourcesHtml(rm, i);
+          h += this.powerHtml(rm, i);
         }
         h += '<div class="wrapc" style="justify-content:flex-start;margin-top:6px">' + (i > 0 ? '<div class="chip" data-act="s-mv" data-v="' + i + '" data-d="-1">' + line("up") + "Move up</div>" : "") + (i < d.rooms.length - 1 ? '<div class="chip" data-act="s-mv" data-v="' + i + '" data-d="1">' + line("down") + "Move down</div>" : "") + '<div class="chip" data-act="s-del" data-v="' + i + '" style="color:#ff9a8a">' + (this.delArm === i ? "Tap again to delete" : "Delete room") + "</div></div></div>";
       }
@@ -2631,6 +2632,9 @@ class Ar4cDash extends HTMLElement {
         h += '<div class="lbl">Steps</div>';
         (sc.steps || []).forEach((st, k) => (h += this.stepHtml(st, key + ":" + k)));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-add" data-v="' + key + '">' + line("plus") + "Add step</div>";
+        h += '<div class="lbl">When leaving this source</div><div class="hint" style="text-align:left;padding:0">Runs when another source is picked or the TV goes off, e.g. a scene that puts the lights back.</div>';
+        (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k)));
+        h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-addx" data-v="' + key + '">' + line("plus") + "Add leaving step</div>";
         const one = (label, f, val, extra) => '<div class="lbl">' + label + '</div><div class="wrapc" style="justify-content:flex-start">' + (val ? '<div class="chip" data-act="w-clr" data-v="' + key + ":" + f + '">' + esc(this.name(val)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + ":" + f + '">' + line("plus") + "Choose</div>") + (extra || "") + "</div>";
         const kind = (sc.remote && sc.remote.kind) || "appletv";
         h += one("Remote", "remote", sc.remote && sc.remote.e, sc.remote && sc.remote.e ? '<select class="inp sel" data-in="rkind" data-v="' + key + '">' + [["appletv", "Apple TV"], ["androidtv", "Android TV"], ["roku", "Roku"], ["ir", "IR / other"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === kind ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" : "");
@@ -2694,6 +2698,35 @@ class Ar4cDash extends HTMLElement {
     return c[k];
   }
   srcAt(key) { const k = key.split(":").map(Number); return this.draft.rooms[k[0]].sources[k[1]]; }
+  // a source's step list: f = "3" a start-up step, "x3" a leaving step
+  stepList(sk, f) { const sc = this.srcAt(sk); return String(f).charAt(0) === "x" ? (sc.exit = sc.exit || []) : (sc.steps = sc.steps || []); }
+  stepAt(key) { const k = String(key).split(":"); return this.stepList(k[0] + ":" + k[1], k[2])[Number(String(k[2]).replace("x", ""))]; }
+  // Devices and power: every device the room's sources switch on, and what switches it off
+  powerDevs(rm) {
+    const devs = [], add = (e, by, keep) => { let d = devs.filter((x) => x.e === e)[0]; if (!d) devs.push((d = { e, by: [], keep: false })); if (by && d.by.indexOf(by) < 0) d.by.push(by); if (keep) d.keep = true; };
+    (rm.sources || []).forEach((sc) => {
+      const nm = sc.name || "Source";
+      (sc.steps || []).forEach((st) => {
+        if (!st || !st.e || ["on", "input", "source", "app"].indexOf(st.t) < 0 || /^(scene|script)\./.test(st.e)) return;
+        if (/^(input_)?button\./.test(st.e) && !st.offE) return;
+        if (/^remote\./.test(st.e) && st.t !== "on") return;
+        add(st.e, nm, st.off === false);
+      });
+      [sc.player, sc.volume].forEach((e) => e && add(e, nm, false));
+    });
+    return devs;
+  }
+  powerOn(rm, d, k) { const p = (rm.watchPower || {})[d.e]; return p && typeof p[k] === "boolean" ? p[k] : !d.keep; }
+  powerHtml(rm, i) {
+    const devs = this.powerDevs(rm);
+    if (!devs.length) return "";
+    let h = '<div class="lbl" style="margin-top:10px">Devices and power</div><div class="hint" style="text-align:left;padding:0">TV off switches off what\u2019s lit under TV off. Changing source switches off what the new source doesn\u2019t use, if lit under Change; a device left on has its playback stopped. What both sources use stays on.</div>';
+    devs.forEach((d) => {
+      h += '<div class="it" style="margin-top:4px"><div class="ih" style="cursor:default"><b>' + esc(this.name(d.e)) + "</b><small>" + esc(d.by.join(", ")) + "</small></div>";
+      h += '<div class="wrapc" style="justify-content:flex-start;padding:0 10px 10px">' + [["tv", "Off at TV off"], ["sw", "Off on change"]].map((o) => '<div class="chip' + (this.powerOn(rm, d, o[0]) ? " on" : "") + '" data-act="w-pow" data-v="' + i + '" data-e="' + esc(d.e) + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div></div>";
+    });
+    return h;
+  }
   logoPickHtml() {
     const sc = this.srcAt(this.logoPick), cur = (sc.logo || {}).src || "";
     if (this.logoUp) return '<div class="pick">' + this.upHtml() + "</div>";
@@ -2760,7 +2793,7 @@ class Ar4cDash extends HTMLElement {
       if (f === "remote") doms = ["remote", "media_player"];
       else if (f === "player" || f === "volume") doms = ["media_player"];
       else {
-        const t = (this.srcAt(w[1] + ":" + w[2]).steps[Number(f)] || {}).t;
+        const t = (this.stepAt(w[1] + ":" + w[2] + ":" + f) || {}).t;
         doms = { on: ["media_player", "remote", "switch", "button", "input_button", "light", "fan"], input: ["media_player", "remote", "button", "input_button"], app: ["media_player", "remote", "button"], source: ["media_player", "remote", "button"], scene: ["scene", "script"], cmd: ["remote", "media_player"], vol: ["media_player"], press: ["button", "input_button"] }[t] || ["media_player", "remote", "switch", "button"];
       }
     }
@@ -2799,6 +2832,7 @@ class Ar4cDash extends HTMLElement {
         ROOM_KEYS.forEach((k) => (o[k] = L(r[k])));
         if (r.rsImage) o.image = r.rsImage;
         if (Array.isArray(r.rsWatch) && r.rsWatch.length) o.sources = JSON.parse(JSON.stringify(r.rsWatch));
+        if (r.rsWatchPower && typeof r.rsWatchPower === "object") o.watchPower = JSON.parse(JSON.stringify(r.rsWatchPower));
         return o;
       });
       if (el.wholeHouse) rooms.unshift({ whole: true, name: "Whole House" });
@@ -3425,7 +3459,7 @@ class Ar4cDash extends HTMLElement {
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), f = w[3];
         if (f === "remote") sc.remote = { e, kind: (sc.remote && sc.remote.kind) || "appletv" };
         else if (f === "player" || f === "volume") sc[f] = e;
-        else { const st = sc.steps[Number(f)]; if (st.e !== e) { delete st.v; delete st.via; delete st.label; delete st._typed; } st.e = e; }
+        else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { delete st.v; delete st.via; delete st.label; delete st._typed; } st.e = e; }
         this.pick = null; this.dirty = true; break;
       } else { const w = this.pick.split(":"); if (w[1] === "ptemp") { (this.draft.status = this.draft.status || {}).temp = e; this.pick = null; this.dirty = true; break; } if (w[1] === "gsensor") { (this.draft.garageSensors = this.draft.garageSensors || {})[w.slice(2).join(":")] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "solar") { const so = (this.draft.solar = this.draft.solar || { mode: "simple" }); so.e = so.e || {}; so.e[w[2]] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "weather") { this.draft.weather = e; this.pick = null; } else this.pickArr(true).push(e); this.dirty = true; break; }
       case "p-done": this.pick = null; break;
@@ -3436,9 +3470,11 @@ class Ar4cDash extends HTMLElement {
       case "w-del": { if (this.wDelArm !== v) { this.wDelArm = v; break; } const k = v.split(":").map(Number); this.draft.rooms[k[0]].sources.splice(k[1], 1); this.wDelArm = null; this.wsOpen = null; this.dirty = true; break; }
       case "w-clr": { const k = v.split(":"); const sc = this.srcAt(k[0] + ":" + k[1]); delete sc[k[2]]; this.dirty = true; break; }
       case "st-add": { const sc = this.srcAt(v); (sc.steps = sc.steps || []).push({ t: (sc.steps || []).length ? "input" : "on" }); this.dirty = true; break; }
-      case "st-rm": { const k = v.split(":"); this.srcAt(k[0] + ":" + k[1]).steps.splice(Number(k[2]), 1); this.dirty = true; break; }
-      case "st-list": { const k = v.split(":"); delete this.srcAt(k[0] + ":" + k[1]).steps[Number(k[2])]._typed; break; }
-      case "st-up": { const k = v.split(":"), a = this.srcAt(k[0] + ":" + k[1]).steps, n = Number(k[2]); if (n > 0) { [a[n - 1], a[n]] = [a[n], a[n - 1]]; this.dirty = true; } break; }
+      case "st-addx": { this.stepList(v, "x").push({ t: "scene" }); this.dirty = true; break; }
+      case "st-rm": { const k = v.split(":"); this.stepList(k[0] + ":" + k[1], k[2]).splice(Number(k[2].replace("x", "")), 1); this.dirty = true; break; }
+      case "st-list": { delete this.stepAt(v)._typed; break; }
+      case "st-up": { const k = v.split(":"), a = this.stepList(k[0] + ":" + k[1], k[2]), n = Number(k[2].replace("x", "")); if (n > 0) { [a[n - 1], a[n]] = [a[n], a[n - 1]]; this.dirty = true; } break; }
+      case "w-pow": { const rm = this.draft.rooms[Number(v)], kk = t.getAttribute("data-k"), d = this.powerDevs(rm).filter((x) => x.e === e)[0]; if (!d) break; const p = (rm.watchPower = rm.watchPower || {}); p[e] = Object.assign({}, p[e], { [kk]: !this.powerOn(rm, d, kk) }); this.dirty = true; break; }
       case "s-logo": this.logoPick = v; this.logoUp = null; this.logoList(); break;
       case "logo-x": this.logoPick = null; this.logoUp = null; break;
       case "s-hname": { const sc = this.srcAt(v); if (t.getAttribute("data-h") === "1") sc.hideName = true; else delete sc.hideName; this.dirty = true; break; }

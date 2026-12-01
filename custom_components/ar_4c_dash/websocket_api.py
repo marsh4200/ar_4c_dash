@@ -102,6 +102,8 @@ def clean(cfg: Any) -> dict[str, Any]:
         srcs = [_source(x) for x in (r.get("sources") or [])[:16] if isinstance(x, dict)]
         if any(srcs):
             room["sources"] = [x for x in srcs if x]
+        if _power(r.get("watchPower")):
+            room["watchPower"] = _power(r.get("watchPower"))
         if _text(r.get("image"), 500):
             room["image"] = _text(r.get("image"), 500)
         rooms.append(room)
@@ -261,8 +263,37 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
         out["logo"] = {"src": _text(logo.get("src"), 500)}
     if s.get("hideName"):
         out["hideName"] = True
+    out["steps"] = _steps(s.get("steps"))
+    if _steps(s.get("exit")):
+        out["exit"] = _steps(s.get("exit"))  # run when leaving the source (another source, TV off)
+    rem = s.get("remote")
+    if isinstance(rem, dict) and _ent(rem.get("e")):
+        out["remote"] = {"e": rem["e"], "kind": rem.get("kind") if rem.get("kind") in watch.KEYS else "appletv"}
+        if isinstance(rem.get("keys"), dict):
+            out["remote"]["keys"] = {k: _text(v, 200) for k, v in rem["keys"].items() if k in watch.ADB_KEYS and _text(v, 200)}
+    for k in ("player", "volume"):
+        if _ent(s.get(k)):
+            out[k] = s[k]
+    return out
+
+
+def _power(v: Any) -> dict[str, Any]:
+    """A room's Watch power toggles: {device: {"tv": bool, "sw": bool}}."""
+    out: dict[str, Any] = {}
+    for e, p in (v.items() if isinstance(v, dict) else []):
+        if _ent(e) and isinstance(p, dict):
+            x = {k: p[k] for k in ("tv", "sw") if isinstance(p.get(k), bool)}
+            if x:
+                out[e] = x
+        if len(out) >= 60:
+            break
+    return out
+
+
+def _steps(lst: Any) -> list[dict[str, Any]]:
+    """Watch steps (start-up steps or leaving steps)."""
     steps = []
-    for st in (s.get("steps") or [])[:24]:
+    for st in (lst if isinstance(lst, list) else [])[:24]:
         if not isinstance(st, dict) or st.get("t") not in watch.STEP_TYPES:
             continue
         x: dict[str, Any] = {"t": st["t"]}
@@ -283,18 +314,7 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
         if st["t"] == "action" and isinstance(st.get("d"), dict):
             x["d"] = {str(k)[:40]: v for k, v in list(st["d"].items())[:10] if isinstance(v, (str, int, float, bool))}
         steps.append(x)
-    out["steps"] = steps
-    rem = s.get("remote")
-    if isinstance(rem, dict) and _ent(rem.get("e")):
-        out["remote"] = {"e": rem["e"], "kind": rem.get("kind") if rem.get("kind") in watch.KEYS else "appletv"}
-        if isinstance(rem.get("keys"), dict):
-            out["remote"]["keys"] = {k: _text(v, 200) for k, v in rem["keys"].items() if k in watch.ADB_KEYS and _text(v, 200)}
-    for k in ("player", "volume"):
-        if _ent(s.get(k)):
-            out[k] = s[k]
-    if s.get("offAll"):
-        out["offAll"] = True
-    return out
+    return steps
 
 
 def _icon(v: Any) -> bool:
