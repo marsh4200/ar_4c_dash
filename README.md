@@ -73,6 +73,7 @@ Icons are the same on every phone. Look, background and the last room are saved 
 
 ## Changes
 
+- **1.6.13**: **Power is set in each Watch source**: open a source in Setup and, under its steps, **Power for <source>** lists every device it switches on with a **TV off** switch and a **Change source** switch. The room-level table is gone (what you set there carries over until you change it). "When leaving <source>" (optional steps) stays below it.
 - **1.6.12**: **Devices and power** is now a clear table under each room's Watch sources, like the preview: every device with a **TV off** switch and a **Change** switch (change source), always shown. Inside a source, "When leaving this source" says where the switches are.
 - **1.6.11**: **Watch works like Control4 / Savant.** Setup › a room › **Devices and power**: every device the room's sources switch on, with **Off at TV off** and **Off on change** (both on as standard). Changing source switches off what the new source doesn't use (or stops its playback if you keep it on); what both use (TV, amp) stays on and only changes input. Each source can have **When leaving this source** steps (e.g. a scene to put the lights back). Copying from a panel brings the room's power settings too.
 - **1.6.8**: **Gear always shows** top right (no more 10 hidden taps). The gear opens **Look** only: buttons and background. **12 quick taps just left of the ✕** in Settings unlock **Icons**, **Setup** and **Show your logo**. Settings locks again every time it's opened from the gear.

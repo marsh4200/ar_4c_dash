@@ -14,8 +14,8 @@ panel's sources can be copied over): each room has ``sources``::
 Tapping a source on a phone runs its steps here, one after the other, for real
 (each call is waited for), and every phone with the dash open sees each step
 tick off. A step that is already done is skipped. Power works like Control4 /
-Savant: the room's ``watchPower`` ({device: {"tv": bool, "sw": bool}}, both true
-unless set) says what TV off switches off, and what changing to a source that
+Savant: each source's ``power`` ({device: {"tv": bool, "sw": bool}}, both true
+unless set; a room's older ``watchPower`` still counts) says what TV off switches off, and what changing to a source that
 doesn't use it switches off (untick: it stays on, its playback stopped). Each
 source's ``exit`` steps run when it is left. Phones send a room number and a source id, never
 entities or services.
@@ -344,6 +344,17 @@ def _power_on(power: Any, legacy: set[str], dev: str, when: str) -> bool:
     return dev not in legacy
 
 
+def _pmap(room: Any, src: dict[str, Any] | None) -> dict[str, Any]:
+    """The power toggles that apply: the source's own (``"power"`` in the source,
+    set in the source's editor), over the room's older ones."""
+    out: dict[str, Any] = {e: dict(p) for e, p in (room.items() if isinstance(room, dict) else []) if isinstance(p, dict)}
+    sp = src.get("power") if src else None
+    for e, p in (sp.items() if isinstance(sp, dict) else []):
+        if isinstance(p, dict):
+            out[e] = {**out.get(e, {}), **p}
+    return out
+
+
 def _leave_plan(used: list[list[Any]], old: dict[str, Any] | None, new: dict[str, Any] | None, power: Any, legacy: set[str], when: str) -> tuple[list[dict[str, Any]], list[list[Any]]]:
     """Leaving a source: its "when leaving" steps, then every device switched on
     since the last TV off that the new source doesn't use goes off, or, when the
@@ -494,7 +505,8 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         else:
             # changing source: what the old one used and this one doesn't goes off
             power, legacy = _power(cfg, room)
-            pre, still = _leave_plan(list(w.used.get(key, [])), _source(cfg, room, was) if was else None, src, power, legacy, "sw")
+            old = _source(cfg, room, was) if was else None
+            pre, still = _leave_plan(list(w.used.get(key, [])), old, src, _pmap(power, old), legacy, "sw")
         w.used[key] = still + [x for x in _turned_on(src) if not any(y[:3] == x[:3] for y in still)]
         w.cur[key] = src.get("id")
         w.task = hass.async_create_task(_run(hass, room, src, key, v.get("home") or "h1", pre))
@@ -509,7 +521,7 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         power, legacy = _power(cfg, room)
         # the source's leaving steps, then everything the room's toggles switch off
         # with the TV (what stays on has its playback stopped)
-        for st in _leave_plan(offs, src, None, power, legacy, "tv")[0]:
+        for st in _leave_plan(offs, src, None, _pmap(power, src), legacy, "tv")[0]:
             try:
                 await run_step(hass, st)
             except Exception:  # noqa: BLE001 - one device must not stop the rest

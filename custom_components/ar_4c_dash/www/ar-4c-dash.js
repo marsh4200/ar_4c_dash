@@ -2556,7 +2556,6 @@ class Ar4cDash extends HTMLElement {
         if (!rm.whole) {
           SETUP_CATS.forEach((c) => (h += '<div class="lbl">' + c[1] + "</div>" + this.chipsFor(rm[c[0]], i + ":" + c[0])));
           h += this.sourcesHtml(rm, i);
-          h += this.powerHtml(rm, i);
         }
         h += '<div class="wrapc" style="justify-content:flex-start;margin-top:6px">' + (i > 0 ? '<div class="chip" data-act="s-mv" data-v="' + i + '" data-d="-1">' + line("up") + "Move up</div>" : "") + (i < d.rooms.length - 1 ? '<div class="chip" data-act="s-mv" data-v="' + i + '" data-d="1">' + line("down") + "Move down</div>" : "") + '<div class="chip" data-act="s-del" data-v="' + i + '" style="color:#ff9a8a">' + (this.delArm === i ? "Tap again to delete" : "Delete room") + "</div></div></div>";
       }
@@ -2632,7 +2631,8 @@ class Ar4cDash extends HTMLElement {
         h += '<div class="lbl">Steps</div>';
         (sc.steps || []).forEach((st, k) => (h += this.stepHtml(st, key + ":" + k)));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-add" data-v="' + key + '">' + line("plus") + "Add step</div>";
-        h += '<div class="lbl">When leaving this source</div><div class="hint" style="text-align:left;padding:0">Optional extra steps when another source is picked or the TV goes off, e.g. a scene that puts the lights back. Which devices switch off is set with the switches under Devices and power, below this room\u2019s sources.</div>';
+        h += this.powerHtml(this.draft.rooms[i], sc, key);
+        h += '<div class="lbl">When leaving ' + esc(sc.name || "this source") + ' (optional steps)</div><div class="hint" style="text-align:left;padding:0">Run before anything goes off, when another source is picked or the TV goes off, e.g. a scene that puts the lights back.</div>';
         (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k)));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-addx" data-v="' + key + '">' + line("plus") + "Add leaving step</div>";
         const one = (label, f, val, extra) => '<div class="lbl">' + label + '</div><div class="wrapc" style="justify-content:flex-start">' + (val ? '<div class="chip" data-act="w-clr" data-v="' + key + ":" + f + '">' + esc(this.name(val)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + ":" + f + '">' + line("plus") + "Choose</div>") + (extra || "") + "</div>";
@@ -2716,21 +2716,26 @@ class Ar4cDash extends HTMLElement {
     });
     return devs;
   }
-  powerOn(rm, d, k) { const p = (rm.watchPower || {})[d.e]; return p && typeof p[k] === "boolean" ? p[k] : !d.keep; }
-  powerHtml(rm, i) {
-    const devs = this.powerDevs(rm);
-    const G = "display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;gap:8px;align-items:center";
-    let h = '<div class="lbl" style="margin-top:14px">Devices and power</div><div class="card" style="background:transparent;padding:12px;gap:0">';
-    h += '<div class="hint" style="padding:0 0 10px;text-align:left">Like Control4 and Savant. <b style="font-weight:500">TV off</b>: switches off what\u2019s on. <b style="font-weight:500">Change</b>: going to a source that doesn\u2019t use it switches it off (left on: its playback is stopped). What both sources use (TV, amp) stays on.</div>';
-    if (!devs.length) return h + '<div class="hint" style="padding:0;text-align:left">Nothing yet: add a source above with a Turn on (or Switch input / Open app) step, a Player or a Volume device, and it shows here.</div></div>';
-    h += '<div style="' + G + ';padding:0 0 6px;font-size:11.5px;color:var(--muted)"><span>Device</span><span style="text-align:center">TV off</span><span style="text-align:center">Change</span></div>';
+  // a source's own setting, else the room's older one, else on
+  powerOn(rm, d, k, sc) {
+    const sp = sc && sc.power && sc.power[d.e], rp = (rm.watchPower || {})[d.e];
+    return sp && typeof sp[k] === "boolean" ? sp[k] : rp && typeof rp[k] === "boolean" ? rp[k] : !d.keep;
+  }
+  // Power for one source: what TV off and leaving this source switch off
+  powerHtml(rm, sc, key) {
+    const devs = this.powerDevs({ sources: [sc] }), nm = esc(sc.name || "this source");
+    const G = "display:grid;grid-template-columns:minmax(0,1fr) 58px 58px;gap:6px;align-items:center";
+    let h = '<div class="lbl">Power for ' + nm + '</div><div class="hint" style="text-align:left;padding:0">TV off: what goes off when you press TV off on ' + nm + '. Change source: what goes off when you leave ' + nm + ' for a source that doesn\u2019t use it; left on, its playback is stopped. What the next source also uses stays on.</div>';
+    if (!devs.length) return h + '<div class="hint" style="text-align:left;padding:0">Add a Turn on (or Switch input / Open app) step, a Player or a Volume device and it shows here.</div>';
+    h += '<div style="' + G + ';font-size:11.5px;color:var(--muted)"><span>Device</span><span style="text-align:center">TV off</span><span style="text-align:center">Change source</span></div>';
     devs.forEach((d) => {
-      h += '<div style="' + G + ';padding:10px 0;border-top:1px solid rgba(255,255,255,.08)"><div style="min-width:0"><b style="font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(this.name(d.e)) + '</b><small style="color:var(--muted);font-size:12px">' + esc(d.by.join(", ")) + "</small></div>";
-      ["tv", "sw"].forEach((k) => (h += '<div style="display:flex;justify-content:center"><div class="sw' + (this.powerOn(rm, d, k) ? " on" : "") + '" data-act="w-pow" data-v="' + i + '" data-e="' + esc(d.e) + '" data-k="' + k + '" title="' + (k === "tv" ? "Off at TV off" : "Off when changing to a source that doesn\u2019t use it") + '"></div></div>'));
+      h += '<div style="' + G + ';padding:8px 0;border-top:1px solid rgba(255,255,255,.08)"><b style="font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(this.name(d.e)) + "</b>";
+      ["tv", "sw"].forEach((k) => (h += '<div style="display:flex;justify-content:center"><div class="sw' + (this.powerOn(rm, d, k, sc) ? " on" : "") + '" data-act="w-pow" data-v="' + key + '" data-e="' + esc(d.e) + '" data-k="' + k + '"></div></div>'));
       h += "</div>";
     });
-    return h + "</div>";
+    return h;
   }
+
 
   logoPickHtml() {
     const sc = this.srcAt(this.logoPick), cur = (sc.logo || {}).src || "";
@@ -3479,7 +3484,7 @@ class Ar4cDash extends HTMLElement {
       case "st-rm": { const k = v.split(":"); this.stepList(k[0] + ":" + k[1], k[2]).splice(Number(k[2].replace("x", "")), 1); this.dirty = true; break; }
       case "st-list": { delete this.stepAt(v)._typed; break; }
       case "st-up": { const k = v.split(":"), a = this.stepList(k[0] + ":" + k[1], k[2]), n = Number(k[2].replace("x", "")); if (n > 0) { [a[n - 1], a[n]] = [a[n], a[n - 1]]; this.dirty = true; } break; }
-      case "w-pow": { const rm = this.draft.rooms[Number(v)], kk = t.getAttribute("data-k"), d = this.powerDevs(rm).filter((x) => x.e === e)[0]; if (!d) break; const p = (rm.watchPower = rm.watchPower || {}); p[e] = Object.assign({}, p[e], { [kk]: !this.powerOn(rm, d, kk) }); this.dirty = true; break; }
+      case "w-pow": { const rm = this.draft.rooms[Number(v.split(":")[0])], sc = this.srcAt(v), kk = t.getAttribute("data-k"), d = this.powerDevs({ sources: [sc] }).filter((x) => x.e === e)[0]; if (!d) break; const p = (sc.power = sc.power || {}); p[e] = Object.assign({ tv: this.powerOn(rm, d, "tv", sc), sw: this.powerOn(rm, d, "sw", sc) }, { [kk]: !this.powerOn(rm, d, kk, sc) }); this.dirty = true; break; }
       case "s-logo": this.logoPick = v; this.logoUp = null; this.logoList(); break;
       case "logo-x": this.logoPick = null; this.logoUp = null; break;
       case "s-hname": { const sc = this.srcAt(v); if (t.getAttribute("data-h") === "1") sc.hideName = true; else delete sc.hideName; this.dirty = true; break; }

@@ -274,6 +274,8 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
     for k in ("player", "volume"):
         if _ent(s.get(k)):
             out[k] = s[k]
+    if _power(s.get("power")):
+        out["power"] = _power(s.get("power"))  # what TV off / changing source switches off
     return out
 
 
