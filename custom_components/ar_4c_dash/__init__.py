@@ -105,8 +105,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # config folder, so updates keep them
         folders = [(url, Path(hass.config.path(d))) for url, d in UPLOADS.values()]
         await hass.async_add_executor_job(lambda: [f.mkdir(parents=True, exist_ok=True) for _, f in folders])
+        # cached by the phone: every file is asked for with ?v=<version>, so an update
+        # still gets the new one, and the dash doesn't download itself on every open
         await hass.http.async_register_static_paths(
-            [StaticPathConfig(STATIC_URL, str(_WWW), cache_headers=False)]
+            [StaticPathConfig(STATIC_URL, str(_WWW), cache_headers=True)]
             + [StaticPathConfig(url, str(f), cache_headers=True) for url, f in folders]
         )
         hass.data[f"{DOMAIN}_static"] = True

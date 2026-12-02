@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.8";
+const VERSION = "1.6.14";
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -133,6 +133,94 @@ function loadLib() {
   if (LIB || libLoading) return libLoading;
   libLoading = fetch(BASE + "/icons.json?v=" + VERSION).then((r) => r.json()).then((j) => (LIB = j)).catch(() => (LIB = {}));
   return libLoading;
+}
+
+// ---- live updates without redrawing the page ------------------------------------------
+// Like Home Assistant's own cards: when a light changes, only that light's tile changes.
+// The new page is compared with what's on screen and only the differences are patched in,
+// so pictures, lamps, camera video and scroll position stay exactly where they are.
+const MORPH_KEEP = ["in", "hit", "down", "hold", "drag", "inr", "inl"]; // classes the dash adds itself
+const MORPH_ID = ["data-e", "data-lt", "data-cv", "data-vv", "data-cam", "data-lamp", "data-n", "data-nn"];
+function morphSame(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;
+  if (a.nodeType !== 1) return true;
+  for (let i = 0; i < MORPH_ID.length; i++) if (a.getAttribute(MORPH_ID[i]) !== b.getAttribute(MORPH_ID[i])) return false;
+  return true;
+}
+// elements whose own runtime attributes must stay (video streams, live pictures, painted canvases)
+function morphLive(a) {
+  return a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.nodeName === "IMG" && a.hasAttribute("data-cam")) || (a.classList && a.classList.contains("vmsg"));
+}
+function morphAttrs(a, b) {
+  const live = morphLive(a);
+  const ba = b.attributes;
+  for (let i = 0; i < ba.length; i++) {
+    const n = ba[i].name;
+    let v = ba[i].value;
+    if (n === "class") {
+      const keep = MORPH_KEEP.slice();
+      if (a.nodeName === "VIDEO" || a.classList.contains("cam")) keep.push("on");
+      const add = keep.filter((c) => a.classList.contains(c) && (" " + v + " ").indexOf(" " + c + " ") < 0);
+      if (add.length) v = (v + " " + add.join(" ")).trim();
+    }
+    if (a.getAttribute(n) !== v) a.setAttribute(n, v);
+  }
+  if (live) return;
+  const aa = a.attributes;
+  for (let i = aa.length - 1; i >= 0; i--) {
+    const n = aa[i].name;
+    if (!b.hasAttribute(n)) {
+      if (n === "class" && MORPH_KEEP.some((c) => a.classList.contains(c))) { a.className = MORPH_KEEP.filter((c) => a.classList.contains(c)).join(" "); continue; }
+      a.removeAttribute(n);
+    }
+  }
+}
+function morphNode(a, b, act) {
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  // form fields: what's in them now (not while someone is typing in them)
+  let selVal = null;
+  if (a.nodeName === "SELECT") { const o = b.querySelector("option[selected]") || b.querySelector("option"); selVal = o ? o.getAttribute("value") != null ? o.getAttribute("value") : o.textContent : ""; }
+  const taVal = a.nodeName === "TEXTAREA" ? b.textContent : null;
+  morphAttrs(a, b);
+  if (a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.classList && a.classList.contains("efc-host"))) return; // their insides are live
+  if (a.nodeName !== "TEXTAREA") morphKids(a, b, act);
+  if (a === act) return;
+  if (a.nodeName === "INPUT" && a.type !== "file") {
+    if (a.type === "checkbox" || a.type === "radio") a.checked = b.hasAttribute("checked");
+    else { const v = b.getAttribute("value") || ""; if (a.value !== v) a.value = v; }
+  } else if (selVal !== null && a.value !== selVal) a.value = selVal;
+  else if (taVal !== null && a.value !== taVal) a.value = taVal;
+}
+function morphKids(from, to, act) {
+  let a = from.firstChild, b = to.firstChild;
+  while (b) {
+    const nb = b.nextSibling;
+    if (!a) from.appendChild(b);
+    else if (morphSame(a, b)) { morphNode(a, b, act); a = a.nextSibling; }
+    else if (a.nextSibling && morphSame(a.nextSibling, b)) { const gone = a; a = a.nextSibling; from.removeChild(gone); morphNode(a, b, act); a = a.nextSibling; } // one went away
+    else if (nb && morphSame(a, nb)) from.insertBefore(b, a); // one was added
+    else { const old = a; a = a.nextSibling; from.replaceChild(b, old); } // something else in its place
+    b = nb;
+  }
+  while (a) { const n = a.nextSibling; from.removeChild(a); a = n; }
+}
+function morph(el, html, act) {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  morphKids(el, t.content, act);
+}
+
+// ---- the last setup on this phone: the dash shows straight away, then catches up -------
+const CACHE_KEY = "ar_4c_dash_cache:";
+function cacheGet(uid) {
+  try { const v = JSON.parse(localStorage.getItem(CACHE_KEY + uid) || "null"); return v && v.v === VERSION ? v : null; } catch (e) { return null; }
+}
+function cachePut(uid, d) {
+  try {
+    // camera addresses (they hold passwords) never go into the phone's storage
+    const s = JSON.stringify(Object.assign({ v: VERSION }, d), (k, val) => (typeof val === "string" && /^rtsps?:\/\//i.test(val) ? "" : val));
+    localStorage.setItem(CACHE_KEY + uid, s);
+  } catch (e) { /* full or not allowed: it just loads as before */ }
 }
 const libSrc = (n) => (LIB && LIB[n] ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(LIB[n].svg) : "");
 
@@ -943,25 +1031,41 @@ class Ar4cDash extends HTMLElement {
     this._drag();
     this._load();
   }
+  _uid() { return (this._hass && this._hass.user && this._hass.user.id) || "u"; }
+  // what this phone saw last time: drawn at once while Home Assistant answers
+  _fromCache() {
+    const c = cacheGet(this._uid());
+    if (!c || !c.all) return;
+    this.all = c.all; this.admin = !!c.admin; this.li = c.li || {};
+    if (c.P) this.P = Object.assign(this.P, c.P);
+    if (c.media) this.media = c.media;
+    this.pickHome(); this._setup(); this.rt = {};
+    this._cached = true;
+    if (LIB) this._render(); else loadLib().then(() => this._render(true));
+  }
+  _toCache() { if (this.all) cachePut(this._uid(), { all: this.all, admin: this.admin, li: this.li, P: this.P, media: this.media }); }
   async _load() {
     const h = this._hass;
+    if (!this._cached) this._fromCache();
+    loadLib(); // icons start downloading straight away
+    // everything asked for at once, not one after the other
+    const li = h.callWS({ type: "ar_4c_dash/listen", op: "info" }).catch(() => ({}));
+    const ud = h.callWS({ type: "frontend/get_user_data", key: PREF_KEY }).catch(() => null);
+    const md = h.callWS({ type: "ar_lighting_scenes/media" }).catch(() => null);
     await this._subscribe();
-    try { this.li = await h.callWS({ type: "ar_4c_dash/listen", op: "info" }); } catch (e) { this.li = {}; }
     this._watchSub();
-    try {
-      const u = await h.callWS({ type: "frontend/get_user_data", key: PREF_KEY });
-      if (u && u.value && typeof u.value === "object") this.P = Object.assign(this.P, u.value);
-    } catch (e) {}
-    try {
-      const m = await h.callWS({ type: "ar_lighting_scenes/media" });
-      if (m) this.media = { icons: m.icons || [], backgrounds: m.backgrounds || [] };
-    } catch (e) {}
+    const [l, u, m] = await Promise.all([li, ud, md]);
+    this.li = l || {};
+    if (u && u.value && typeof u.value === "object") this.P = Object.assign(this.P, u.value);
+    if (m) this.media = { icons: m.icons || [], backgrounds: m.backgrounds || [] };
     this.pickHome();
     this._setup();
-    this.rt = {};
+    this.rt = this.rt || {};
     if (!this.noHome) this.rtLoad();
-    loadLib().then(() => this._render());
-    this._render();
+    this._seen = {};
+    this._toCache();
+    loadLib().then(() => this._render(true));
+    this._render(!!this._cached);
   }
   // the setup, and again whenever anyone changes it (Setup, an icon): every open phone updates
   _subscribe() {
@@ -976,6 +1080,7 @@ class Ar4cDash extends HTMLElement {
           this.err = null;
           if (first) { first = false; ok(); return; }
           this._setup();
+          this._toCache();
           this._render(true);
         }, { type: "ar_4c_dash/subscribe" })
         .then((u) => (this._unsub = u))
@@ -1021,6 +1126,7 @@ class Ar4cDash extends HTMLElement {
     clearTimeout(this._saveT);
     this._saveT = setTimeout(() => {
       this._hass.callWS({ type: "frontend/set_user_data", key: PREF_KEY, value: this.P }).catch(() => {});
+      this._toCache();
     }, 400);
   }
 
@@ -1085,12 +1191,12 @@ class Ar4cDash extends HTMLElement {
   }
   url(src) {
     if (typeof src !== "string" || !src) return "";
-    if (src.indexOf("preset:") === 0) return PRESETS[src.slice(7)] ? BASE + "/backgrounds/" + PRESETS[src.slice(7)] : "";
+    if (src.indexOf("preset:") === 0) return PRESETS[src.slice(7)] ? BASE + "/backgrounds/" + PRESETS[src.slice(7)] + "?v=" + VERSION : "";
     if (src.indexOf("media:") === 0) { const m = this.media.backgrounds.filter((x) => x.id === src.slice(6))[0]; return m ? m.url : ""; }
     return src;
   }
   bgUrl() {
-    return this.url(this.P.bg) || this.url(this.room() && this.room().image) || this.url(this.rc.houseImage) || BASE + "/backgrounds/" + PRESETS.villa;
+    return this.url(this.P.bg) || this.url(this.room() && this.room().image) || this.url(this.rc.houseImage) || BASE + "/backgrounds/" + PRESETS.villa + "?v=" + VERSION;
   }
 
   // ---- render ----------------------------------------------------------------
@@ -1137,7 +1243,7 @@ class Ar4cDash extends HTMLElement {
   _render(soft) {
     if (!this.app) return;
     const pg = this.app.querySelector(".pg");
-    if (this.err) { pg.innerHTML = '<div class="empty">' + esc(this.err) + "</div>"; return; }
+    if (this.err) { pg.__h = null; pg.innerHTML = '<div class="empty">' + esc(this.err) + "</div>"; return; }
     if (!this.rooms) return;
     const bg = this.bgUrl();
     const bgEl = this.app.querySelector(".bg");
@@ -1154,8 +1260,12 @@ class Ar4cDash extends HTMLElement {
     if (this.csh) h += this.cshHtml();
     if (this.efcEl && this.efcEl.isConnected) this.efcEl.hass = this._hass;
     if (pg.__h === h) { if (this.page === "utilities") { this.efcMount(); this.uMount(); } return; } // nothing on screen changed
+    // a new page is drawn fresh; anything else (a light switched at the wall, the clock)
+    // only patches what changed, so the page never flashes or reloads its pictures
+    const fresh = !soft || !pg.__h;
     pg.__h = h;
-    pg.innerHTML = h;
+    if (fresh) pg.innerHTML = h;
+    else morph(pg, h, this.shadowRoot.activeElement);
     if (this._sheetIn) { const sh = pg.querySelector(".sheet"); if (sh) sh.classList.add("in"); this._sheetIn = false; }
     if (soft) { const s2 = pg.querySelector(".scroll,.dialw"); if (s2) s2.scrollTop = y; const s3 = this.app.querySelector(".sheet .shb"); if (s3) s3.scrollTop = shy; }
     pg.querySelectorAll("canvas[data-lamp]").forEach((c) => this.lamp(c, c.getAttribute("data-lamp")));
@@ -2489,11 +2599,11 @@ class Ar4cDash extends HTMLElement {
       if (this.admin && this.setOpen) h += this.brandSetupHtml();
       h += '<div class="lbl" style="padding:6px 4px">Background</div><div class="bgs">';
       const bt = (v, img, l) => (h += '<div class="bgt' + ((this.P.bg || "") === v ? " on" : "") + '" data-act="bg" data-v="' + esc(v) + '"><i style="background-image:url(&quot;' + esc(img) + '&quot;)"></i><small>' + esc(l) + "</small></div>");
-      bt("", this.url(this.room().image) || this.url(this.rc.houseImage) || BASE + "/backgrounds/thumbs/villa.jpg", "As set up");
+      bt("", this.url(this.room().image) || this.url(this.rc.houseImage) || BASE + "/backgrounds/thumbs/villa.jpg?v=" + VERSION, "As set up");
       h += '<label class="bgt up"><i>' + line("plus") + '</i><small>Upload photo</small><input type="file" accept="image/*" data-in="bgfile" hidden></label>';
       (this.up.bg || []).forEach((u) => (h += '<div class="bgt' + ((this.P.bg || "") === u ? " on" : "") + '" data-act="bg" data-v="' + esc(u) + '"><i style="background-image:url(&quot;' + esc(u) + '&quot;)"></i><small>Yours</small><b class="tdel" data-act="up-del" data-kind="bg" data-v="' + esc(u) + '">' + line("x") + "</b></div>"));
       this.media.backgrounds.forEach((m) => bt("media:" + m.id, m.url, m.name || "Uploaded"));
-      Object.keys(PRESETS).forEach((k) => bt("preset:" + k, BASE + "/backgrounds/thumbs/" + PRESETS[k], BG_NAMES[k] || k));
+      Object.keys(PRESETS).forEach((k) => bt("preset:" + k, BASE + "/backgrounds/thumbs/" + PRESETS[k] + "?v=" + VERSION, BG_NAMES[k] || k));
       h += "</div>";
     }
     return '<div class="sheet">' + this.setHead() + '<div class="shb">' + h + "</div>" + (this.logoUp ? '<div class="pick">' + this.upHtml() + "</div>" : "") + "</div>";
@@ -2932,7 +3042,7 @@ class Ar4cDash extends HTMLElement {
   wkey(room) { return this.homeId() === "h1" ? String(room) : this.homeId() + ":" + room; }
   homeImg(h) {
     const c = (h && h.conf) || {};
-    return this.url(c.houseImage) || this.url(((c.rooms || []).filter((r) => r.image)[0] || {}).image) || BASE + "/backgrounds/thumbs/villa.jpg";
+    return this.url(c.houseImage) || this.url(((c.rooms || []).filter((r) => r.image)[0] || {}).image) || BASE + "/backgrounds/thumbs/villa.jpg?v=" + VERSION;
   }
   setHome(id) {
     if (this.homeId() === id) return;
