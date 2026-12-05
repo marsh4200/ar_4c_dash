@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.14";
+const VERSION = "1.6.15";
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -2742,8 +2742,8 @@ class Ar4cDash extends HTMLElement {
         (sc.steps || []).forEach((st, k) => (h += this.stepHtml(st, key + ":" + k)));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-add" data-v="' + key + '">' + line("plus") + "Add step</div>";
         h += this.powerHtml(this.draft.rooms[i], sc, key);
-        h += '<div class="lbl">When leaving ' + esc(sc.name || "this source") + ' (optional steps)</div><div class="hint" style="text-align:left;padding:0">Run before anything goes off, when another source is picked or the TV goes off, e.g. a scene that puts the lights back.</div>';
-        (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k)));
+        h += '<div class="lbl">When leaving ' + esc(sc.name || "this source") + ' (optional steps)</div><div class="hint" style="text-align:left;padding:0">Run before anything goes off, when another source is picked or the TV goes off, e.g. a scene that puts the lights back. A Press button step has its own switches: by default it\u2019s sent on TV off only.</div>';
+        (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k) + (st.t === "press" ? this.exitWhenHtml(st, key + ":x" + k) : "")));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-addx" data-v="' + key + '">' + line("plus") + "Add leaving step</div>";
         const one = (label, f, val, extra) => '<div class="lbl">' + label + '</div><div class="wrapc" style="justify-content:flex-start">' + (val ? '<div class="chip" data-act="w-clr" data-v="' + key + ":" + f + '">' + esc(this.name(val)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + ":" + f + '">' + line("plus") + "Choose</div>") + (extra || "") + "</div>";
         const kind = (sc.remote && sc.remote.kind) || "appletv";
@@ -2792,6 +2792,15 @@ class Ar4cDash extends HTMLElement {
       if (r && r.note) h += '<div class="hint" style="flex-basis:100%;text-align:left;padding:0 4px">' + esc(r.note) + "</div>";
     }
     return h + this.stepTail(key);
+  }
+  // a leaving "Press button" step: when it's sent. Default: TV off only, since a
+  // button like Power would switch the TV off when only the source changes.
+  exitOn(st, k) { return st.when && typeof st.when[k] === "boolean" ? st.when[k] : k === "tv"; }
+  exitWhenHtml(st, key) {
+    let h = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:2px 0 10px 4px;font-size:12.5px"><span style="color:var(--muted)">Send on</span>';
+    [["tv", "TV off"], ["sw", "Change source"]].forEach((o) => (h += '<span style="display:inline-flex;align-items:center;gap:8px"><div class="sw' + (this.exitOn(st, o[0]) ? " on" : "") + '" data-act="x-when" data-v="' + key + '" data-k="' + o[0] + '"></div>' + o[1] + "</span>"));
+    if (this.exitOn(st, "sw")) h += '<div class="hint" style="flex-basis:100%;text-align:left;padding:0;color:#f0b35a">Also sent when you pick another source: if this button turns the TV off, the next source starts on a dark screen.</div>';
+    return h + "</div>";
   }
   stepTail(key) { return '<div class="ib sm" data-act="st-up" data-v="' + key + '">' + line("up") + '</div><div class="ib sm" data-act="st-rm" data-v="' + key + '">' + line("x") + "</div></div>"; }
   // what the picked device offers for a step (Home Assistant reads it: inputs,
@@ -3594,6 +3603,7 @@ class Ar4cDash extends HTMLElement {
       case "st-rm": { const k = v.split(":"); this.stepList(k[0] + ":" + k[1], k[2]).splice(Number(k[2].replace("x", "")), 1); this.dirty = true; break; }
       case "st-list": { delete this.stepAt(v)._typed; break; }
       case "st-up": { const k = v.split(":"), a = this.stepList(k[0] + ":" + k[1], k[2]), n = Number(k[2].replace("x", "")); if (n > 0) { [a[n - 1], a[n]] = [a[n], a[n - 1]]; this.dirty = true; } break; }
+      case "x-when": { const st = this.stepAt(v), kk = t.getAttribute("data-k"); if (!st) break; st.when = { tv: this.exitOn(st, "tv"), sw: this.exitOn(st, "sw"), [kk]: !this.exitOn(st, kk) }; this.dirty = true; break; }
       case "w-pow": { const rm = this.draft.rooms[Number(v.split(":")[0])], sc = this.srcAt(v), kk = t.getAttribute("data-k"), d = this.powerDevs({ sources: [sc] }).filter((x) => x.e === e)[0]; if (!d) break; const p = (sc.power = sc.power || {}); p[e] = Object.assign({ tv: this.powerOn(rm, d, "tv", sc), sw: this.powerOn(rm, d, "sw", sc) }, { [kk]: !this.powerOn(rm, d, kk, sc) }); this.dirty = true; break; }
       case "s-logo": this.logoPick = v; this.logoUp = null; this.logoList(); break;
       case "logo-x": this.logoPick = null; this.logoUp = null; break;
