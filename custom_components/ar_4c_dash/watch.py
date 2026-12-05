@@ -368,6 +368,52 @@ def _exit_runs(st: dict[str, Any], when: str) -> bool:
     return when == "tv"
 
 
+def _start_pow(st: dict[str, Any]) -> bool:
+    """A starting step that sends a power toggle: a button, or an IR / RF power
+    command. It can't tell whether the TV is on, so sent while it's on it switches
+    it off."""
+    t, d = st.get("t"), _dom(_ent(st.get("e")))
+    if t == "press":
+        return True
+    if t == "on" and d == "remote" and isinstance(st.get("v"), str) and st["v"]:
+        return True
+    return t in ("on", "input", "source", "app") and d in ("button", "input_button")
+
+
+def _start_runs(st: dict[str, Any], when: str) -> bool:
+    """Does a starting step run? when: "tv" (coming from TV off) or "sw" (changing
+    source). Its own switches ("when": {"tv", "sw"}) decide; by default a power
+    toggle runs from TV off only, every other step both."""
+    w = st.get("when")
+    if isinstance(w, dict) and isinstance(w.get(when), bool):
+        return w[when]
+    return when == "tv" or not _start_pow(st)
+
+
+def _is_on(hass: Any, e: str) -> bool | None:
+    """The "check first" entity: is the TV on? None: it can't say."""
+    cur = hass.states.get(e)
+    if cur is None or cur.state in ("unavailable", "unknown", ""):
+        return None
+    if _dom(e) == "sensor":
+        try:
+            return float(cur.state) > 15  # a smart plug's power reading, in W
+        except ValueError:
+            return cur.state.lower() not in ("off", "standby", "idle")
+    return cur.state not in OFF_STATES
+
+
+def _start_skip(hass: Any, st: dict[str, Any], when: str) -> bool:
+    """Skip this starting step now? A power toggle with a "check first" entity is
+    sent only when that says the TV is off, whichever way the source was picked."""
+    chk = _ent(st.get("chk"))
+    if chk and _start_pow(st):
+        on = _is_on(hass, chk)
+        if on is not None:
+            return on
+    return not _start_runs(st, when)
+
+
 def _leave_plan(used: list[list[Any]], old: dict[str, Any] | None, new: dict[str, Any] | None, power: Any, legacy: set[str], when: str) -> tuple[list[dict[str, Any]], list[list[Any]]]:
     """Leaving a source: its "when leaving" steps, then every device switched on
     since the last TV off that the new source doesn't use goes off, or, when the
@@ -477,8 +523,9 @@ def _key(v: dict[str, Any]) -> str:
     return str(v.get("room")) if home == "h1" else f"{home}:{v.get('room')}"
 
 
-async def _run(hass: HomeAssistant, room: int, src: dict[str, Any], key: str, home: str, pre: list[dict[str, Any]]) -> None:
-    """pre: leaving the source that was on (its leaving steps, what goes off)."""
+async def _run(hass: HomeAssistant, room: int, src: dict[str, Any], key: str, home: str, pre: list[dict[str, Any]], when: str = "tv") -> None:
+    """pre: leaving the source that was on (its leaving steps, what goes off).
+    when: "tv" (coming from TV off) or "sw" (changing source)."""
     w = _w(hass)
     steps = pre + _steps(src.get("steps"))
     run = {"id": int(time.time() * 1000), "room": room, "home": home, "key": key, "src": src.get("id"), "steps": [step_label(hass, s) for s in steps], "state": ["wait"] * len(steps), "i": 0, "done": False, "fails": 0}
@@ -489,6 +536,10 @@ async def _run(hass: HomeAssistant, room: int, src: dict[str, Any], key: str, ho
         run["state"][i] = "go"
         _tell(hass)
         try:
+            if i >= len(pre) and _start_skip(hass, st, when):
+                run["state"][i] = "skip"  # e.g. a power toggle while the TV is on
+                _tell(hass)
+                continue
             run["state"][i] = await run_step(hass, st)
         except asyncio.CancelledError:
             raise
@@ -522,7 +573,7 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
             pre, still = _leave_plan(list(w.used.get(key, [])), old, src, _pmap(power, old), legacy, "sw")
         w.used[key] = still + [x for x in _turned_on(src) if not any(y[:3] == x[:3] for y in still)]
         w.cur[key] = src.get("id")
-        w.task = hass.async_create_task(_run(hass, room, src, key, v.get("home") or "h1", pre))
+        w.task = hass.async_create_task(_run(hass, room, src, key, v.get("home") or "h1", pre, "sw" if was else "tv"))
         return
     src = _source(cfg, room, w.cur.get(key) or w.active.get(key) or v.get("src"))
     if action == "off":
