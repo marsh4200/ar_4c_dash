@@ -299,7 +299,7 @@ def _steps(lst: Any) -> list[dict[str, Any]]:
         if not isinstance(st, dict) or st.get("t") not in watch.STEP_TYPES:
             continue
         x: dict[str, Any] = {"t": st["t"]}
-        for k in ("e", "offE", "via"):
+        for k in ("e", "offE", "via", "chk"):  # chk: "Check first" TV / plug / sensor
             if _ent(st.get(k)):
                 x[k] = st[k]
         for k in ("v", "offV", "label"):
@@ -309,6 +309,12 @@ def _steps(lst: Any) -> list[dict[str, Any]]:
             x["s"] = max(0, min(30, float(st["s"])))
         if st.get("off") is False:
             x["off"] = False
+        # "Send on" switches (From TV off / Change source) for starting and leaving steps
+        w = st.get("when")
+        if isinstance(w, dict):
+            when = {k: w[k] for k in ("tv", "sw") if isinstance(w.get(k), bool)}
+            if when:
+                x["when"] = when
         if st["t"] == "vol":
             x["m"] = st.get("m") if st.get("m") in watch.VOL_MODES else "set"
             if isinstance(st.get("n"), (int, float)) and not isinstance(st.get("n"), bool):
