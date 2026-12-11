@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.16";
+const VERSION = "1.6.18";
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -221,6 +221,14 @@ function cachePut(uid, d) {
     const s = JSON.stringify(Object.assign({ v: VERSION }, d), (k, val) => (typeof val === "string" && /^rtsps?:\/\//i.test(val) ? "" : val));
     localStorage.setItem(CACHE_KEY + uid, s);
   } catch (e) { /* full or not allowed: it just loads as before */ }
+}
+// ---- the room this phone / panel is on: its own, never another device's on the same login ----
+const ROOM_KEY = "ar_4c_dash_room:";
+function devRoomGet(uid) {
+  try { const v = JSON.parse(localStorage.getItem(ROOM_KEY + uid) || "null"); return v && typeof v === "object" ? v : null; } catch (e) { return null; }
+}
+function devRoomPut(uid, d) {
+  try { localStorage.setItem(ROOM_KEY + uid, JSON.stringify(d)); } catch (e) { /* not allowed: the login's last room is used, as before */ }
 }
 const libSrc = (n) => (LIB && LIB[n] ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(LIB[n].svg) : "");
 
@@ -577,6 +585,9 @@ svg{flex:none}
 .src:active{transform:scale(.97)}
 .src span{font-size:14px;text-align:center}
 .src.last .lg{filter:drop-shadow(0 0 14px rgba(var(--accrgb),.45))}
+.src.on .lg{filter:drop-shadow(0 0 14px rgba(95,211,160,.5))}
+.src.on::after{content:"On now";position:absolute;top:-6px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.1em;text-transform:uppercase;background:#5fd3a0;color:#0d2a1e;padding:2px 8px;border-radius:9px;white-space:nowrap}
+.src em.inuse{font-style:normal;font-size:11px;color:#ffc861;background:rgba(58,42,10,.85);padding:2px 8px;border-radius:9px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .src.last::after{content:"Last watched";position:absolute;top:-6px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.1em;text-transform:uppercase;background:var(--acc);color:#2a2116;padding:2px 8px;border-radius:9px;white-space:nowrap}
 .lg{width:100%;height:70px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:var(--muted);overflow:hidden}
 .lg img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.45))}
@@ -897,7 +908,7 @@ class Ar4cDash extends HTMLElement {
     this._hass.connection
       .subscribeMessage((m) => {
         this.wst = m || {};
-        if (this.page === "watch") this._render(true);
+        if (this.page === "watch" || this.page === "home") this._render(true); // home: the Watch button lights for this room
       }, { type: "ar_4c_dash/watch_subscribe" })
       .then((u) => (this._wunsub = u))
       .catch(() => {});
@@ -1038,10 +1049,19 @@ class Ar4cDash extends HTMLElement {
     if (!c || !c.all) return;
     this.all = c.all; this.admin = !!c.admin; this.li = c.li || {};
     if (c.P) this.P = Object.assign(this.P, c.P);
+    this._devRoom();
     if (c.media) this.media = c.media;
     this.pickHome(); this._setup(); this.rt = {};
     this._cached = true;
     if (LIB) this._render(); else loadLib().then(() => this._render(true));
+  }
+  // the room and home this device was last on (a panel in the master bedroom stays there,
+  // whatever room a phone on the same login picked)
+  _devRoom() {
+    const d = devRoomGet(this._uid());
+    if (!d) return;
+    if (typeof d.home === "string") this.P.home = d.home;
+    if (typeof d.room === "number") this.P.room = d.room;
   }
   _toCache() { if (this.all) cachePut(this._uid(), { all: this.all, admin: this.admin, li: this.li, P: this.P, media: this.media }); }
   async _load() {
@@ -1057,6 +1077,7 @@ class Ar4cDash extends HTMLElement {
     const [l, u, m] = await Promise.all([li, ud, md]);
     this.li = l || {};
     if (u && u.value && typeof u.value === "object") this.P = Object.assign(this.P, u.value);
+    this._devRoom(); // the login's last room is only a first guess: this device keeps its own
     if (m) this.media = { icons: m.icons || [], backgrounds: m.backgrounds || [] };
     this.pickHome();
     this._setup();
@@ -1292,6 +1313,7 @@ class Ar4cDash extends HTMLElement {
       const es = this.ents(k);
       if (k === "lights") { const n = es.filter((e) => this.isOn(e)).length; lit = n > 0; if (n) badge = '<i class="badge">' + n + "</i>"; }
       else if (k === "climate") lit = es.some((e) => { const s = this.st(e); if (domain(e) !== "climate") return this.isOn(e); return s && s.state !== "off" && s.state !== "unavailable"; });
+      else if (k === "watch" && this.room().sources.length) { const actv = (this.wst || {}).active || {}; lit = this.room().whole ? this.rooms.some((x, i) => !x.whole && actv[this.wkey(i)]) : !!actv[this.wkey(this.ri)]; }
       else if (k === "music" || k === "watch") lit = es.some((e) => { const s = this.st(e); return s && s.state === "playing"; });
       else if (k === "security") lit = es.some((e) => { const s = this.st(e); return s && s.state.indexOf("armed") === 0; });
       else if (k === "garage") lit = es.some((e) => { const s = this.st(e); return s && (s.state === "open" || s.state === "opening" || s.state === "unlocked"); });
@@ -1997,7 +2019,8 @@ class Ar4cDash extends HTMLElement {
     const r = this.room();
     if (!r.sources.length) return this.pMedia();
     const room = this.ri, actv = (this.wst || {}).active || {};
-    const act = r.whole ? (r.sources.filter((s) => actv[this.wkey(s._r)] === s._id)[0] || {}).id : actv[this.wkey(room)];
+    // only this room's own source opens its remote; Whole House always asks (what's on is marked)
+    const act = r.whole ? null : actv[this.wkey(room)];
     const wv = this.wv || (this.wv = {});
     if (wv.room !== room) { wv.room = room; wv.view = null; }
     if (!wv.view) { wv.view = act ? "remote" : "pick"; wv.src = act; }
@@ -2006,7 +2029,11 @@ class Ar4cDash extends HTMLElement {
     wv.view = "pick";
     let h = '<div class="ask">What would you like to watch?</div><div class="srcs">';
     const last = (this.wLast || {})[room];
-    const tile = (s) => '<div class="src' + (s.id === last ? " last" : "") + (s.hideName ? " bare" : "") + '" data-act="wgo" data-v="' + esc(s.id) + '"><div class="lg">' + this.logo(s) + "</div>" + (s.hideName ? "" : "<span>" + esc(s.name) + "</span>") + "</div>";
+    const inUse = this.wInUse(room);
+    const tile = (s) => {
+      const on = r.whole && actv[this.wkey(s._r)] === s._id, other = !r.whole && inUse(s);
+      return '<div class="src' + (on ? " on" : s.id === last ? " last" : "") + (s.hideName ? " bare" : "") + '" data-act="wgo" data-v="' + esc(s.id) + '"><div class="lg">' + this.logo(s) + "</div>" + (s.hideName ? "" : "<span>" + esc(s.name) + "</span>") + (other ? '<em class="inuse">On in ' + esc(other) + "</em>" : "") + "</div>";
+    };
     if (r.whole) {
       // Whole House: the sources under their rooms
       h = '<div class="ask">What would you like to watch?</div>';
@@ -2021,6 +2048,27 @@ class Ar4cDash extends HTMLElement {
     return '<div class="scroll">' + h + "</div></div>";
   }
   srcOf(id) { return this.room().sources.filter((s) => s.id === id)[0] || null; }
+  // every device a source uses (its steps, player, volume, remote)
+  wDevs(s) {
+    const out = [];
+    const add = (e) => { if (typeof e === "string" && e.indexOf(".") > 0 && out.indexOf(e) < 0) out.push(e); };
+    (Array.isArray(s && s.steps) ? s.steps : []).forEach((st) => { if (st) { add(st.e); add(st.via); } });
+    if (s) { add(s.player); add(s.volume); add(s.remote && s.remote.e); }
+    return out;
+  }
+  // (source) -> the name of another room whose source is on now and shares a device with it
+  // (one DSTV decoder, one amp), or "": a hint only, this room is never taken over
+  wInUse(room) {
+    const actv = (this.wst || {}).active || {}, busy = [];
+    (this.rooms || []).forEach((x, i) => {
+      if (i === room || x.whole) return;
+      const sid = actv[this.wkey(i)], s = sid && (x.sources || []).filter((y) => y.id === sid)[0];
+      if (s) busy.push([x.name, this.wDevs(s)]);
+    });
+    return (s) => { const d = this.wDevs(s), b = busy.filter((x) => x[1].some((e) => d.indexOf(e) >= 0))[0]; return b ? b[0] : ""; };
+  }
+  // this room's own start-up run (each room has its own; older Home Assistant sends one for the house)
+  wRun(room) { const w = this.wst || {}; return w.runs ? w.runs[this.wkey(room)] || null : w.run || null; }
   // the room a source runs in (Whole House runs each source in its own room)
   wTarget(id) { const s = id && this.srcOf(id); return s && s._r != null ? { room: s._r, src: s._id } : { room: this.ri, src: id }; }
   logo(s) {
@@ -2043,8 +2091,7 @@ class Ar4cDash extends HTMLElement {
     return [st.label || v || "Action", n];
   }
   myRun() {
-    const wv = this.wv, run = (this.wst || {}).run;
-    const tg = this.wTarget(wv.src);
+    const wv = this.wv, tg = this.wTarget(wv.src), run = this.wRun(tg.room);
     return run && run.id !== wv.prevRun && run.room === tg.room && (run.home || "h1") === this.homeId() && wv.src && run.src === tg.src ? run : null;
   }
   watchStart() {
@@ -3073,6 +3120,7 @@ class Ar4cDash extends HTMLElement {
   setHome(id) {
     if (this.homeId() === id) return;
     this.P.home = id; this.P.room = 0; this._save();
+    devRoomPut(this._uid(), { home: id, room: 0 });
     this.pickHome(); this._setup(); this._seen = null;
     // Setup stays open on the other home, with a fresh draft (never the last home's)
     const keep = this.sheet === "settings";
@@ -3454,7 +3502,7 @@ class Ar4cDash extends HTMLElement {
       }
       case "settings": this.upList("icon"); this.upList("bg"); this.setOpen = false; this.sTaps = 0; this.setTab = "look"; this.sheet = "settings"; this._sheetIn = true; this.icOpen = this.icOpen || this.cats()[0]; break;
       case "close": if (this.dirty) this._toast("Setup not saved"); this.tdraft = null; this.sdraft = null; this.delAsk = false; this.sheet = null; this.draft = null; this.dirty = false; this.pick = null; break;
-      case "room": this.ri = Number(v); this.P.room = this.ri; this.sheet = null; this.cl = null; this._save(); this.libOpen = null; if (this.wv) this.wv.view = null; if (this.page !== "home" && this.cats().indexOf(this.page) < 0) this.page = "home"; break;
+      case "room": this.ri = Number(v); this.P.room = this.ri; devRoomPut(this._uid(), { home: this.homeId(), room: this.ri }); this.sheet = null; this.cl = null; this._save(); this.libOpen = null; if (this.wv) this.wv.view = null; if (this.page !== "home" && this.cats().indexOf(this.page) < 0) this.page = "home"; break;
       case "roomoff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); } this._toast(room.name + ": lights off"); break;
       case "allon": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: true, v: 100 })); if (ok.length) this.call("homeassistant", "turn_on", { entity_id: ok }); break; }
       case "alloff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); break; }
@@ -3577,11 +3625,12 @@ class Ar4cDash extends HTMLElement {
         return;
       }
       case "wgo": {
-        const wv = this.wv;
-        wv.prevRun = (this.wst && this.wst.run && this.wst.run.id) || null;
+        const wv = this.wv, tg = this.wTarget(v);
+        if (((this.wst || {}).active || {})[this.wkey(tg.room)] === tg.src) { wv.src = v; wv.view = "remote"; break; } // already on in its room: its remote
+        const pr = this.wRun(tg.room);
+        wv.prevRun = (pr && pr.id) || null;
         wv.t0 = Date.now(); wv.src = v; wv.view = "start";
         (this.wLast || (this.wLast = {}))[this.ri] = v;
-        const tg = this.wTarget(v);
         this._hass.callWS({ type: "ar_4c_dash/watch", action: "start", room: tg.room, src: tg.src, home: this.homeId() }).catch((er) => this._toast(er && er.message ? er.message : "That didn't work"));
         clearTimeout(wv.timer);
         wv.timer = setTimeout(() => { if (wv.view === "start" && !this.myRun()) this._render(true); }, 9000);

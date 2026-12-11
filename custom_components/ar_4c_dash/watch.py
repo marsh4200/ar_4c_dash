@@ -472,8 +472,12 @@ class _Watch:
 
     def __init__(self) -> None:
         self.active: dict[str, str] = {}  # room -> source id
+        #: the last run anywhere (older phones read this one)
         self.run: dict[str, Any] | None = None
-        self.task: asyncio.Task | None = None
+        #: room -> that room's own current / last run, so each room is followed on its own
+        self.runs: dict[str, dict[str, Any]] = {}
+        #: room -> the task running that room's start: a start in one room never cancels another room's
+        self.tasks: dict[str, asyncio.Task] = {}
         #: room -> everything the room's sources switched on since the last TV off
         self.used: dict[str, list[list[Any]]] = {}
         #: room -> the last source started (before it finishes)
@@ -489,7 +493,7 @@ def _w(hass: HomeAssistant) -> _Watch:
 
 def state(hass: HomeAssistant) -> dict[str, Any]:
     w = _w(hass)
-    return {"active": dict(w.active), "run": w.run}
+    return {"active": dict(w.active), "run": w.run, "runs": dict(w.runs)}
 
 
 @callback
@@ -530,6 +534,7 @@ async def _run(hass: HomeAssistant, room: int, src: dict[str, Any], key: str, ho
     steps = pre + _steps(src.get("steps"))
     run = {"id": int(time.time() * 1000), "room": room, "home": home, "key": key, "src": src.get("id"), "steps": [step_label(hass, s) for s in steps], "state": ["wait"] * len(steps), "i": 0, "done": False, "fails": 0}
     w.run = run
+    w.runs[key] = run
     _tell(hass)
     for i, st in enumerate(steps):
         run["i"] = i
@@ -561,8 +566,9 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         src = _source(cfg, room, v.get("src"))
         if src is None:
             return
-        if w.task and not w.task.done():
-            w.task.cancel()
+        t = w.tasks.get(key)
+        if t and not t.done():
+            t.cancel()  # only this room's start
         was = w.cur.get(key) or w.active.get(key)
         if was == src.get("id"):
             pre, still = [], list(w.used.get(key, []))
@@ -573,12 +579,13 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
             pre, still = _leave_plan(list(w.used.get(key, [])), old, src, _pmap(power, old), legacy, "sw")
         w.used[key] = still + [x for x in _turned_on(src) if not any(y[:3] == x[:3] for y in still)]
         w.cur[key] = src.get("id")
-        w.task = hass.async_create_task(_run(hass, room, src, key, v.get("home") or "h1", pre, "sw" if was else "tv"))
+        w.tasks[key] = hass.async_create_task(_run(hass, room, src, key, v.get("home") or "h1", pre, "sw" if was else "tv"))
         return
     src = _source(cfg, room, w.cur.get(key) or w.active.get(key) or v.get("src"))
     if action == "off":
-        if w.task and not w.task.done() and w.run and w.run.get("key") == key:
-            w.task.cancel()
+        t = w.tasks.pop(key, None)
+        if t and not t.done():
+            t.cancel()
         offs = list(w.used.pop(key, []))
         if src is not None:
             offs += [x for x in _turned_on(src) if not any(y[:3] == x[:3] for y in offs)]
@@ -592,6 +599,7 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
                 _LOGGER.warning("4C Dash watch: TV off step %s %s failed", st.get("t"), st.get("e"), exc_info=True)
         w.active.pop(key, None)
         w.cur.pop(key, None)
+        w.runs.pop(key, None)
         if w.run and w.run.get("key") == key:
             w.run = None
         _tell(hass)
