@@ -462,7 +462,7 @@ svg{flex:none}
 .wrapc{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
 .lbl{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
 .cfans{width:100%;display:flex;flex-direction:column;gap:10px}.cfans .lbl{padding:0 4px}
-.acu{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px;flex:none}.acu::-webkit-scrollbar{display:none}.acun{flex:none;width:136px;border-radius:20px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);padding:12px 12px 11px;cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:border-color .2s,background .2s}.acun.acsel{border-color:rgba(var(--accrgb),.85);background:rgba(var(--accrgb),.10)}.acun .u1{display:flex;align-items:center;justify-content:space-between}.acmi{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);color:var(--mc)}.acmi svg{width:16px;height:16px}.acun.isoff .acmi{color:var(--muted)}.acun .in{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.acun b{font-size:14.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acun small{font-size:12px;color:var(--muted);margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acun:not(.isoff) small{color:var(--mc)}.accd{gap:14px;padding:16px;border-radius:24px}.achd{display:flex;align-items:center;gap:12px}.achd .nm{flex:1;min-width:0}.achd b{display:block;font-size:19px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.achd .nm small{display:block;font-size:12.5px;letter-spacing:0;text-transform:none;color:var(--muted);margin-top:1px}.acdr{display:flex;align-items:center;justify-content:center;gap:2px;margin:-6px -4px -10px}.acdr .dial{width:198px;flex:none}.acdr .dial .c b{font-size:58px}.acdr .dial .c small{color:var(--mc)}.acdr .dial .c>span{font-size:12px}.accd.off .dial .c b{color:rgba(241,237,230,.35)}.acpm{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--glass);display:grid;place-items:center;cursor:pointer;color:var(--fg);flex:none;margin-top:96px}.acpm svg{width:22px;height:22px}.acpm:active{background:rgba(var(--accrgb),.25)}.accd.off .acpm{opacity:.35;pointer-events:none}.acst{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.acst>div{display:flex;align-items:center;gap:7px;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:rgba(241,237,230,.9)}.acst svg{width:15px;height:15px;color:var(--muted)}.acst em{font-style:normal;color:var(--muted)}.acsec{display:flex;flex-direction:column;gap:8px}.acseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:4px;padding:4px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}.acseg div{min-height:54px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;cursor:pointer;color:rgba(241,237,230,.8);text-align:center;padding:0 2px;transition:background .15s}.acseg div svg{width:18px;height:18px}.acseg div.on{background:rgba(var(--accrgb),.92);color:#2a2116}.acseg.spd div{min-height:40px;font-size:13px}.accd.off .acseg div.on{background:rgba(255,255,255,.14);color:var(--fg)}.acrn .mi{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);flex:none}.acrn .mi svg{width:18px;height:18px}
+.acu{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px;flex:none}.acu::-webkit-scrollbar{display:none}.acun{flex:none;width:136px;border-radius:20px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);padding:12px 12px 11px;cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:border-color .2s,background .2s}.acun.acsel{border-color:rgba(var(--accrgb),.85);background:rgba(var(--accrgb),.10)}.acun .u1{display:flex;align-items:center;justify-content:space-between}.acmi{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);color:var(--mc)}.acmi svg{width:16px;height:16px}.acun.isoff .acmi{color:var(--muted)}.acun .in{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.acun b{font-size:14.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acun small{font-size:12px;color:var(--muted);margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acun:not(.isoff) small{color:var(--mc)}.accd{gap:14px;padding:16px;border-radius:24px}.achd{display:flex;align-items:center;gap:12px}.achd .nm{flex:1;min-width:0}.achd b{display:block;font-size:19px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.achd .nm small{display:block;font-size:12.5px;letter-spacing:0;text-transform:none;color:var(--muted);margin-top:1px}.acdr{display:flex;align-items:center;justify-content:center;gap:2px;margin:-6px -4px -10px}.acdr .dial{width:198px;flex:none}.acdr .dial .c b{font-size:58px}.acdr .dial .c small{color:var(--mc)}.acdr .dial .c>span{font-size:12px}.accd.off .dial .c b{color:rgba(241,237,230,.35)}.acpm{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--glass);display:grid;place-items:center;cursor:pointer;color:var(--fg);flex:none;margin-top:96px}.acpm svg{width:22px;height:22px}.acpm:active{background:rgba(var(--accrgb),.25)}.accd.off .acpm{opacity:.35;pointer-events:none}.acst{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.acst>div{display:flex;align-items:center;gap:7px;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:rgba(241,237,230,.9)}.acst svg{width:15px;height:15px;color:var(--muted)}.acst em{font-style:normal;color:var(--muted)}.acsec{display:flex;flex-direction:column;gap:8px}.acseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(42px,1fr));gap:4px;padding:4px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}.acseg div{min-height:54px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;cursor:pointer;color:rgba(241,237,230,.8);text-align:center;padding:0 2px;transition:background .15s}.acseg div svg{width:18px;height:18px}.acseg div.on{background:rgba(var(--accrgb),.92);color:#2a2116}.acseg.spd div{min-height:40px;font-size:13px}.accd.off .acseg.spd div.on{background:rgba(255,255,255,.14);color:var(--fg)}.acseg div.on.acoff{background:rgba(255,255,255,.2);color:var(--fg)}.acrn .mi{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);flex:none}.acrn .mi svg{width:18px;height:18px}
 .fico{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;flex:none;color:var(--muted)}.fico svg{width:22px;height:22px}
 .card.fon .fico{border-color:rgba(var(--accrgb),.85);color:var(--acc);box-shadow:0 0 18px -6px rgba(var(--accrgb),.8)}.card.fon .fico svg{animation:fspin 1.6s linear infinite}@keyframes fspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.card.fon .fico svg{animation:none}}
@@ -1744,7 +1744,7 @@ class Ar4cDash extends HTMLElement {
     const cap = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1);
     const sub = off ? "Off" + (t != null ? " · was " + (MODE[last] || last).toLowerCase() + " to " + fmt(t) + "°" : "") : (MODE[mode] || mode) + (t != null ? " to " + fmt(t) + "°" : "") + (fan ? " · fan " + fan.replace(/_/g, " ") : "");
     let h = units + '<div class="card accd' + (off ? " off" : "") + '" style="--mc:' + col + '">';
-    h += '<div class="achd"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + esc(sub) + '</small></div><div class="sw' + (off ? "" : " on") + '" data-act="acpwr" data-e="' + esc(e) + '"></div></div>';
+    h += '<div class="achd"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + esc(sub) + '</small></div></div>';
     this._dial = { t, min: a.min_temp || 16, max: a.max_temp || 30, col: off ? "#6d6b68" : col, inside: a.current_temperature };
     h += '<div class="acdr"><div class="acpm" data-act="tmp" data-v="-1">' + line("minus") + '</div><div class="dial"><svg viewBox="0 0 200 200"><path d="M40 160 A85 85 0 1 1 160 160" stroke="rgba(255,255,255,.1)" stroke-width="10" fill="none" stroke-linecap="round"/><path class="arc" d="M40 160 A85 85 0 1 1 160 160" stroke-width="10" fill="none" stroke-linecap="round" pathLength="100"/><line class="inmk" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0"/><circle class="knob" r="9" fill="#fff"/></svg>' +
       '<div class="c"><small>' + (off ? "Off" : esc(MODE[mode] || mode) + (t != null ? " to" : "")) + "</small><b>" + (t != null ? fmt(t) + "<sup>°</sup>" : "–") + "</b><span>" + (off ? "Tap a mode to start" : "Set temperature") + "</span></div></div>" +
@@ -1753,9 +1753,10 @@ class Ar4cDash extends HTMLElement {
     if (a.current_temperature != null) st += "<div>" + line("therm") + "<em>Inside</em> " + fmt(a.current_temperature) + "°</div>";
     if (a.current_humidity != null) st += "<div>" + line("drop") + "<em>Humidity</em> " + Math.round(a.current_humidity) + "%</div>";
     if (st) h += '<div class="acst">' + st + "</div>";
-    const modes = (a.hvac_modes || []).filter((m) => m !== "off");
-    const hl = off ? last : mode;
-    if (modes.length) h += '<div class="acsec"><span class="lbl">Mode</span><div class="acseg">' + modes.map((m) => '<div class="' + (m === hl ? "on" : "") + '" data-act="hvac" data-v="' + esc(m) + '">' + line(MODE_ICON[m] || "climate") + esc(MODE[m] || cap(m)) + "</div>").join("") + "</div></div>";
+    const hm = a.hvac_modes || [];
+    const modes = hm.filter((m) => m !== "off").concat(hm.indexOf("off") >= 0 ? ["off"] : []);
+    const hl = mode;
+    if (modes.length) h += '<div class="acsec"><span class="lbl">Mode</span><div class="acseg">' + modes.map((m) => '<div class="' + (m === hl ? "on" : "") + (m === "off" ? " acoff" : "") + '" data-act="hvac" data-v="' + esc(m) + '">' + line(MODE_ICON[m] || "climate") + esc(MODE[m] || cap(m)) + "</div>").join("") + "</div></div>";
     if ((a.fan_modes || []).length) h += '<div class="acsec"><span class="lbl">Fan speed</span><div class="acseg spd">' + a.fan_modes.map((m) => '<div class="' + (String(m) === fan ? "on" : "") + '" data-act="fan" data-v="' + esc(m) + '">' + esc(cap(String(m).replace(/_/g, " "))) + "</div>").join("") + "</div></div>";
     h += "</div>";
     return chips + '<div class="scroll">' + h + fanCards + "</div>";
@@ -2237,13 +2238,13 @@ class Ar4cDash extends HTMLElement {
       this.shadowRoot.querySelectorAll('img[data-cam="' + e + '"]').forEach((im) => (im.src = m[e]));
     }).catch(() => {});
   }
-  // ---- cameras: every camera plays live; tap one for full screen, swipe for the next ----
+  // ---- cameras: quick pictures for every camera; tap one for live video full screen, swipe for the next ----
   // The page's HTML doesn't change with the cameras' states, so it is never redrawn
   // under the videos; pictures and streams are put in after drawing.
   pCameras() {
     let h = "";
     this.house.cameras.forEach((e) => {
-      h += '<div class="cam" data-act="cam" data-e="' + esc(e) + '"><img alt="" data-cam="' + esc(e) + '"><video playsinline muted autoplay data-cv="' + esc(e) + '"></video><span>' + esc(this.camName(e)) + '</span><i class="clive">LIVE</i></div>';
+      h += '<div class="cam" data-act="cam" data-e="' + esc(e) + '"><img alt="" data-cam="' + esc(e) + '"><span>' + esc(this.camName(e)) + "</span></div>";
     });
     return '<div class="scroll">' + (h ? '<div class="cams">' + h + "</div>" : '<div class="empty">No cameras set up.</div>') + "</div>";
   }
@@ -2266,9 +2267,11 @@ class Ar4cDash extends HTMLElement {
   // one live stream on a video element; calls back when it plays or can't
   _stream(e, v, on) {
     const st = { hls: null, dead: false };
-    const fail = (why) => { if (st.dead) return; st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } on && on(false, why); };
+    const fail = (why) => { clearTimeout(st.timer); if (st.dead) return; st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } on && on(false, why); };
     const ask = this.isRtsp(e) ? { type: "ar_4c_dash/stream", index: Number(e.slice(5)), home: this.homeId() } : { type: "camera/stream", entity_id: e };
-    v.addEventListener("playing", () => on && on(true), { once: true });
+    // live video that hasn't started in 15 s won't: say so and keep showing pictures
+    st.timer = setTimeout(() => fail("Live video took too long"), 15000);
+    v.addEventListener("playing", () => { clearTimeout(st.timer); if (!st.dead) on && on(true); }, { once: true });
     this._hass.callWS(ask).then((res) => {
       if (st.dead) return;
       if (!res || !res.url) return fail();
@@ -2284,7 +2287,7 @@ class Ar4cDash extends HTMLElement {
         else fail();
       });
     }).catch((er) => fail(er && er.message));
-    st.stop = () => { st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } try { v.removeAttribute("src"); v.load(); } catch (x) { /* gone */ } };
+    st.stop = () => { clearTimeout(st.timer); st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } try { v.removeAttribute("src"); v.load(); } catch (x) { /* gone */ } };
     return st;
   }
   // after drawing the cameras page: pictures in, streams on (the open camera only while one is open)
@@ -2322,23 +2325,27 @@ class Ar4cDash extends HTMLElement {
     this._tiles = {};
   }
   _camLoop() {
-    // still pictures under the videos (shown until a stream plays, or when one can't)
+    // still pictures: every camera on the page, or the open camera while its live video isn't playing
     clearInterval(this._camT);
+    const busy = this._camBusy || (this._camBusy = {});
     const tick = () => {
       if (this.page !== "cameras") return clearInterval(this._camT);
       this.house.cameras.forEach((e) => {
         if (this.viewCam && e !== this.viewCam) return;
-        const t = this.viewCam ? this._vs : (this._tiles || {})[e];
-        if (t && !t.dead && t.v && t.v.classList.contains("on") || (t && !t.dead && t.v && t.v.closest(".cam.on"))) return; // playing
-        if (this.isRtsp(e)) return this._snap(e);
+        const t = this.viewCam ? this._vs : null;
+        if (t && !t.dead && t.v && t.v.classList.contains("on")) return; // live video playing
+        if (busy[e] && Date.now() - busy[e] < 15000) return; // the last picture is still coming
+        busy[e] = Date.now();
+        if (this.isRtsp(e)) return this._snap(e).then(() => delete busy[e]);
         (this._camAt || (this._camAt = {}))[e] = Date.now();
         const n = new Image();
-        n.onload = () => this.shadowRoot.querySelectorAll('img[data-cam="' + e + '"]').forEach((im) => (im.src = n.src));
+        n.onload = () => { delete busy[e]; this.shadowRoot.querySelectorAll('img[data-cam="' + e + '"]').forEach((im) => (im.src = n.src)); };
+        n.onerror = () => delete busy[e];
         n.src = this.camSrc(e);
       });
     };
-    this.house.cameras.filter((e) => this.isRtsp(e) && !(this._rsnap && this._rsnap[e])).forEach((e) => this._snap(e));
-    this._camT = setInterval(tick, 5000);
+    tick();
+    this._camT = setInterval(tick, 3000);
   }
   // ---- Utilities as a 3D slider: one big icon per section, round and round -----------
   uSecs() {
@@ -3600,12 +3607,6 @@ class Ar4cDash extends HTMLElement {
         break;
       }
       case "cl": this.cl = e; break;
-      case "acpwr": {
-        const s = this.st(e); if (!s || s.state === "unavailable") { this._toast(this.name(e) + " is unavailable"); return; }
-        if (s.state === "off") this.call("climate", "set_hvac_mode", { entity_id: e, hvac_mode: this.acLast(e) });
-        else { this.acLast(e); this.call("climate", "set_hvac_mode", { entity_id: e, hvac_mode: "off" }); }
-        return;
-      }
       case "cloff": {
         const all = this.room().climate || [];
         const acs = all.filter((x) => domain(x) === "climate" && this.st(x) && this.st(x).state !== "off" && this.st(x).state !== "unavailable");
