@@ -51,6 +51,10 @@ const LINE = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   chevl: '<path d="M15 5l-7 7 7 7"/>',
+  snow: '<path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"/>',
+  drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  acauto: '<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
+  therm: '<path d="M10 4a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z"/><path d="M12 9v6.5"/>',
   chevr: '<path d="M9 5l7 7-7 7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
@@ -87,6 +91,7 @@ const IC_FOR = { garage: "Doors & shades", lights: "Lighting", climate: "Climate
 const LAMP_K = { warm: 2700, soft: 3000, neutral: 4000, cool: 5000, daylight: 6500, dim: 2200 };
 const LAMP_NAME = { lamp: "Pendant", edison: "Filament", downlight: "Downlight", bulb: "Bulb" };
 const MODE = { off: "Off", heat: "Heat", cool: "Cool", heat_cool: "Heat / cool", auto: "Auto", dry: "Dry", fan_only: "Fan" };
+const MODE_ICON = { cool: "snow", heat: "sun", heat_cool: "acauto", auto: "acauto", dry: "drop", fan_only: "fan", off: "power" };
 const MODE_COL = { cool: "#7fc6ff", heat: "#ffb070", heat_cool: "#f3d39a", auto: "#f3d39a", dry: "#b9e3a8", fan_only: "#cfd6de", off: "#8a8a8a" };
 const ALARM = { disarmed: "Disarmed", armed_home: "Armed home", armed_away: "Armed away", armed_night: "Armed night", armed_vacation: "Armed vacation", armed_custom_bypass: "Armed", arming: "Arming\u2026", pending: "Pending\u2026", disarming: "Disarming\u2026", triggered: "Alarm!" };
 
@@ -457,6 +462,7 @@ svg{flex:none}
 .wrapc{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
 .lbl{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
 .cfans{width:100%;display:flex;flex-direction:column;gap:10px}.cfans .lbl{padding:0 4px}
+.acu{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px;flex:none}.acu::-webkit-scrollbar{display:none}.acun{flex:none;width:136px;border-radius:20px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);padding:12px 12px 11px;cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:border-color .2s,background .2s}.acun.acsel{border-color:rgba(var(--accrgb),.85);background:rgba(var(--accrgb),.10)}.acun .u1{display:flex;align-items:center;justify-content:space-between}.acmi{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);color:var(--mc)}.acmi svg{width:16px;height:16px}.acun.isoff .acmi{color:var(--muted)}.acun .in{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.acun b{font-size:14.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acun small{font-size:12px;color:var(--muted);margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acun:not(.isoff) small{color:var(--mc)}.accd{gap:14px;padding:16px;border-radius:24px}.achd{display:flex;align-items:center;gap:12px}.achd .nm{flex:1;min-width:0}.achd b{display:block;font-size:19px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.achd .nm small{display:block;font-size:12.5px;letter-spacing:0;text-transform:none;color:var(--muted);margin-top:1px}.acdr{display:flex;align-items:center;justify-content:center;gap:2px;margin:-6px -4px -10px}.acdr .dial{width:198px;flex:none}.acdr .dial .c b{font-size:58px}.acdr .dial .c small{color:var(--mc)}.acdr .dial .c>span{font-size:12px}.accd.off .dial .c b{color:rgba(241,237,230,.35)}.acpm{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--glass);display:grid;place-items:center;cursor:pointer;color:var(--fg);flex:none;margin-top:96px}.acpm svg{width:22px;height:22px}.acpm:active{background:rgba(var(--accrgb),.25)}.accd.off .acpm{opacity:.35;pointer-events:none}.acst{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.acst>div{display:flex;align-items:center;gap:7px;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:rgba(241,237,230,.9)}.acst svg{width:15px;height:15px;color:var(--muted)}.acst em{font-style:normal;color:var(--muted)}.acsec{display:flex;flex-direction:column;gap:8px}.acseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:4px;padding:4px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}.acseg div{min-height:54px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;cursor:pointer;color:rgba(241,237,230,.8);text-align:center;padding:0 2px;transition:background .15s}.acseg div svg{width:18px;height:18px}.acseg div.on{background:rgba(var(--accrgb),.92);color:#2a2116}.acseg.spd div{min-height:40px;font-size:13px}.accd.off .acseg div.on{background:rgba(255,255,255,.14);color:var(--fg)}.acrn .mi{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);flex:none}.acrn .mi svg{width:18px;height:18px}
 .fico{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;flex:none;color:var(--muted)}.fico svg{width:22px;height:22px}
 .card.fon .fico{border-color:rgba(var(--accrgb),.85);color:var(--acc);box-shadow:0 0 18px -6px rgba(var(--accrgb),.8)}.card.fon .fico svg{animation:fspin 1.6s linear infinite}@keyframes fspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.card.fon .fico svg{animation:none}}
@@ -1682,37 +1688,92 @@ class Ar4cDash extends HTMLElement {
     }
     return h + "</div>";
   }
+  // the mode an aircon was last in, so its switch can turn it back on in that mode
+  acLast(e) {
+    const s = this.st(e); this._acl = this._acl || {};
+    if (s && s.state !== "off" && s.state !== "unavailable") this._acl[e] = s.state;
+    if (this._acl[e]) return this._acl[e];
+    const hm = (s && s.attributes.hvac_modes) || [];
+    return hm.indexOf("cool") >= 0 ? "cool" : hm.filter((m) => m !== "off")[0] || "cool";
+  }
   pClimate() {
     const all = this.room().climate || [];
     const es = all.filter((e) => domain(e) === "climate"), others = all.filter((e) => domain(e) !== "climate");
-    if (!all.length) return '<div class="empty">No climate in this room.</div>';
-    const fanCards = others.length ? '<div class="cfans">' + (es.length ? '<div class="lbl">Fans &amp; switches</div>' : "") + others.map((e) => this.comfortFan(e)).join("") + "</div>" : "";
-    if (!es.length) { this._dial = null; return '<div class="dialw" style="justify-content:flex-start">' + fanCards + "</div>"; }
+    if (!all.length) { this._dial = null; return '<div class="empty">No climate in this room.</div>'; }
+    const ren = !!this.ren;
+    let chips = '<div class="chips">';
+    if (ren) chips += '<div class="chip dot" data-act="ren-done" style="background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent">Done</div><div class="chip" data-act="ren-cancel">Cancel</div>';
+    else {
+      const anyOn = es.some((e) => { const s = this.st(e); return s && s.state !== "off" && s.state !== "unavailable"; }) || others.some((e) => this.isOn(e));
+      chips += '<div class="chip dot' + (anyOn ? "" : " off") + '" data-act="cloff"><i></i>All off</div><div class="chip" data-act="ren">' + line("pencil") + "Rename</div>";
+    }
+    chips += "</div>";
+    if (ren) {
+      this._dial = null;
+      const rrow = (e) => {
+        const v = this.renDraft && e in this.renDraft ? this.renDraft[e] : (this.conf && this.conf.names && this.conf.names[e]) || "";
+        return '<div class="lt rn acrn"><span class="mi">' + line(domain(e) === "climate" ? "therm" : domain(e) === "fan" || /fan/i.test(this.haName(e)) ? "fan" : "power") + '</span><div class="nm"><input data-in="lname" data-e="' + esc(e) + '" value="' + esc(v) + '" placeholder="' + esc(this.haName(e)) + '" maxlength="40"><small>' + esc(this.haName(e)) + " · " + esc(e) + "</small></div></div>";
+      };
+      let h = "";
+      if (es.length) h += '<div class="lbl" style="padding:4px 4px 0">Aircons</div>' + es.map(rrow).join("");
+      if (others.length) h += '<div class="lbl" style="padding:8px 4px 0">Fans &amp; switches</div>' + others.map(rrow).join("");
+      return chips + '<div class="scroll">' + h + '<div class="hint">Type a new name · leave it empty to use the Home Assistant name · every phone shows it</div></div>';
+    }
+    const fanCards = others.length ? '<div class="lbl" style="padding:6px 4px 0">Fans &amp; switches</div>' + others.map((e) => this.comfortFan(e)).join("") : "";
+    if (!es.length) { this._dial = null; return chips + '<div class="scroll">' + fanCards + "</div>"; }
     if (!this.cl || es.indexOf(this.cl) < 0) this.cl = es[0];
+    const tOf = (x, a) => (this.opt[x + "#t"] && this.opt[x + "#t"].until > Date.now() ? this.opt[x + "#t"].v : a.temperature);
+    const fmt = (v) => (v == null || isNaN(Number(v)) ? "–" : Number(v).toFixed(Number(v) % 1 ? 1 : 0));
+    // one card per aircon: tap to control it
+    let units = "";
+    if (es.length > 1) {
+      units = '<div class="acu">';
+      es.forEach((x) => {
+        const s = this.st(x), a = (s && s.attributes) || {}, m = s ? s.state : "unavailable", off = m === "off" || m === "unavailable";
+        const sub = !s || m === "unavailable" ? "Unavailable" : off ? "Off" : (MODE[m] || m) + (tOf(x, a) != null ? " · " + fmt(tOf(x, a)) + "°" : "");
+        units += '<div class="acun' + (x === this.cl ? " acsel" : "") + (off ? " isoff" : "") + '" data-act="cl" data-e="' + esc(x) + '" style="--mc:' + (MODE_COL[m] || "#8a8a8a") + '"><div class="u1"><span class="acmi">' + line(MODE_ICON[m] || "climate") + "</span>" + (a.current_temperature != null ? '<span class="in">' + fmt(a.current_temperature) + "° in</span>" : "") + "</div><b>" + esc(this.name(x)) + "</b><small>" + esc(sub) + "</small></div>";
+      });
+      units += "</div>";
+    }
     const e = this.cl, s = this.st(e);
-    if (!s) return '<div class="empty">' + esc(e) + " isn't available.</div>" + (fanCards ? '<div class="dialw" style="justify-content:flex-start">' + fanCards + "</div>" : "");
-    const a = s.attributes, mode = s.state;
-    const t = this.opt[e + "#t"] && this.opt[e + "#t"].until > Date.now() ? this.opt[e + "#t"].v : a.temperature;
-    const col = MODE_COL[mode] || "#f3d39a";
-    let tabs = "";
-    if (es.length > 1) { tabs = '<div class="tabs">'; es.forEach((x) => (tabs += '<div class="chip' + (x === e ? " on" : "") + '" data-act="cl" data-e="' + esc(x) + '">' + esc(this.name(x)) + "</div>")); tabs += "</div>"; }
-    let modes = "";
-    (a.hvac_modes || []).forEach((m) => (modes += '<div class="chip' + (m === mode ? " on" : "") + '" data-act="hvac" data-v="' + esc(m) + '">' + esc(MODE[m] || m) + "</div>"));
-    let fans = "";
-    (a.fan_modes || []).forEach((m) => (fans += '<div class="chip' + (m === a.fan_mode ? " on" : "") + '" data-act="fan" data-v="' + esc(m) + '">' + esc(String(m).charAt(0).toUpperCase() + String(m).slice(1)) + "</div>"));
-    this._dial = { t, min: a.min_temp || 16, max: a.max_temp || 30, col: mode === "off" ? "#777" : col };
-    return tabs + '<div class="dialw"' + (fanCards ? ' style="justify-content:flex-start"' : "") + '><div class="dial"><svg viewBox="0 0 200 200"><path d="M40 160 A85 85 0 1 1 160 160" stroke="rgba(255,255,255,.12)" stroke-width="10" fill="none" stroke-linecap="round"/><path class="arc" d="M40 160 A85 85 0 1 1 160 160" stroke-width="10" fill="none" stroke-linecap="round" pathLength="100"/><circle class="knob" r="9" fill="#fff"/></svg>' +
-      '<div class="c"><small style="color:' + col + '">' + esc(MODE[mode] || mode) + "</small><b>" + (t != null ? Number(t).toFixed(t % 1 ? 1 : 0) + "<sup>\u00b0</sup>" : "\u2013") + "</b><span>" + (a.current_temperature != null ? "Inside " + a.current_temperature + "\u00b0 \u00b7 " : "") + esc(this.name(e)) + "</span></div></div>" +
-      '<div class="pm"><div class="ib" data-act="tmp" data-v="-1">' + line("minus") + '</div><div class="ib" data-act="tmp" data-v="1">' + line("plus") + "</div></div>" +
-      (modes ? '<div class="wrapc">' + modes + "</div>" : "") + (fans ? '<div class="wrapc"><span class="lbl">Fan</span>' + fans + "</div>" : "") + fanCards + "</div>";
+    if (!s || s.state === "unavailable") { this._dial = null; return chips + '<div class="scroll">' + units + '<div class="card accd off"><div class="achd"><div class="nm"><b>' + esc(s ? this.name(e) : e) + "</b><small>Unavailable in Home Assistant</small></div></div></div>" + fanCards + "</div>"; }
+    const a = s.attributes, mode = s.state, off = mode === "off", last = this.acLast(e);
+    const t = tOf(e, a);
+    const col = off ? "#8a8a8a" : MODE_COL[mode] || "#f3d39a";
+    const fan = a.fan_mode != null ? String(a.fan_mode) : "";
+    const cap = (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1);
+    const sub = off ? "Off" + (t != null ? " · was " + (MODE[last] || last).toLowerCase() + " to " + fmt(t) + "°" : "") : (MODE[mode] || mode) + (t != null ? " to " + fmt(t) + "°" : "") + (fan ? " · fan " + fan.replace(/_/g, " ") : "");
+    let h = units + '<div class="card accd' + (off ? " off" : "") + '" style="--mc:' + col + '">';
+    h += '<div class="achd"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + esc(sub) + '</small></div><div class="sw' + (off ? "" : " on") + '" data-act="acpwr" data-e="' + esc(e) + '"></div></div>';
+    this._dial = { t, min: a.min_temp || 16, max: a.max_temp || 30, col: off ? "#6d6b68" : col, inside: a.current_temperature };
+    h += '<div class="acdr"><div class="acpm" data-act="tmp" data-v="-1">' + line("minus") + '</div><div class="dial"><svg viewBox="0 0 200 200"><path d="M40 160 A85 85 0 1 1 160 160" stroke="rgba(255,255,255,.1)" stroke-width="10" fill="none" stroke-linecap="round"/><path class="arc" d="M40 160 A85 85 0 1 1 160 160" stroke-width="10" fill="none" stroke-linecap="round" pathLength="100"/><line class="inmk" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0"/><circle class="knob" r="9" fill="#fff"/></svg>' +
+      '<div class="c"><small>' + (off ? "Off" : esc(MODE[mode] || mode) + (t != null ? " to" : "")) + "</small><b>" + (t != null ? fmt(t) + "<sup>°</sup>" : "–") + "</b><span>" + (off ? "Tap a mode to start" : "Set temperature") + "</span></div></div>" +
+      '<div class="acpm" data-act="tmp" data-v="1">' + line("plus") + "</div></div>";
+    let st = "";
+    if (a.current_temperature != null) st += "<div>" + line("therm") + "<em>Inside</em> " + fmt(a.current_temperature) + "°</div>";
+    if (a.current_humidity != null) st += "<div>" + line("drop") + "<em>Humidity</em> " + Math.round(a.current_humidity) + "%</div>";
+    if (st) h += '<div class="acst">' + st + "</div>";
+    const modes = (a.hvac_modes || []).filter((m) => m !== "off");
+    const hl = off ? last : mode;
+    if (modes.length) h += '<div class="acsec"><span class="lbl">Mode</span><div class="acseg">' + modes.map((m) => '<div class="' + (m === hl ? "on" : "") + '" data-act="hvac" data-v="' + esc(m) + '">' + line(MODE_ICON[m] || "climate") + esc(MODE[m] || cap(m)) + "</div>").join("") + "</div></div>";
+    if ((a.fan_modes || []).length) h += '<div class="acsec"><span class="lbl">Fan speed</span><div class="acseg spd">' + a.fan_modes.map((m) => '<div class="' + (String(m) === fan ? "on" : "") + '" data-act="fan" data-v="' + esc(m) + '">' + esc(cap(String(m).replace(/_/g, " "))) + "</div>").join("") + "</div></div>";
+    h += "</div>";
+    return chips + '<div class="scroll">' + h + fanCards + "</div>";
   }
   paintDial() {
-    const d = this._dial, arc = this.shadowRoot.querySelector(".arc"), kn = this.shadowRoot.querySelector(".knob");
+    const d = this._dial, arc = this.shadowRoot.querySelector(".arc"), kn = this.shadowRoot.querySelector(".knob"), mk = this.shadowRoot.querySelector(".inmk");
     if (!d || !arc || d.t == null) return;
     const k = clamp((d.t - d.min) / (d.max - d.min), 0, 1);
     arc.setAttribute("stroke", d.col);
     arc.setAttribute("stroke-dasharray", k * 100 + " 100");
-    try { const p = arc.getPointAtLength(k * arc.getTotalLength()); kn.setAttribute("cx", p.x); kn.setAttribute("cy", p.y); } catch (e) {}
+    try {
+      const L = arc.getTotalLength(), p = arc.getPointAtLength(k * L); kn.setAttribute("cx", p.x); kn.setAttribute("cy", p.y);
+      // a small white mark on the ring at the room's temperature
+      if (mk && d.inside != null && !isNaN(Number(d.inside))) {
+        const q = arc.getPointAtLength(clamp((Number(d.inside) - d.min) / (d.max - d.min), 0, 1) * L), cx = 100, cy = 100;
+        mk.setAttribute("x1", q.x); mk.setAttribute("y1", q.y); mk.setAttribute("x2", cx + (q.x - cx) * 1.13); mk.setAttribute("y2", cy + (q.y - cy) * 1.13); mk.setAttribute("opacity", ".75");
+      }
+    } catch (e) {}
   }
 
   // ---- shades / media / scenes / security / cameras / utilities ------------------------
@@ -3478,8 +3539,8 @@ class Ar4cDash extends HTMLElement {
       case "uback": this.usec = null; break;
       case "u-page": if (v === "slider") this.draft.utilPage = "slider"; else delete this.draft.utilPage; this.dirty = true; break;
       case "u-sec": { const g = (this.draft.utilGroups = this.draft.utilGroups || {}); if (v === "more") delete g[e]; else g[e] = v; this.dirty = true; break; }
-      case "go": this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
-      case "back": if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
+      case "go": this.ren = false; this.renDraft = null; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
+      case "back": this.ren = false; this.renDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
       case "rooms": this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
       case "stap": {
         // Icons and Setup stay hidden from guests: 12 quick taps just left of the close cross unlock them
@@ -3539,6 +3600,23 @@ class Ar4cDash extends HTMLElement {
         break;
       }
       case "cl": this.cl = e; break;
+      case "acpwr": {
+        const s = this.st(e); if (!s || s.state === "unavailable") { this._toast(this.name(e) + " is unavailable"); return; }
+        if (s.state === "off") this.call("climate", "set_hvac_mode", { entity_id: e, hvac_mode: this.acLast(e) });
+        else { this.acLast(e); this.call("climate", "set_hvac_mode", { entity_id: e, hvac_mode: "off" }); }
+        return;
+      }
+      case "cloff": {
+        const all = this.room().climate || [];
+        const acs = all.filter((x) => domain(x) === "climate" && this.st(x) && this.st(x).state !== "off" && this.st(x).state !== "unavailable");
+        const sw = all.filter((x) => domain(x) !== "climate" && this.isOn(x));
+        acs.forEach((x) => this.acLast(x));
+        if (acs.length) this.call("climate", "set_hvac_mode", { entity_id: acs, hvac_mode: "off" });
+        sw.forEach((x) => this.setOpt(x, { on: false }));
+        if (sw.length) this.call("homeassistant", "turn_off", { entity_id: sw });
+        this._toast(acs.length || sw.length ? "Everything in " + (this.room().name || "this room") + " is off" : "Everything is already off");
+        break;
+      }
       case "fpct": this.call("fan", "set_percentage", { entity_id: e, percentage: Number(v) }); return;
       case "tmp": {
         const c = this.cl, s = this.st(c); if (!s) return;
