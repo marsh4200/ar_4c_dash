@@ -5,7 +5,7 @@ ar_4c_dash/subscribe  any logged-in user: the setup now and after every change, 
                       every open phone updates straight away
 ar_4c_dash/save       admins: replace the setup (from the dash's Setup page)
 ar_4c_dash/set_icon   any logged-in user: one home button's icon, for every phone
-ar_4c_dash/set_look   any logged-in user: Rings or Icons only, for every phone
+ar_4c_dash/set_look   any logged-in user: Rings or Icons only, and the Home Assistant menu button, for every phone
 ar_4c_dash/set_names  any logged-in user: the dash's own names for lights, for every phone
 ar_4c_dash/set_scene_pic  any logged-in user: a scene's picture on the Scenes page, for every phone
 ar_4c_dash/logo       upload, list and delete pictures: Watch logos (admins), icons, backgrounds and scene photos
@@ -63,7 +63,7 @@ SIGNAL = f"{DOMAIN}_changed"
 FIRST_HOME = "h1"
 MAX_HOMES = 10
 # shared by every home; everything else in a config belongs to one home
-GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand", "scenePics")
+GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand", "scenePics", "haMenu")
 _SCENE_KEY = re.compile(r"[a-z0-9_.]{1,120}")
 _HOME_ID = re.compile(r"h\d{1,3}")
 SNAP_URL = "/api/ar_4c_dash/snap/{index}"
@@ -152,6 +152,8 @@ def clean(cfg: Any) -> dict[str, Any]:
         pass
     if cfg.get("look") in ("rings", "bare"):
         out["look"] = cfg["look"]  # Rings or Icons only, for every phone
+    if cfg.get("haMenu") is False:
+        out["haMenu"] = False  # the Home Assistant menu button hidden (hold the strip top left instead)
     brand = cfg.get("brand")
     if isinstance(brand, dict):
         # the installer's own logo, bottom right of the home screen (every phone, every home)
@@ -610,6 +612,7 @@ async def ws_set_icon(hass: HomeAssistant, connection: websocket_api.ActiveConne
     vol.Required("type"): "ar_4c_dash/set_look",
     vol.Optional("look"): vol.In(("rings", "bare")),
     vol.Optional("scale"): vol.All(vol.Coerce(float), vol.Range(min=1, max=1.5)),
+    vol.Optional("menu"): bool,
 })
 @websocket_api.async_response
 async def ws_set_look(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -620,6 +623,8 @@ async def ws_set_look(hass: HomeAssistant, connection: websocket_api.ActiveConne
         cfg["look"] = msg["look"]
     if "scale" in msg:
         cfg["statusScale"] = msg["scale"]
+    if "menu" in msg:
+        cfg["haMenu"] = msg["menu"]
     await _store_and_tell(hass, clean_all(cfg))
     connection.send_result(msg["id"])
 

@@ -10,7 +10,23 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.22";
+const VERSION = "1.6.24";
+// weather: a small coloured picture for each of Home Assistant's conditions
+const WXP = {
+  sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
+  moon: '<path stroke="#c9d4ff" d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
+  part: '<circle cx="9" cy="9" r="3.3" stroke="#f6c15b"/><path stroke="#f6c15b" d="M9 2.8v1.4M3.2 9h1.4M4.9 4.9l1 1M13.1 4.9l-1 1"/><path stroke="#dfe6ee" d="M8 19h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 19z"/>',
+  cloud: '<path stroke="#dfe6ee" d="M7 18.5h10.5a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.6A3.2 3.2 0 0 0 7 18.5z"/>',
+  rain: '<path stroke="#dfe6ee" d="M7 15h10.5a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.6A3.2 3.2 0 0 0 7 15z"/><path stroke="#7fc6ff" d="M9 18l-1 2.5M13 18l-1 2.5M17 18l-1 2.5"/>',
+  pour: '<path stroke="#dfe6ee" d="M7 14h10.5a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.6A3.2 3.2 0 0 0 7 14z"/><path stroke="#7fc6ff" d="M8 16.5l-1.5 4M12 16.5l-1.5 4M16 16.5l-1.5 4M18.5 16.5l-1 2.5"/>',
+  storm: '<path stroke="#dfe6ee" d="M7 14h10.5a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.6A3.2 3.2 0 0 0 7 14z"/><path stroke="#f6c15b" d="M12.5 14l-2 3.5h3l-2 3.5"/>',
+  snow: '<path stroke="#dfe6ee" d="M7 14h10.5a4 4 0 0 0 .4-8 5.6 5.6 0 0 0-10.8 1.6A3.2 3.2 0 0 0 7 14z"/><path stroke="#e8f4ff" d="M9 17.5v3M7.7 18.2l2.6 1.6M10.3 18.2l-2.6 1.6M15 17.5v3M13.7 18.2l2.6 1.6M16.3 18.2l-2.6 1.6"/>',
+  fog: '<path stroke="#dfe6ee" d="M4 9h16M6 13h12M4 17h16"/>',
+  wind: '<path stroke="#dfe6ee" d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h8"/>',
+};
+const WXC = { sunny: ["sun", "Sunny"], "clear-night": ["moon", "Clear"], partlycloudy: ["part", "Partly cloudy"], cloudy: ["cloud", "Cloudy"], rainy: ["rain", "Rain"], pouring: ["pour", "Heavy rain"], lightning: ["storm", "Storms"], "lightning-rainy": ["storm", "Storms and rain"], snowy: ["snow", "Snow"], "snowy-rainy": ["snow", "Sleet"], hail: ["snow", "Hail"], fog: ["fog", "Fog"], windy: ["wind", "Windy"], "windy-variant": ["wind", "Windy"], exceptional: ["cloud", "Unusual weather"] };
+const wxPic = (c, px) => '<svg viewBox="0 0 24 24" width="' + (px || 24) + '" height="' + (px || 24) + '" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (WXP[(WXC[c] || ["cloud"])[0]] || WXP.cloud) + "</svg>";
+const wxName = (c) => (WXC[c] ? WXC[c][1] : String(c || "").replace(/-/g, " "));
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -339,6 +355,41 @@ function parseScene(c) {
 }
 
 const CSS = `
+.hastrip{position:absolute;left:0;top:0;width:160px;height:24px;z-index:6;touch-action:none;-webkit-user-select:none;user-select:none}
+.hastrip::after{content:"";position:absolute;left:18px;bottom:6px;width:28px;height:3px;border-radius:2px;background:rgba(255,255,255,.18)}
+.top.nomenu{padding-top:26px}
+.hahold{position:absolute;left:16px;top:-3px;width:30px;height:30px;z-index:7;pointer-events:none;display:none}
+.hahold svg{width:30px;height:30px;transform:rotate(-90deg)}
+.clock .d.wxl{cursor:pointer}
+.clock .d.wxl i svg{width:18px;height:18px;vertical-align:-4px;margin:0 2px}
+.wxsh .shb{display:flex;flex-direction:column;gap:12px;padding-bottom:24px}
+.wxsh .shb>*{flex:none}
+.wxnow{display:flex;align-items:center;gap:16px;padding:2px 4px 0}
+.wxnow .big{font-size:64px;font-weight:300;line-height:1}
+.wxnow .big sup{font-size:26px;vertical-align:top;position:relative;top:6px}
+.wxnow b{display:block;font-size:18px;font-weight:400}
+.wxnow small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.wxst{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wxst div{border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);padding:10px 12px;min-width:0}
+.wxst small{display:block;font-size:11.5px;color:var(--muted)}
+.wxst b{font-size:17px;font-weight:500;white-space:nowrap}
+.wxst b em{font-style:normal;font-size:12px;color:var(--muted);font-weight:400;margin-left:3px}
+.wxhr{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.wxhr::-webkit-scrollbar{display:none}
+.wxhr div{flex:none;width:58px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.wxhr div.n{background:rgba(var(--accrgb),.14);border-color:rgba(var(--accrgb),.4);color:var(--fg)}
+.wxhr b{font-size:15px;font-weight:500;color:var(--fg)}
+.wxhr i{font-style:normal;font-size:11px;color:#7fc6ff;min-height:13px}
+.wxdl{border-radius:20px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);padding:4px 14px}
+.wxd{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)}
+.wxd:first-child{border-top:none}
+.wxd .dn{width:48px;font-size:14px}
+.wxd .rp{width:34px;font-size:11.5px;color:#7fc6ff;text-align:right}
+.wxd .lo{width:30px;text-align:right;color:var(--muted);font-size:14px}
+.wxd .hi{width:30px;font-size:14px}
+.wxd .tb{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.08);position:relative}
+.wxd .tb i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#7fc6ff,#f6c15b,#ff9a6a)}
+.wxlbl{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);padding:6px 4px 0}
 .so{display:flex;flex-direction:column;gap:12px}
 .sohd{padding:4px 4px 0}
 .sohd .sok{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
@@ -1489,11 +1540,19 @@ class Ar4cDash extends HTMLElement {
     }
   }
   roomName() { return esc(this.room().name); }
+  // the weather entity: chosen in Setup, else the first one
+  wxEnt() { return (this.conf && this.conf.weather) || Object.keys(this._hass.states).filter((e) => e.indexOf("weather.") === 0)[0]; }
+  // the Home Assistant menu button, or (hidden in Settings) a strip above the room name to hold for 3 s
+  menuHtml() { return this.conf && this.conf.haMenu === false ? "" : '<div class="ib" data-act="menu" title="Home Assistant menu">' + MENU + "</div>"; }
+  menuStrip() {
+    if (!(this.conf && this.conf.haMenu === false)) return "";
+    return '<div class="hastrip" data-hamenu title="Hold for 3 seconds: Home Assistant menu"></div><div class="hahold"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" fill="rgba(16,14,18,.6)" stroke="rgba(255,255,255,.15)" stroke-width="3"/><circle class="p" cx="22" cy="22" r="19" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="119.4"/></svg></div>';
+  }
   home() {
     const now = new Date();
-    const w = (this.conf && this.conf.weather) || Object.keys(this._hass.states).filter((e) => e.indexOf("weather.") === 0)[0];
+    const w = this.wxEnt();
     const ws = w && this.st(w);
-    const wtxt = ws && ws.attributes.temperature != null ? " \u00b7 " + Math.round(ws.attributes.temperature) + "\u00b0 " + String(ws.state).replace(/-/g, " ").replace("partlycloudy", "partly cloudy") : "";
+    const wtxt = ws && ws.attributes.temperature != null ? " \u00b7 " + Math.round(ws.attributes.temperature) + "\u00b0 " + wxName(ws.state).toLowerCase() : "";
     let g = "";
     this.cats().forEach((k) => {
       let lit = false, badge = "";
@@ -1508,13 +1567,14 @@ class Ar4cDash extends HTMLElement {
       g += '<div class="btn' + (lit ? " lit" : "") + '" data-act="go" data-k="' + k + '"><div class="ring">' + this.icon(k) + badge + "</div><span>" + TITLES[k] + "</span></div>";
     });
     const hasLights = this.room().lights.length;
-    if (this.noHome) return '<div class="top"><div class="ib" data-act="menu" title="Home Assistant menu">' + MENU + '</div></div><div class="empty" style="margin:auto 0">You haven\u2019t been given a home on this dash yet. Ask the person who looks after Home Assistant.</div>';
+    const nm = this.conf && this.conf.haMenu === false;
+    if (this.noHome) return this.menuStrip() + '<div class="top' + (nm ? " nomenu" : "") + '">' + this.menuHtml() + '</div><div class="empty" style="margin:auto 0">You haven\u2019t been given a home on this dash yet. Ask the person who looks after Home Assistant.</div>';
     const roomEl = this.multiHome()
       ? '<div class="room two" data-act="rooms"><span class="hm">' + esc(this.hm.name) + '</span><span class="rn">' + this.roomName() + line("down") + "</span></div>"
       : '<div class="room" data-act="rooms">' + this.roomName() + line("down") + "</div>";
     return (
-      '<div class="top"><div class="ib" data-act="menu" title="Home Assistant menu">' + MENU + "</div>" + roomEl + '<div class="sp"></div>' + '<div class="ib" data-act="settings" title="Settings">' + line("gear") + "</div>" + "</div>" +
-      '<div class="hero"><div class="clock"><div class="t">' + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) + '</div><div class="d">' + now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) + (wtxt ? "<i>" + esc(wtxt) + "</i>" : "") + "</div></div>" + this.statusHtml() + "</div>" + this.peopleHtml() +
+      this.menuStrip() + '<div class="top' + (nm ? " nomenu" : "") + '">' + this.menuHtml() + roomEl + '<div class="sp"></div>' + '<div class="ib" data-act="settings" title="Settings">' + line("gear") + "</div>" + "</div>" +
+      '<div class="hero"><div class="clock"><div class="t">' + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) + '</div><div class="d' + (ws ? ' wxl" data-act="wx' : "") + '">' + now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) + (wtxt ? "<i> \u00b7 " + wxPic(ws.state, 18) + esc(wtxt.slice(3)) + "</i>" : "") + "</div></div>" + this.statusHtml() + "</div>" + this.peopleHtml() +
       (this.empty ? '<div class="empty" style="margin-top:auto">' + (this.admin ? 'Nothing set up yet.<br><br><span class="pill" style="display:inline-flex" data-act="setup">' + line("rooms") + "Set up rooms</span>" : "Nothing set up yet. Ask the person who looks after Home Assistant to set up the 4C Dash.") + "</div>" : '<div class="grid">' + (g || '<div class="empty" style="grid-column:1/-1">Nothing set up for this room yet.</div>') + "</div>") +
       (this.houseScenes && this.houseScenes.length && !this.empty ? '<div class="chips hsc">' + this.houseScenes.map((e) => '<div class="chip dot sc" data-act="scene" data-e="' + esc(e) + '"><i></i>' + esc(this.name(e)) + "</div>").join("") + "</div>" : "") +
       '<div class="bot">' + (hasLights ? '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>" : "<span></span>") + this.brandHtml() + "</div>"
@@ -1629,6 +1689,19 @@ class Ar4cDash extends HTMLElement {
     window.addEventListener("pointercancel", this._liftWin, true);
     window.addEventListener("blur", this._liftWin);
     document.addEventListener("visibilitychange", this._wake);
+    let hm = null; // holding the strip above the room name (the menu button hidden)
+    const hmEnd = () => { if (!hm) return; clearTimeout(hm.t); const r = R.querySelector(".hahold"); if (r) r.style.display = "none"; hm = null; };
+    R.addEventListener("pointerdown", (ev) => {
+      if (!ev.target.closest || !ev.target.closest("[data-hamenu]")) return;
+      ev.preventDefault();
+      hmEnd();
+      const r = R.querySelector(".hahold"), p = r && r.querySelector(".p");
+      if (r && p) { r.style.display = "block"; p.style.transition = "none"; p.style.strokeDashoffset = "119.4"; requestAnimationFrame(() => requestAnimationFrame(() => { p.style.transition = "stroke-dashoffset 3s linear"; p.style.strokeDashoffset = "0"; })); }
+      hm = { t: setTimeout(() => { hmEnd(); this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); }, 3000) };
+    });
+    R.addEventListener("pointerup", hmEnd);
+    R.addEventListener("pointercancel", hmEnd);
+    R.addEventListener("pointerleave", hmEnd);
     let cd = null; // a drag on the colour sheet
     R.addEventListener("pointerdown", (ev) => {
       const dz = ev.target.closest("[data-cdrag]");
@@ -2532,15 +2605,22 @@ class Ar4cDash extends HTMLElement {
         let pc;
         try { pc = new RTCPeerConnection((cfg && cfg.configuration) || {}); } catch (x) { return res(false); }
         let sid = null, unsub = null, done = false, pend = [];
-        const close = () => { try { pc.close(); } catch (x) { /* closed */ } if (unsub) unsub.then((u) => u && u()).catch(() => {}); unsub = null; };
+        const close = () => {
+          try { pc.close(); } catch (x) { /* closed */ }
+          if (unsub) unsub.then((u) => u && u()).catch(() => {}); unsub = null;
+          if (v.srcObject) { try { v.srcObject = null; } catch (x) { /* gone */ } } // or HLS can't use the video
+        };
         const end = (ok) => { if (done) return; done = true; clearTimeout(tm); if (!ok) close(); res(ok); };
         st.rtc = { close };
-        const tm = setTimeout(() => end(false), 8000);
+        // WebRTC counts only once a picture shows (a track alone isn't video yet); else HLS in time
+        const tm = setTimeout(() => end(false), 7000);
+        const frame = () => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => end(true)); const t0 = v.currentTime; const iv = setInterval(() => { if (done) return clearInterval(iv); if (v.videoWidth > 0 && v.currentTime > t0) { clearInterval(iv); end(true); } }, 250); };
+        v.addEventListener("playing", frame, { once: true });
         if (cfg && cfg.dataChannel) { try { pc.createDataChannel(cfg.dataChannel); } catch (x) { /* not needed */ } }
         pc.addTransceiver("video", { direction: "recvonly" });
         pc.addTransceiver("audio", { direction: "recvonly" });
         const ms = new MediaStream();
-        pc.ontrack = (ev) => { ms.addTrack(ev.track); if (v.srcObject !== ms) { v.srcObject = ms; v.play().catch(() => {}); } end(true); };
+        pc.ontrack = (ev) => { ms.addTrack(ev.track); if (v.srcObject !== ms) { v.srcObject = ms; v.play().catch(() => {}); } };
         pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" && !done) end(false); };
         const send = (c) => h.callWS({ type: "camera/webrtc/candidate", entity_id: e, session_id: sid, candidate: { candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex } }).catch(() => {});
         pc.onicecandidate = (ev) => { if (!ev.candidate || !ev.candidate.candidate) return; if (sid) send(ev.candidate); else pend.push(ev.candidate); };
@@ -2566,7 +2646,8 @@ class Ar4cDash extends HTMLElement {
     st.timer = setTimeout(() => fail("Live video took too long"), 15000);
     // shown only once a real frame is on screen: "playing" alone can still be black
     const shown = () => { if (st.dead || st.ok) return; st.ok = true; clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); on && on(true); };
-    v.addEventListener("playing", () => {
+    const watch = () => v.addEventListener("playing", () => {
+      if (st.dead || st.ok) return;
       if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => shown());
       const t0 = v.currentTime;
       st.iv = setInterval(() => { if (v.videoWidth > 0 && v.currentTime > t0) shown(); }, 250);
@@ -2588,10 +2669,14 @@ class Ar4cDash extends HTMLElement {
         else fail();
       });
     }).catch((er) => fail(er && er.message));
-    (this.isRtsp(e) ? Promise.resolve(false) : this._rtc(e, v, st)).then((ok) => {
-      if (ok || st.dead) return;
+    // WebRTC first, unless it didn't work for this camera before (then straight to HLS)
+    const bad = this._rtcBad || (this._rtcBad = {});
+    (this.isRtsp(e) || bad[e] ? Promise.resolve(false) : this._rtc(e, v, st)).then((ok) => {
+      if (st.dead) return;
+      if (ok) { delete bad[e]; return shown(); } // WebRTC is showing pictures
+      if (st.rtc) { bad[e] = true; if (st.onRetry) st.onRetry(); } // it was tried and didn't show anything
       st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), 15000); // HLS gets its own time
-      hlsGo();
+      watch(); hlsGo();
     });
     st.stop = () => {
       clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); st.dead = true;
@@ -2625,6 +2710,7 @@ class Ar4cDash extends HTMLElement {
         else { this._liveFail = true; if (msg) msg.textContent = why ? why + ": showing pictures" : "Live video isn't available for this camera: showing pictures"; }
       }));
       vs.v = vv;
+      vs.onRetry = () => { if (this._vs === vs && msg) msg.textContent = "Connecting another way\u2026"; };
       if (this._camDir) { const d = this._camDir; this._camDir = 0; const box = R.querySelector(".view"); if (box) { box.classList.add(d > 0 ? "inr" : "inl"); } }
     }
   }
@@ -3003,7 +3089,55 @@ class Ar4cDash extends HTMLElement {
   }
 
   // ---- sheets: rooms + settings ---------------------------------------------------
+  // ---- weather: now, the next hours and the next days (Home Assistant's forecasts, kept live while open) ----
+  wxStart() {
+    const e = this.wxEnt(); if (!e) return;
+    this.wxStop();
+    const f = (this.wxf = { e, daily: null, hourly: null, subs: [] });
+    ["daily", "hourly"].forEach((k) => {
+      const p = this._hass.connection.subscribeMessage((m) => { if (this.wxf !== f) return; f[k] = (m && m.forecast) || []; if (this.sheet === "weather") this._render(true); }, { type: "weather/subscribe_forecast", entity_id: e, forecast_type: k });
+      p.catch(() => { if (this.wxf !== f) return; f[k] = f[k] || []; if (this.sheet === "weather") this._render(true); });
+      f.subs.push(p);
+    });
+  }
+  wxStop() { const f = this.wxf; if (!f) return; this.wxf = null; f.subs.forEach((p) => p.then((u) => u && u()).catch(() => {})); }
+  wxSheet() {
+    const e = this.wxEnt(), s = e && this.st(e), f = this.wxf || {};
+    const close = '<div class="ib" data-act="close">' + line("x") + "</div>";
+    if (!s) return '<div class="sheet wxsh"><div class="shh"><b>Weather</b>' + close + '</div><div class="shb"><div class="empty">No weather set up.</div></div></div>';
+    const a = s.attributes, tu = a.temperature_unit || "\u00b0", wu = a.wind_speed_unit || "";
+    const dg = (v) => (v == null || isNaN(Number(v)) ? "\u2013" : Math.round(Number(v)) + "\u00b0");
+    const daily = (f.daily || (Array.isArray(a.forecast) ? a.forecast : [])) || [], hourly = f.hourly || [];
+    const d0 = daily[0] || {}, h0 = hourly[0] || {};
+    const rain = h0.precipitation_probability != null ? h0.precipitation_probability : d0.precipitation_probability;
+    const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    const bear = a.wind_bearing != null && !isNaN(Number(a.wind_bearing)) ? dirs[Math.round(Number(a.wind_bearing) / 45) % 8] : typeof a.wind_bearing === "string" ? a.wind_bearing : "";
+    let h = '<div class="wxnow">' + wxPic(s.state, 72) + '<div class="big">' + (a.temperature != null ? Math.round(a.temperature) : "\u2013") + "<sup>" + esc(tu.indexOf("F") >= 0 ? "\u00b0F" : "\u00b0") + "</sup></div><div><b>" + esc(wxName(s.state)) + "</b>" +
+      (a.apparent_temperature != null ? "<small>Feels like " + dg(a.apparent_temperature) + "</small>" : "") + (d0.temperature != null ? "<small>H " + dg(d0.temperature) + (d0.templow != null ? " \u00b7 L " + dg(d0.templow) : "") + "</small>" : "") + "</div></div>";
+    const st = [];
+    if (rain != null) st.push(["Rain", Math.round(rain) + "%", ""]);
+    if (a.humidity != null) st.push(["Humidity", Math.round(a.humidity) + "%", ""]);
+    if (a.wind_speed != null) st.push(["Wind", Math.round(a.wind_speed), esc(wu) + (bear ? " " + esc(bear) : "")]);
+    if (st.length) h += '<div class="wxst">' + st.map((x) => "<div><small>" + x[0] + "</small><b>" + x[1] + (x[2] ? "<em>" + x[2] + "</em>" : "") + "</b></div>").join("") + "</div>";
+    const hm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    if (hourly.length) h += '<div class="wxlbl">Next hours</div><div class="wxhr">' + hourly.slice(0, 12).map((x, i) => '<div class="' + (i ? "" : "n") + '">' + (i ? hm(x.datetime) : "Now") + wxPic(x.condition, 26) + "<b>" + dg(x.temperature) + "</b><i>" + (x.precipitation_probability >= 20 ? Math.round(x.precipitation_probability) + "%" : "") + "</i></div>").join("") + "</div>";
+    else if (f.hourly === null && this.wxf) h += '<div class="wxlbl">Next hours</div><div class="hint" style="text-align:left;padding:2px 4px">Loading\u2026</div>';
+    const days = daily.slice(0, 7);
+    if (days.length) {
+      const lows = days.map((x) => (x.templow != null ? Number(x.templow) : Number(x.temperature))), highs = days.map((x) => Number(x.temperature));
+      const mn = Math.min.apply(null, lows), mx = Math.max.apply(null, highs), sp = Math.max(1, mx - mn);
+      const today = new Date().toDateString();
+      h += '<div class="wxlbl">Next ' + days.length + ' days</div><div class="wxdl">' + days.map((x, i) => {
+        const dt = new Date(x.datetime), lo = x.templow != null ? Number(x.templow) : Number(x.temperature), hi = Number(x.temperature);
+        const nm = dt.toDateString() === today ? "Today" : dt.toLocaleDateString([], { weekday: "short" });
+        return '<div class="wxd"><span class="dn">' + esc(nm) + "</span>" + wxPic(x.condition, 24) + '<span class="rp">' + (x.precipitation_probability >= 20 ? Math.round(x.precipitation_probability) + "%" : "") + '</span><span class="lo">' + (x.templow != null ? dg(lo) : "") + '</span><span class="tb"><i style="left:' + Math.round(((lo - mn) / sp) * 100) + "%;right:" + Math.round(((mx - hi) / sp) * 100) + '%"></i></span><span class="hi">' + dg(hi) + "</span></div>";
+      }).join("") + "</div>";
+    } else if (f.daily === null && this.wxf) h += '<div class="wxlbl">Next days</div><div class="hint" style="text-align:left;padding:2px 4px">Loading\u2026</div>';
+    else if (!hourly.length) h += '<div class="hint" style="text-align:left;padding:6px 4px">This weather service doesn\u2019t give a forecast.</div>';
+    return '<div class="sheet wxsh"><div class="shh"><b>Weather</b>' + close + '</div><div class="shb">' + h + "</div></div>";
+  }
   sheetHtml() {
+    if (this.sheet === "weather") return this.wxSheet();
     if (this.sheet === "r-timer" && this.tdraft) return this.timerSheet();
     if (this.sheet === "r-scene" && this.sdraft) return this.sceneSheet();
     if (this.sheet === "rooms") return this.roomsSheet();
@@ -3051,6 +3185,11 @@ class Ar4cDash extends HTMLElement {
       });
     } else {
       h += '<div class="setrow"><span class="lbl">Buttons</span><div class="chip' + (this.look() !== "bare" ? " on" : "") + '" data-act="look" data-v="rings">Rings</div><div class="chip' + (this.look() === "bare" ? " on" : "") + '" data-act="look" data-v="bare">Icons only</div></div>';
+      {
+        const mOn = !(this.conf && this.conf.haMenu === false);
+        h += '<div class="setrow" style="flex-wrap:wrap"><span class="lbl">Home Assistant menu</span><div class="chip' + (mOn ? " on" : "") + '" data-act="hamenu" data-v="1">Show</div><div class="chip' + (mOn ? "" : " on") + '" data-act="hamenu" data-v="0">Hide</div>' +
+          '<div class="hint" style="text-align:left;padding:2px 0 0;width:100%">' + (mOn ? "The \u2630 button top left opens Home Assistant\u2019s sidebar." : "The \u2630 button is hidden. Press and hold the strip above the room name (top left) for 3 seconds to open Home Assistant\u2019s sidebar.") + "</div></div>";
+      }
       const st = (this.conf && this.conf.status) || {};
       if (st.temp || st.sun || st.motion) {
         const z = Math.round(Math.max(1, Math.min(1.5, Number(this.conf.statusScale || 1))) * 100);
@@ -4118,7 +4257,8 @@ class Ar4cDash extends HTMLElement {
         break;
       }
       case "settings": this.upList("icon"); this.upList("bg"); this.setOpen = false; this.sTaps = 0; this.setTab = "look"; this.sheet = "settings"; this._sheetIn = true; this.icOpen = this.icOpen || this.cats()[0]; break;
-      case "close": if (this.dirty) this._toast("Setup not saved"); this.tdraft = null; this.sdraft = null; this.delAsk = false; this.sheet = null; this.draft = null; this.dirty = false; this.pick = null; break;
+      case "wx": this.sheet = "weather"; this._sheetIn = true; this.wxStart(); break;
+      case "close": if (this.sheet === "weather") this.wxStop(); if (this.dirty) this._toast("Setup not saved"); this.tdraft = null; this.sdraft = null; this.delAsk = false; this.sheet = null; this.draft = null; this.dirty = false; this.pick = null; break;
       case "room": this.ri = Number(v); this.P.room = this.ri; devRoomPut(this._uid(), { home: this.homeId(), room: this.ri }); this.sheet = null; this.cl = null; this._save(); this.libOpen = null; if (this.wv) this.wv.view = null; if (this.page !== "home" && this.cats().indexOf(this.page) < 0) this.page = "home"; break;
       case "roomoff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); } this._toast(room.name + ": lights off"); break;
       case "allon": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: true, v: 100 })); if (ok.length) this.call("homeassistant", "turn_on", { entity_id: ok }); break; }
@@ -4411,6 +4551,13 @@ class Ar4cDash extends HTMLElement {
         this.conf.icons = Object.assign({}, this.conf.icons);
         if (v) this.conf.icons[k] = v; else delete this.conf.icons[k];
         this._hass.callWS({ type: "ar_4c_dash/set_icon", key: k, value: v || null }).catch((er) => this._toast(er && er.message ? er.message : "Couldn't save the icon"));
+        break;
+      }
+      case "hamenu": {
+        // the Home Assistant menu button: the same on every phone
+        const on = v === "1";
+        if (on) delete this.conf.haMenu; else this.conf.haMenu = false;
+        this._hass.callWS({ type: "ar_4c_dash/set_look", menu: on }).catch((er) => this._toast(er && er.message ? er.message : "Couldn't save"));
         break;
       }
       case "look": {
