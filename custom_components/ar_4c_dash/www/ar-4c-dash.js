@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.26";
+const VERSION = "1.6.27";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -2658,7 +2658,7 @@ class Ar4cDash extends HTMLElement {
     }, { once: true });
     const hlsGo = () => this._hass.callWS(ask).then((res) => {
       if (st.dead) return;
-      if (!res || !res.url) return fail();
+      if (!res || !res.url) return fail("Home Assistant gave no live address for this camera");
       loadHls().then((Hls) => {
         if (st.dead) return;
         if (Hls && Hls.isSupported()) {
@@ -2679,9 +2679,9 @@ class Ar4cDash extends HTMLElement {
           hls.attachMedia(v);
           v.play().catch(() => {});
         } else if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = res.url; v.play().catch(() => {}); }
-        else fail();
+        else fail(Hls ? "This browser can't play live video" : "The live video player didn't load");
       });
-    }).catch((er) => fail(er && er.message));
+    }).catch((er) => fail("Home Assistant said: " + ((er && (er.message || er.code)) || (typeof er === "string" ? er : "no answer"))));
     // WebRTC first, unless it didn't work for this camera before (then straight to HLS)
     const bad = this._rtcBad || (this._rtcBad = {});
     (this.isRtsp(e) || bad[e] ? Promise.resolve(false) : this._rtc(e, v, st)).then((ok) => {
@@ -2758,7 +2758,7 @@ class Ar4cDash extends HTMLElement {
         if (busy[e] && Date.now() - busy[e] < 15000) return; // the last picture is still coming
         if (next[e] && Date.now() < next[e]) return; // a slow camera waits a little longer
         const t0 = (busy[e] = Date.now());
-        const after = () => { delete busy[e]; next[e] = Date.now() + Math.max(2000, (Date.now() - t0) * 2); };
+        const after = () => { delete busy[e]; next[e] = Date.now() + (this.viewCam && this._liveFail && this.isRtsp(e) ? 0 : Math.max(2000, (Date.now() - t0) * 2)); };
         if (this.isRtsp(e)) return this._snap(e).then(after);
         (this._camAt || (this._camAt = {}))[e] = Date.now();
         const n = new Image();
