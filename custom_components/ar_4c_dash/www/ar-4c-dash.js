@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.24";
+const VERSION = "1.6.25";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -2554,6 +2554,7 @@ class Ar4cDash extends HTMLElement {
     // w: a tile's width in pixels; Home Assistant sends a smaller picture (much quicker on the phone)
     return "/api/camera_proxy/" + e + "?token=" + encodeURIComponent(t || "") + (w ? "&width=" + w : "") + "&t=" + at;
   }
+  camMjpeg(e) { const s = this.st(e), t = s && s.attributes.access_token; return "/api/camera_proxy_stream/" + e + "?token=" + encodeURIComponent(t || "") + "&t=" + Date.now(); }
   camW() { const im = this.shadowRoot.querySelector(".cam img"); const w = Math.round(((im && im.clientWidth) || 400) * Math.min(2, window.devicePixelRatio || 1)); return Math.max(320, Math.min(960, Math.round(w / 80) * 80)); }
   // a still of an RTSP camera, made by Home Assistant (the address never reaches the phone)
   _snap(e) {
@@ -2662,6 +2663,10 @@ class Ar4cDash extends HTMLElement {
         if (Hls && Hls.isSupported()) {
           const hls = (st.hls = new Hls({ liveSyncDurationCount: 2, maxBufferLength: 8, lowLatencyMode: true }));
           hls.on(Hls.Events.ERROR, (_, d) => { if (d && d.fatal) fail(); });
+          hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
+            const c = (d && d.levels && d.levels[0] && d.levels[0].videoCodec) || "";
+            if (/^(hvc1|hev1)/i.test(c) && !(window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="' + c + '"'))) fail("h265");
+          });
           hls.loadSource(res.url);
           hls.attachMedia(v);
           v.play().catch(() => {});
@@ -2675,7 +2680,7 @@ class Ar4cDash extends HTMLElement {
       if (st.dead) return;
       if (ok) { delete bad[e]; return shown(); } // WebRTC is showing pictures
       if (st.rtc) { bad[e] = true; if (st.onRetry) st.onRetry(); } // it was tried and didn't show anything
-      st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), 15000); // HLS gets its own time
+      st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), 12000); // HLS gets its own time
       watch(); hlsGo();
     });
     st.stop = () => {
@@ -2706,15 +2711,25 @@ class Ar4cDash extends HTMLElement {
       const e = this.viewCam, msg = R.querySelector(".vmsg");
       const vs = (this._vs = this._stream(e, vv, (ok, why) => {
         if (this._vs !== vs) return;
-        if (ok) { if (msg) msg.style.display = "none"; vv.classList.add("on"); }
-        else { this._liveFail = true; if (msg) msg.textContent = why ? why + ": showing pictures" : "Live video isn't available for this camera: showing pictures"; }
+        if (ok) { if (msg) msg.style.display = "none"; vv.classList.add("on"); return; }
+        this._liveFail = true;
+        const im = R.querySelector(".view img.still");
+        if (!this.isRtsp(e) && im) {
+          // the camera's video can't play on this phone (often H.265): Home Assistant's picture stream instead
+          this._mjpeg = e; im.src = this.camMjpeg(e);
+          if (msg) { msg.style.display = ""; msg.textContent = why === "h265" ? "Live (picture stream): this camera sends H.265" : "Live (picture stream)"; clearTimeout(this._mjT); this._mjT = setTimeout(() => { if (this._vs === vs) msg.style.display = "none"; }, 3500); }
+        } else if (msg) msg.textContent = (why && why !== "h265" ? why : "Live video isn't available for this camera") + ": showing pictures";
       }));
       vs.v = vv;
       vs.onRetry = () => { if (this._vs === vs && msg) msg.textContent = "Connecting another way\u2026"; };
       if (this._camDir) { const d = this._camDir; this._camDir = 0; const box = R.querySelector(".view"); if (box) { box.classList.add(d > 0 ? "inr" : "inl"); } }
     }
   }
-  _stopView() { if (this._vs) { this._vs.stop(); this._vs = null; } this._liveFail = false; }
+  _stopView() {
+    if (this._vs) { this._vs.stop(); this._vs = null; }
+    this._liveFail = false;
+    if (this._mjpeg) { this._mjpeg = null; const im = this.shadowRoot.querySelector(".view img.still"); if (im) im.removeAttribute("src"); } // closes the picture stream
+  }
   _stopLive() {
     this._stopView();
     Object.keys(this._tiles || {}).forEach((e) => this._tiles[e].stop());
@@ -2730,6 +2745,7 @@ class Ar4cDash extends HTMLElement {
         if (this.viewCam && e !== this.viewCam) return;
         const t = this.viewCam ? this._vs : null;
         if (t && !t.dead && t.v && t.v.classList.contains("on")) return; // live video playing
+        if (this._mjpeg === e) return; // a picture stream is running
         if (busy[e] && Date.now() - busy[e] < 15000) return; // the last picture is still coming
         if (next[e] && Date.now() < next[e]) return; // a slow camera waits a little longer
         const t0 = (busy[e] = Date.now());
