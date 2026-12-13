@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.20";
+const VERSION = "1.6.22";
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -339,6 +339,54 @@ function parseScene(c) {
 }
 
 const CSS = `
+.so{display:flex;flex-direction:column;gap:12px}
+.sohd{padding:4px 4px 0}
+.sohd .sok{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.sohd .sonow{display:flex;align-items:baseline;gap:8px;font-size:44px;font-weight:300;line-height:1.1;margin-top:2px}
+.sohd .sonow i{font-style:normal;font-size:18px;color:var(--muted)}
+.sohd .sosay{margin:4px 0 0;font-size:14px;line-height:1.45;color:rgba(241,237,230,.82)}
+.sohd .sosay em{font-style:normal}
+.sofc{position:relative;border-radius:24px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);aspect-ratio:1/1;overflow:hidden;flex:none}.sofc.nob{aspect-ratio:10/7}
+.sofc svg.soln{position:absolute;inset:0;width:100%;height:100%}
+.sofc .sofl{stroke:rgba(255,255,255,.1);stroke-width:2;fill:none}
+.sofc .sofd{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-dasharray:.1 14;animation:sofd linear infinite;filter:drop-shadow(0 0 4px currentColor)}
+.sofc .sofd.rev{animation-direction:reverse}
+@keyframes sofd{to{stroke-dashoffset:-14.1}}
+.sofc .sohub{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#121014;border:1.5px solid rgba(255,255,255,.25)}
+.son{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-align:center;width:120px}
+.son .soic{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,rgba(var(--c),.22),rgba(16,14,18,.92) 70%);border:1.5px solid rgba(var(--c),.9);box-shadow:0 0 22px -6px rgba(var(--c),.9);color:rgb(var(--c))}
+.son.idle .soic{border-color:rgba(255,255,255,.18);box-shadow:none;color:var(--muted);background:rgba(16,14,18,.9)}
+.son .soic svg{width:28px;height:28px;color:inherit}
+.son .sov{font-size:18px;font-weight:500;margin-top:7px;font-variant-numeric:tabular-nums}
+.son .sol{font-size:12px;color:var(--muted);margin-top:1px}
+.son.sovt{flex-direction:row;align-items:center;gap:12px;text-align:left;width:auto;transform:translate(-31px,-50%)}
+.son.sovt .sov{margin-top:0}
+.son .sotx{display:flex;flex-direction:column}
+.sobat{display:flex;align-items:center;gap:14px;border-radius:22px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);padding:14px 16px;flex:none}
+.sobat .sobar{flex:1;min-width:0}
+.sobat .sobt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sobat .sobt b{font-size:26px;font-weight:300}
+.sobat .sobt small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sobat .sotr{height:12px;border-radius:6px;background:rgba(255,255,255,.08);margin-top:8px;overflow:hidden;position:relative}
+.sobat .sotr i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#3f9fd0,#6cc7f0)}
+.sobat .sotr i.sochg{background-image:linear-gradient(90deg,#3f9fd0,#8fe0ff,#3f9fd0);background-size:200% 100%;animation:sochg 2s linear infinite}
+@keyframes sochg{to{background-position:-200% 0}}
+.sobat .sobi{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;background:rgba(108,199,240,.12);color:#6cc7f0;flex:none}
+.sobat .sobi svg{width:26px;height:26px;color:inherit}
+.solbl{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);padding:6px 4px 0}
+.sotd{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
+.sotd>div{border-radius:20px;border:1px solid rgba(255,255,255,.1);background:rgba(16,14,18,.62);padding:12px 14px;display:flex;align-items:center;gap:12px;min-width:0}
+.sotd .soti{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:rgba(var(--c),.14);color:rgb(var(--c));flex:none}
+.sotd .soti svg{width:20px;height:20px;color:inherit}
+.sotd b{display:block;font-size:19px;font-weight:500;font-variant-numeric:tabular-nums}
+.sotd b em{font-style:normal;font-size:12px;color:var(--muted);margin-left:3px;font-weight:400}
+.sotd small{font-size:12px;color:var(--muted)}
+.soself{border-radius:20px;border:1px solid rgba(95,211,160,.3);background:linear-gradient(135deg,rgba(95,211,160,.12),rgba(16,14,18,.6));padding:14px 16px;display:flex;align-items:center;gap:14px;flex:none}
+.soself .sork{width:54px;height:54px;flex:none;position:relative}
+.soself .sork svg{width:54px;height:54px;transform:rotate(-90deg)}
+.soself .sork span{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:500}
+.soself b{display:block;font-size:16px;font-weight:500}
+.soself small{font-size:12.5px;color:var(--muted)}
 .sgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .scn{--c:243,211,154;position:relative;height:148px;border-radius:22px;background:#1a1820 center/cover no-repeat;display:flex;flex-direction:column;justify-content:space-between;padding:12px 13px;cursor:pointer;overflow:hidden;transition:transform .15s,box-shadow .3s;box-shadow:0 10px 24px -14px rgba(0,0,0,.9)}
 .scn::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 25%,rgba(0,0,0,.72));transition:background .3s}
@@ -635,7 +683,7 @@ svg{flex:none}
 .cam img{width:100%;height:100%;object-fit:cover;display:block}
 .cam span{position:absolute;z-index:1;left:10px;bottom:8px;font-size:13px;background:rgba(0,0,0,.55);padding:3px 9px;border-radius:10px}
 .view{position:absolute;inset:0;z-index:6;background:#000;display:flex;flex-direction:column;touch-action:pan-y}
-.view video,.view .still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.view .still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}.view video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent}
 .view video{opacity:0;transition:opacity .3s}.view video.on{opacity:1}
 .view.inr video,.view.inr .still{animation:camR .28s ease-out}.view.inl video,.view.inl .still{animation:camL .28s ease-out}
 @keyframes camR{from{transform:translateX(30%);opacity:0}}@keyframes camL{from{transform:translateX(-30%);opacity:0}}
@@ -2425,13 +2473,15 @@ class Ar4cDash extends HTMLElement {
     const c = ((this.conf && this.conf.rtsp) || [])[Number(e.slice(5))];
     return (c && c.name) || "Camera";
   }
-  camSrc(e) {
+  camSrc(e, w) {
     if (this.isRtsp(e)) return (this._rsnap && this._rsnap[e]) || "";
     const s = this.st(e);
     const t = s && s.attributes.access_token;
     const at = (this._camAt || (this._camAt = {}))[e] || (this._camAt[e] = Date.now());
-    return "/api/camera_proxy/" + e + "?token=" + encodeURIComponent(t || "") + "&t=" + at;
+    // w: a tile's width in pixels; Home Assistant sends a smaller picture (much quicker on the phone)
+    return "/api/camera_proxy/" + e + "?token=" + encodeURIComponent(t || "") + (w ? "&width=" + w : "") + "&t=" + at;
   }
+  camW() { const im = this.shadowRoot.querySelector(".cam img"); const w = Math.round(((im && im.clientWidth) || 400) * Math.min(2, window.devicePixelRatio || 1)); return Math.max(320, Math.min(960, Math.round(w / 80) * 80)); }
   // a still of an RTSP camera, made by Home Assistant (the address never reaches the phone)
   _snap(e) {
     const h = this._hass;
@@ -2471,15 +2521,59 @@ class Ar4cDash extends HTMLElement {
     this._camDir = step;
     this._render(true);
   }
+  // live video by WebRTC (Home Assistant's go2rtc, as on its own camera cards): resolves true once it plays
+  _rtc(e, v, st) {
+    const h = this._hass, caps = this._camCaps || (this._camCaps = {});
+    const capP = caps[e] ? Promise.resolve(caps[e]) : h.callWS({ type: "camera/capabilities", entity_id: e }).then((r) => (caps[e] = (r && r.frontend_stream_types) || [])).catch(() => (caps[e] = []));
+    return capP.then((types) => {
+      if (st.dead || types.indexOf("web_rtc") < 0 || !window.RTCPeerConnection) return false;
+      return h.callWS({ type: "camera/webrtc/get_client_config", entity_id: e }).catch(() => ({})).then((cfg) => new Promise((res) => {
+        if (st.dead) return res(false);
+        let pc;
+        try { pc = new RTCPeerConnection((cfg && cfg.configuration) || {}); } catch (x) { return res(false); }
+        let sid = null, unsub = null, done = false, pend = [];
+        const close = () => { try { pc.close(); } catch (x) { /* closed */ } if (unsub) unsub.then((u) => u && u()).catch(() => {}); unsub = null; };
+        const end = (ok) => { if (done) return; done = true; clearTimeout(tm); if (!ok) close(); res(ok); };
+        st.rtc = { close };
+        const tm = setTimeout(() => end(false), 8000);
+        if (cfg && cfg.dataChannel) { try { pc.createDataChannel(cfg.dataChannel); } catch (x) { /* not needed */ } }
+        pc.addTransceiver("video", { direction: "recvonly" });
+        pc.addTransceiver("audio", { direction: "recvonly" });
+        const ms = new MediaStream();
+        pc.ontrack = (ev) => { ms.addTrack(ev.track); if (v.srcObject !== ms) { v.srcObject = ms; v.play().catch(() => {}); } end(true); };
+        pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" && !done) end(false); };
+        const send = (c) => h.callWS({ type: "camera/webrtc/candidate", entity_id: e, session_id: sid, candidate: { candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex } }).catch(() => {});
+        pc.onicecandidate = (ev) => { if (!ev.candidate || !ev.candidate.candidate) return; if (sid) send(ev.candidate); else pend.push(ev.candidate); };
+        pc.createOffer().then((o) => pc.setLocalDescription(o).then(() => o)).then((o) => {
+          if (st.dead) return end(false);
+          unsub = h.connection.subscribeMessage((m) => {
+            if (m.type === "session") { sid = m.session_id; pend.forEach(send); pend = []; }
+            else if (m.type === "answer") pc.setRemoteDescription({ type: "answer", sdp: m.answer }).catch(() => end(false));
+            else if (m.type === "candidate") { const c = m.candidate; pc.addIceCandidate(typeof c === "string" ? { candidate: c, sdpMid: "0" } : c).catch(() => {}); }
+            else if (m.type === "error") end(false);
+          }, { type: "camera/webrtc/offer", entity_id: e, offer: o.sdp });
+          unsub.catch(() => end(false));
+        }).catch(() => end(false));
+      }));
+    }).catch(() => false);
+  }
   // one live stream on a video element; calls back when it plays or can't
   _stream(e, v, on) {
-    const st = { hls: null, dead: false };
-    const fail = (why) => { clearTimeout(st.timer); if (st.dead) return; st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } on && on(false, why); };
+    const st = { hls: null, dead: false, ok: false };
+    const fail = (why) => { clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); if (st.dead) return; st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close(); on && on(false, why); };
     const ask = this.isRtsp(e) ? { type: "ar_4c_dash/stream", index: Number(e.slice(5)), home: this.homeId() } : { type: "camera/stream", entity_id: e };
-    // live video that hasn't started in 15 s won't: say so and keep showing pictures
+    // live video that hasn't shown a picture in 15 s won't: say so and keep showing pictures
     st.timer = setTimeout(() => fail("Live video took too long"), 15000);
-    v.addEventListener("playing", () => { clearTimeout(st.timer); if (!st.dead) on && on(true); }, { once: true });
-    this._hass.callWS(ask).then((res) => {
+    // shown only once a real frame is on screen: "playing" alone can still be black
+    const shown = () => { if (st.dead || st.ok) return; st.ok = true; clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); on && on(true); };
+    v.addEventListener("playing", () => {
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => shown());
+      const t0 = v.currentTime;
+      st.iv = setInterval(() => { if (v.videoWidth > 0 && v.currentTime > t0) shown(); }, 250);
+      // sound or nothing, but no picture: the phone can't show this camera's video (often H.265)
+      st.nf = setTimeout(() => { if (!st.ok && !v.videoWidth) fail("This phone can't show this camera's video (set the camera to H.264)"); }, 6000);
+    }, { once: true });
+    const hlsGo = () => this._hass.callWS(ask).then((res) => {
       if (st.dead) return;
       if (!res || !res.url) return fail();
       loadHls().then((Hls) => {
@@ -2494,13 +2588,22 @@ class Ar4cDash extends HTMLElement {
         else fail();
       });
     }).catch((er) => fail(er && er.message));
-    st.stop = () => { clearTimeout(st.timer); st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } try { v.removeAttribute("src"); v.load(); } catch (x) { /* gone */ } };
+    (this.isRtsp(e) ? Promise.resolve(false) : this._rtc(e, v, st)).then((ok) => {
+      if (ok || st.dead) return;
+      st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), 15000); // HLS gets its own time
+      hlsGo();
+    });
+    st.stop = () => {
+      clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); st.dead = true;
+      if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close();
+      try { v.srcObject = null; v.removeAttribute("src"); v.load(); } catch (x) { /* gone */ }
+    };
     return st;
   }
   // after drawing the cameras page: pictures in, streams on (the open camera only while one is open)
   _camFill() {
     const R = this.shadowRoot, tiles = this._tiles || (this._tiles = {});
-    R.querySelectorAll("img[data-cam]").forEach((im) => { const e = im.getAttribute("data-cam"), src = this.camSrc(e); if (src && !im.getAttribute("src")) im.src = src; });
+    R.querySelectorAll("img[data-cam]").forEach((im) => { const e = im.getAttribute("data-cam"), src = this.camSrc(e, im.closest(".cam") ? this.camW() : 0); if (src && !im.getAttribute("src")) im.src = src; });
     const view = !!this.viewCam;
     R.querySelectorAll("video[data-cv]").forEach((v) => {
       const e = v.getAttribute("data-cv"), t = tiles[e];
@@ -2534,7 +2637,7 @@ class Ar4cDash extends HTMLElement {
   _camLoop() {
     // still pictures: every camera on the page, or the open camera while its live video isn't playing
     clearInterval(this._camT);
-    const busy = this._camBusy || (this._camBusy = {});
+    const busy = this._camBusy || (this._camBusy = {}), next = this._camNext || (this._camNext = {});
     const tick = () => {
       if (this.page !== "cameras") return clearInterval(this._camT);
       this.house.cameras.forEach((e) => {
@@ -2542,17 +2645,19 @@ class Ar4cDash extends HTMLElement {
         const t = this.viewCam ? this._vs : null;
         if (t && !t.dead && t.v && t.v.classList.contains("on")) return; // live video playing
         if (busy[e] && Date.now() - busy[e] < 15000) return; // the last picture is still coming
-        busy[e] = Date.now();
-        if (this.isRtsp(e)) return this._snap(e).then(() => delete busy[e]);
+        if (next[e] && Date.now() < next[e]) return; // a slow camera waits a little longer
+        const t0 = (busy[e] = Date.now());
+        const after = () => { delete busy[e]; next[e] = Date.now() + Math.max(2000, (Date.now() - t0) * 2); };
+        if (this.isRtsp(e)) return this._snap(e).then(after);
         (this._camAt || (this._camAt = {}))[e] = Date.now();
         const n = new Image();
-        n.onload = () => { delete busy[e]; this.shadowRoot.querySelectorAll('img[data-cam="' + e + '"]').forEach((im) => (im.src = n.src)); };
-        n.onerror = () => delete busy[e];
-        n.src = this.camSrc(e);
+        n.onload = () => { after(); this.shadowRoot.querySelectorAll('img[data-cam="' + e + '"]').forEach((im) => (im.src = n.src)); };
+        n.onerror = after;
+        n.src = this.camSrc(e, this.viewCam ? 0 : this.camW());
       });
     };
     tick();
-    this._camT = setInterval(tick, 3000);
+    this._camT = setInterval(tick, 1000);
   }
   // ---- Utilities as a 3D slider: one big icon per section, round and round -----------
   uSecs() {
@@ -2763,31 +2868,64 @@ class Ar4cDash extends HTMLElement {
     let grid = this.kw(e.grid_power), bat = this.kw(e.battery_power), home = this.kw(e.home_power);
     if (grid != null && so.invGrid) grid = -grid;
     if (bat != null && so.invBat) bat = -bat;
-    const f = (v) => (v == null ? "\u2013" : Math.abs(v) < 1 ? Math.round(Math.abs(v) * 1000) + " W" : Math.abs(v).toFixed(1) + " kW");
-    // lines: from each corner to the middle; dots run the way the power goes
-    const flow = (x, y, v, out, col) => {
-      const on = v != null && Math.abs(v) > 0.02, sp = on ? Math.max(0.5, 2.6 - Math.min(2, Math.abs(v) / 3)) : 0;
-      return '<line x1="' + x + '" y1="' + y + '" x2="180" y2="150" class="fl"/>' + (on ? '<line x1="' + x + '" y1="' + y + '" x2="180" y2="150" class="fd' + (out ? " rev" : "") + '" style="stroke:' + col + ";animation-duration:" + sp.toFixed(2) + 's"/>' : "");
+    const f = (v) => (v == null ? "–" : Math.abs(v) < 1 ? Math.round(Math.abs(v) * 1000) + " W" : Math.abs(v).toFixed(1) + " kW");
+    const on = (v) => v != null && Math.abs(v) > 0.02;
+    const COL = { pv: "242,184,75", gr: "95,211,160", hm: "201,182,255", bt: "108,199,240" };
+    const IC = {
+      sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
+      pyl: '<path d="M8 21l4-18 4 18M6 8h12M5 12h14M9.5 15h5M8 21l6.5-6M16 21l-6.5-6"/>',
+      hse: '<path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5h4v5"/>',
+      bat: '<rect x="6.5" y="4.5" width="11" height="17" rx="2"/><path d="M10 2.5h4"/>',
+      out: '<path d="M12 19V5M6 11l6-6 6 6"/>', inn: '<path d="M12 5v14M6 13l6 6 6-6"/>',
     };
-    const node = (x, y, cls, ic, label, val, sub) => '<div class="sn ' + cls + '" style="left:' + (x / 3.6) + "%;top:" + (y / 3) + '%"><div class="si">' + ic + "</div><b>" + val + "</b><small>" + label + (sub ? " \u00b7 " + sub : "") + "</small></div>";
-    const sun = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg>';
-    const pyl = '<svg viewBox="0 0 24 24"><path d="M8 21l4-18 4 18M6 8h12M5 12h14M9.5 15h5M8 21l6.5-6M16 21l-6.5-6"/></svg>';
-    const hse = '<svg viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5h4v5"/></svg>';
-    const bt = '<svg viewBox="0 0 24 24"><rect x="6.5" y="4.5" width="11" height="17" rx="2"/><path d="M10 2.5h4"/><rect x="8.5" y="' + (19.5 - 13 * Math.max(0, Math.min(100, soc || 0)) / 100).toFixed(1) + '" width="7" height="' + (13 * Math.max(0, Math.min(100, soc || 0)) / 100).toFixed(1) + '" rx="1" class="bf"/></svg>';
-    let svg = '<svg class="sflow" viewBox="0 0 360 300" preserveAspectRatio="none">';
-    if (e.solar_power) svg += flow(180, 52, pv, false, "#f2b84b");
-    if (e.grid_power) svg += flow(58, 150, grid, grid != null && grid < 0, "#5fd3a0");
-    if (e.home_power) svg += flow(302, 150, home, true, "#c9b6ff");
-    if (e.battery_power) svg += flow(180, 250, bat, bat != null && bat > 0, "#6cc7f0");
-    svg += '<circle cx="180" cy="150" r="9" class="hub"/></svg>';
-    let h = '<div class="card solar"><div class="sh"><b>Solar</b>' + (soc != null ? "<small>Battery " + Math.round(soc) + "%</small>" : "") + '</div><div class="sbox">' + svg;
-    if (e.solar_power) h += node(180, 52, "pv", sun, "Solar", f(pv));
-    if (e.grid_power) h += node(58, 150, "gr", pyl, grid != null && grid < -0.02 ? "Selling" : "Grid", f(grid));
-    if (e.home_power) h += node(302, 150, "hm", hse, "Home", f(home));
-    if (e.battery_power || e.battery_soc) h += node(180, 250, "bt", bt, bat != null && bat > 0.02 ? "Charging" : bat != null && bat < -0.02 ? "Using" : "Battery", e.battery_power ? f(bat) : Math.round(soc || 0) + "%", e.battery_power && soc != null ? Math.round(soc) + "%" : "");
+    const svg = (k) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + IC[k] + "</svg>";
+    // what's happening, in words
+    let say;
+    if (e.solar_power && pv != null && pv > 0.05) say = '<em style="color:#f2b84b">Solar</em> is running the house' + (on(bat) && bat > 0 ? ", charging the battery" : "") + (on(grid) && grid < 0 ? " and selling " + f(grid) : on(grid) && grid > 0 ? ", topping up " + f(grid) + " from the grid" : "") + ".";
+    else if (on(bat) && bat < 0) say = 'No sun right now: the <em style="color:#6cc7f0">battery</em> is running the house' + (on(grid) && grid > 0 ? ", with " + f(grid) + " from the grid" : "") + ".";
+    else if (e.grid_power && on(grid) && grid > 0) say = "No sun right now: the house is on the grid.";
+    else say = "";
+    const big = pv == null ? (home == null ? null : home) : pv;
+    let h = '<div class="so"><div class="sohd"><div class="sok">' + (pv == null ? "Home now" : "Solar now") + '</div><div class="sonow">' + (big == null ? "–" : big < 1 ? Math.round(big * 1000) + "<i>W</i>" : big.toFixed(1) + "<i>kW</i>") + "</div>" + (say ? '<div class="sosay">' + say + "</div>" : "") + "</div>";
+    // the flow: a diamond, each value clear of the lines; dots run the way the power goes
+    const nob = !e.battery_power && !e.battery_soc, cy = nob ? 66 : 46; // no battery: a shorter box
+    const P = { pv: [50, nob ? 21 : 15], gr: [17, cy], hm: [83, cy], bt: [50, 80] };
+    const fl = (k, v, out) => {
+      const x = P[k][0], y = P[k][1], go = on(v), sp = go ? Math.max(0.5, 2.6 - Math.min(2, Math.abs(v) / 3)) : 0;
+      return '<line x1="' + x + '" y1="' + y + '" x2="50" y2="' + cy + '" class="sofl" vector-effect="non-scaling-stroke"/>' + (go ? '<line x1="' + x + '" y1="' + y + '" x2="50" y2="' + cy + '" class="sofd' + (out ? " rev" : "") + '" pathLength="100" style="stroke:rgb(' + COL[k] + ");color:rgb(" + COL[k] + ");animation-duration:" + sp.toFixed(2) + 's" vector-effect="non-scaling-stroke"/>' : "");
+    };
+    const node = (k, ic, val, lab, idle) => {
+      const v = k === "pv" || k === "bt";
+      return '<div class="son' + (idle ? " idle" : "") + (v ? " sovt" : "") + '" style="--c:' + COL[k] + ";left:" + P[k][0] + "%;top:" + P[k][1] + '%"><span class="soic">' + svg(ic) + "</span>" + (v ? '<span class="sotx">' : "") + '<span class="sov">' + val + '</span><span class="sol">' + lab + "</span>" + (v ? "</span>" : "") + "</div>";
+    };
+    let ln = '<svg class="soln" viewBox="0 0 100 100" preserveAspectRatio="none">';
+    if (e.solar_power) ln += fl("pv", pv, false);
+    if (e.grid_power) ln += fl("gr", grid, grid != null && grid < 0);
+    if (e.home_power) ln += fl("hm", home, true);
+    if (e.battery_power) ln += fl("bt", bat, bat != null && bat > 0);
+    ln += '</svg><i class="sohub" style="left:50%;top:' + cy + '%"></i>';
+    h += '<div class="sofc' + (nob ? " nob" : "") + '">' + ln;
+    if (e.solar_power) h += node("pv", "sun", f(pv), "Solar", !on(pv));
+    if (e.grid_power) h += node("gr", "pyl", f(grid), on(grid) ? (grid < 0 ? "Selling" : "Buying") : "Grid", !on(grid));
+    if (e.home_power) h += node("hm", "hse", f(home), "Home", false);
+    if (e.battery_power || e.battery_soc) h += node("bt", "bat", e.battery_power ? f(bat) : Math.round(soc || 0) + "%", on(bat) ? (bat > 0 ? "Charging" : "In use") : "Battery", !on(bat));
     h += "</div>";
-    const tot = [["solar_daily", "Solar", "pv"], ["grid_import_daily", "Grid in", "gr"], ["grid_export_daily", "Grid out", "gr"], ["home_daily", "Home", "hm"]].filter((x) => e[x[0]]);
-    if (tot.length) h += '<div class="lbl" style="margin:4px 2px 0">Today</div><div class="stot">' + tot.map((x) => { const v = this.kwh(e[x[0]]); return '<div class="' + x[2] + '"><b>' + (v == null ? "\u2013" : v.toFixed(1)) + "<i>kWh</i></b><small>" + x[1] + "</small></div>"; }).join("") + "</div>";
+    // the battery: its level, and what it's doing
+    if (soc != null && !isNaN(soc)) {
+      const lv = Math.max(0, Math.min(100, Math.round(soc)));
+      h += '<div class="sobat"><span class="sobi">' + svg("bat") + '</span><div class="sobar"><div class="sobt"><b>' + lv + "%</b><small>" + (on(bat) ? (bat > 0 ? "Charging · " + f(bat) + " in" : "In use · " + f(bat) + " out") : "Resting") + '</small></div><div class="sotr"><i class="' + (on(bat) && bat > 0 ? "sochg" : "") + '" style="width:' + lv + '%"></i></div></div></div>';
+    }
+    // today
+    const tot = [["solar_daily", "pv", "sun", "Solar made"], ["home_daily", "hm", "hse", "Home used"], ["grid_import_daily", "gr", "inn", "From the grid"], ["grid_export_daily", "gr", "out", "Sold to the grid"]].filter((x) => e[x[0]]);
+    if (tot.length) {
+      h += '<div class="solbl">Today</div><div class="sotd">' + tot.map((x) => { const v = this.kwh(e[x[0]]); return '<div style="--c:' + COL[x[1]] + '"><span class="soti">' + svg(x[2]) + "</span><span><b>" + (v == null ? "–" : v.toFixed(1)) + "<em>kWh</em></b><small>" + x[3] + "</small></span></div>"; }).join("") + "</div>";
+      // self-powered: the share of today's use that didn't come from the grid
+      const hd = this.kwh(e.home_daily), gi = this.kwh(e.grid_import_daily);
+      if (hd != null && gi != null && hd > 0.1) {
+        const pc = Math.max(0, Math.min(100, Math.round(((hd - gi) / hd) * 100))), R = 22, C = 2 * Math.PI * R;
+        h += '<div class="soself"><div class="sork"><svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="' + R + '" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="5"/><circle cx="27" cy="27" r="' + R + '" fill="none" stroke="#5fd3a0" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + ((C * pc) / 100).toFixed(1) + " " + C.toFixed(1) + '"/></svg><span>' + pc + "%</span></div><div><b>Self-powered today</b><small>" + pc + "% of the power you used came from your own " + (e.battery_power || e.battery_soc ? "sun and battery" : "sun") + "</small></div></div>";
+      }
+    }
     return h + "</div>";
   }
   // the Energy Flow Card (HACS), kept alive across redraws and fed this dash's entities
