@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.19";
+const VERSION = "1.6.20";
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -1272,6 +1272,7 @@ class Ar4cDash extends HTMLElement {
       const o = { name: r.name || "Room " + (i + 1), image: r.image, sources: Array.isArray(r.sources) ? r.sources : [] };
       // Listen in this room: as set in Setup; until then, rooms with speakers
       o.listen = typeof r.listen === "boolean" ? r.listen : list(r.music).length > 0;
+      o.spotify = r.spotify; // this room's Spotify speaker: chosen in Setup, "none", or found by name
       ROOM_KEYS.forEach((k) => (o[k] = list(r[k])));
       hs.forEach((e) => { if (o.scenes.indexOf(e) < 0) o.scenes.push(e); });
       return o;
@@ -1680,7 +1681,11 @@ class Ar4cDash extends HTMLElement {
       // a group: every speaker in it to the same level
       this.setOpt(e + "#mvol", { v });
       [e].concat(this.maMembers(e)).forEach((x) => this.call("media_player", "volume_set", { entity_id: x, volume_level: v / 100 }));
-    } else if (kind === "svol") { this.setOpt("SP#vol", { v }); this.spot().api("PUT", "/me/player/volume?volume_percent=" + v).catch(() => {}); }
+    } else if (kind === "svol") {
+      // the speaker that's playing, or one room's amp ("SPD:<id>")
+      const dv = e && e.indexOf("SPD:") === 0 ? "&device_id=" + encodeURIComponent(e.slice(4)) : "";
+      this.setOpt((dv ? e : "SP") + "#vol", { v }); this.spot().api("PUT", "/me/player/volume?volume_percent=" + v + dv).catch(() => {});
+    }
     const pc = sl.parentNode && sl.parentNode.querySelector(".vpc");
     if (pc) pc.textContent = v + "%";
   }
@@ -1971,7 +1976,7 @@ class Ar4cDash extends HTMLElement {
   nowCard(o) {
     // o: {art, title, sub, on, playing, vol, zone, cmd:(k)->act attrs}
     return '<div class="card"><div class="np"><div class="art"' + (o.art ? ' style="background-image:url(&quot;' + esc(o.art) + '&quot;)"' : "") + ">" + (o.art ? "" : line("music")) + '</div><div class="npt"><b>' + esc(o.title) + "</b><small>" + esc(o.sub || "") + "</small>" + (o.where ? "<small>" + esc(o.where) + "</small>" : "") + "</div></div>" +
-      '<div class="ctrls"><div class="ib" data-act="' + o.act + '" data-v="prev">' + line("prev") + '</div><div class="ib big" data-act="' + o.act + '" data-v="play">' + (o.playing ? PAUSE : PLAY) + '</div><div class="ib" data-act="' + o.act + '" data-v="next">' + line("next") + "</div></div>" +
+      (o.noCtrl ? "" : '<div class="ctrls"><div class="ib" data-act="' + o.act + '" data-v="prev">' + line("prev") + '</div><div class="ib big" data-act="' + o.act + '" data-v="play">' + (o.playing ? PAUSE : PLAY) + '</div><div class="ib" data-act="' + o.act + '" data-v="next">' + line("next") + "</div></div>") +
       (o.vol != null ? '<div class="row">' + line("vol") + (o.zone ? '<span class="lbl">Zone · ' + o.zone + "</span>" : "") + this.slider(o.volKey, o.volKind, o.vol) + '<span class="vpc">' + o.vol + "%</span></div>" : "") + "</div>";
   }
   // ---- Music Assistant (Home Assistant's Music Assistant integration) ----
@@ -2098,8 +2103,8 @@ class Ar4cDash extends HTMLElement {
       },
       refresh() {
         return Promise.all([this.api("GET", "/me/player").catch(() => null), this.api("GET", "/me/player/devices").catch(() => null)]).then((r) => {
-          this.player = r[0]; this.devices = (r[1] && r[1].devices) || this.devices;
-          if (card.page === "music" && card.lmode() === "spotify") card._render(true);
+          this.player = r[0]; this.devices = (r[1] && r[1].devices) || this.devices; this.loaded = true;
+          if ((card.page === "music" && card.lmode() === "spotify") || card.sheet === "settings") card._render(true);
         }).catch((e) => { this.err = e.message; card._render(true); });
       },
       start() { if (this.poll) return; this.refresh(); this.poll = setInterval(() => this.refresh(), 4000); },
@@ -2109,9 +2114,70 @@ class Ar4cDash extends HTMLElement {
     });
     return sp;
   }
+  // ---- Spotify, room by room: a room plays on its own amp; Whole House sees them all ----
+  spNorm(x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  spRoomDev(r) {
+    if (!r || r.whole || r.spotify === "none") return null;
+    const n = (x) => this.spNorm(x), devs = this.spot().devices, c = r.spotify;
+    if (c && typeof c === "object") return devs.filter((d) => d.id === c.id)[0] || devs.filter((d) => c.name && n(d.name) === n(c.name))[0] || null;
+    // found by name: the room's speaker's name, else the room's name (amps another room picked in Setup are left out)
+    const taken = this.rooms.filter((x) => x !== r && x.spotify && typeof x.spotify === "object").map((x) => x.spotify.id);
+    const rn = n(r.name), mus = (r.music || []).map((e) => n(this.name(e))).filter((x) => x.length > 2);
+    let best = null, bs = 0;
+    devs.forEach((d) => {
+      if (taken.indexOf(d.id) >= 0) return;
+      const a = n(this.spName(d)), b = n(d.name);
+      let sc = 0;
+      mus.forEach((m) => { if (a === m || b === m) sc = Math.max(sc, 3); else if ((a.length > 2 && (a.indexOf(m) >= 0 || m.indexOf(a) >= 0)) || (b.length > 2 && (b.indexOf(m) >= 0 || m.indexOf(b) >= 0))) sc = Math.max(sc, 2); });
+      if (rn.length > 2 && (a.indexOf(rn) >= 0 || b.indexOf(rn) >= 0)) sc = Math.max(sc, 1);
+      if (sc > bs) { bs = sc; best = d; }
+    });
+    return best;
+  }
+  spDevRoom(d) { return d ? this.rooms.filter((r) => !r.whole && this.spRoomDev(r) === d)[0] || null : null; }
+  // the room's speaker in Home Assistant, for playing along with another room
+  spRoomEnt(r, d) {
+    const n = (x) => this.spNorm(x), es = (r.music || []).filter((e) => this.canGroup(e));
+    const dn = d ? n(this.spName(d)) : "";
+    return es.filter((e) => dn && (n(this.name(e)) === dn || n(this.name(e)).indexOf(dn) >= 0 || dn.indexOf(n(this.name(e))) >= 0))[0] || es[0] || null;
+  }
+  spRoomMode() { const r = this.room(); return !r.whole && r.spotify !== "none" && !this.spAll; }
+  // where a pick plays: this room's amp in a room, else the speaker that's playing
+  spPlayPath() {
+    if (!this.spRoomMode()) return "/me/player/play";
+    const d = this.spRoomDev(this.room());
+    if (!d) { this._toast(this.room().name + "'s amp isn't awake for Spotify"); return null; }
+    return "/me/player/play?device_id=" + encodeURIComponent(d.id);
+  }
+  spRoomHtml() {
+    const sp = this.spot(), r = this.room(), pl = sp.player || {}, it = pl.item, act = sp.active(), mine = this.spRoomDev(r);
+    const art = it && it.album && it.album.images && it.album.images[0] ? it.album.images[0].url : "";
+    const who = it ? (it.artists || []).map((a) => a.name).join(", ") : "";
+    let h = "";
+    if (sp.err) h += this.nowCard({ title: "Spotify isn't connected", sub: sp.err, noCtrl: true, act: "sact" });
+    else if (!mine) {
+      h += this.nowCard({ title: sp.loaded ? r.name + "'s amp isn't awake" : "Finding " + r.name + "'s amp\u2026", sub: sp.loaded ? "Spotify can't see it yet" : "", noCtrl: true, act: "sact" });
+      if (sp.loaded) h += '<div class="card" style="gap:8px"><div class="hint" style="text-align:left;padding:0 2px">Turn the ' + esc(r.name) + " amp on, or open Spotify on your phone once while you\u2019re near it. Then it shows up here by itself. If it has a different name, pick it in Setup, under this room.</div>" + '<div class="wrapc" style="justify-content:flex-start"><div class="chip" data-act="sagain">Check again</div><div class="chip" data-act="spall">All speakers</div></div></div>';
+    } else {
+      const here = act && act.id === mine.id, lead = this.spLead(), me = this.spRoomEnt(r, mine);
+      const along = !here && pl.is_playing && lead && me && lead !== me && this.maMembers(lead).indexOf(me) >= 0;
+      const vh = this.opt["SPD:" + mine.id + "#vol"], vol = vh && vh.until > Date.now() ? vh.v : mine.volume_percent != null ? mine.volume_percent : null;
+      if (here || along) h += this.nowCard({ art, title: it ? it.name : "Pick something to play", sub: who, where: here ? "Playing in " + r.name : "Playing along with " + ((this.spDevRoom(act) || {}).name || this.spName(act)), playing: !!pl.is_playing, act: "sact", vol, volKey: "SPD:" + mine.id, volKind: "svol" });
+      else {
+        h += this.nowCard({ title: "Nothing playing in " + r.name, sub: "Pick something to play here", noCtrl: true, act: "sact", vol, volKey: "SPD:" + mine.id, volKind: "svol" });
+        if (act && pl.is_playing && it) {
+          const there = (this.spDevRoom(act) || {}).name || this.spName(act), canAlong = lead && me && lead !== me && this.plat(me) === this.plat(lead);
+          h += '<div class="card" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px"><div class="art" style="width:46px;height:46px;border-radius:12px' + (art ? ";background-image:url(&quot;" + esc(art) + "&quot;)" : "") + '">' + (art ? "" : line("music")) + '</div><div style="flex:1;min-width:0"><b style="display:block;font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(it.name) + '</b><small style="color:var(--muted);font-size:12px">Playing in ' + esc(there) + "</small></div></div>";
+          h += '<div class="two" style="margin-top:-4px"><div class="chip" data-act="spick" data-v="' + esc(mine.id) + '" style="flex:1;justify-content:center;background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent">Bring it here</div>' + (canAlong ? '<div class="chip" data-act="sjoin" data-e="' + esc(me) + '" style="flex:1;justify-content:center">Play along</div>' : "") + "</div>";
+        }
+      }
+    }
+    return h;
+  }
   spHtml() {
     const sp = this.spot();
     sp.start();
+    if (this.spRoomMode()) return this.spRoomHtml() + this.spLibHtml(sp, (sp.player || {}).item, true);
     const pl = sp.player || {}, it = pl.item, dev = sp.active();
     const vh = this.opt["SP#vol"];
     const vol = vh && vh.until > Date.now() ? vh.v : dev && dev.volume_percent != null ? dev.volume_percent : null;
@@ -2119,7 +2185,8 @@ class Ar4cDash extends HTMLElement {
     const tab = this.spTab || "playlists";
     if (tab !== "group" && tab !== "search") {
       const ren = !!this.spRen;
-      h += '<div class="lblr"><span class="lbl">Spotify speakers</span>' + (sp.devices.length ? (ren ? '<span class="lnk" data-act="spren-done">Done</span>' : '<span class="lnk" data-act="spren">' + line("pencil") + "Rename</span>") : "") + "</div>";
+      const back = this.spAll && !this.room().whole && this.room().spotify !== "none";
+      h += '<div class="lblr"><span class="lbl">Spotify speakers</span><span style="display:flex;gap:14px">' + (back ? '<span class="lnk" data-act="spall">' + line("chevl") + "Just " + esc(this.room().name) + "</span>" : "") + (!ren && this.spLead() ? '<span class="lnk" data-act="sall">' + line("rooms") + "All rooms</span>" : "") + (sp.devices.length ? (ren ? '<span class="lnk" data-act="spren-done">Done</span>' : '<span class="lnk" data-act="spren">' + line("pencil") + "Rename</span>") : "") + "</span></div>";
       if (ren) {
         // some amps tell Spotify a code instead of their name: name them here (every phone);
         // Play here sends the music to it, so you can hear which one it is
@@ -2131,12 +2198,20 @@ class Ar4cDash extends HTMLElement {
       } else {
         h += '<div class="spk">';
         if (!sp.devices.length) h += '<div class="hint" style="text-align:left;padding:8px 2px">' + (sp.err ? "Spotify: " + esc(sp.err) : "No Spotify speakers awake: open Spotify on one first.") + "</div>";
-        sp.devices.forEach((d) => (h += '<div class="sk' + (d.is_active ? " on" : "") + '" data-act="spick" data-v="' + esc(d.id) + '">' + line("speaker") + "<b>" + esc(this.spName(d)) + "</b><small>" + (d.is_active ? "Playing on" : "Tap to switch") + "</small></div>"));
+        const lead = this.spLead(), mem = lead ? this.maMembers(lead) : [];
+        sp.devices.forEach((d) => {
+          const rm = this.spDevRoom(d), along = !d.is_active && rm && mem.indexOf(this.spRoomEnt(rm, d)) >= 0;
+          h += '<div class="sk' + (d.is_active || along ? " on" : "") + '" data-act="spick" data-v="' + esc(d.id) + '">' + line("speaker") + "<b>" + esc(rm ? rm.name : this.spName(d)) + "</b><small>" + (rm ? esc(this.spName(d)) + " \u00b7 " : "") + (d.is_active ? "Playing" : along ? "Playing along" : "Tap to play here") + "</small></div>";
+        });
         h += "</div>";
       }
     }
-    h += '<div class="chips" style="padding:0">';
-    [["playlists", "Playlists"], ["liked", "Liked songs"], ["search", "Search"], ["group", "Group"]].forEach((x) => (h += '<div class="chip' + (x[0] === tab ? " on" : "") + '" data-act="stab2" data-v="' + x[0] + '">' + x[1] + "</div>"));
+    return h + this.spLibHtml(sp, it, false);
+  }
+  spLibHtml(sp, it, inRoom) {
+    const tab = this.spTab || "playlists";
+    let h = '<div class="chips" style="padding:0">';
+    [["playlists", "Playlists"], ["liked", "Liked songs"], ["search", "Search"], ["group", inRoom ? "Add rooms" : "Group"]].forEach((x) => (h += '<div class="chip' + (x[0] === tab ? " on" : "") + '" data-act="stab2" data-v="' + x[0] + '">' + x[1] + "</div>"));
     h += '</div><div class="card lib">';
     if (tab === "group") h += this.spGroupHtml();
     else if (this.libOpen && this.libOpen.kind === "sp") h += this.tracksHtml("strack");
@@ -2910,6 +2985,19 @@ class Ar4cDash extends HTMLElement {
         if (rm.whole) h += '<div class="hint" style="text-align:left;padding:0">Everything from every room: the lights, speakers and TVs. Move it to where you want it in the list.</div><div class="lbl">Whole-house scenes</div><div class="hint" style="text-align:left;padding:0">Shown on the home screen, and on Scenes and Lights in every room.</div>' + this.chipsFor(rm.scenes, i + ":scenes");
         const lOn = typeof rm.listen === "boolean" ? rm.listen : rm.whole || list(rm.music).length > 0;
         h += '<div class="lbl">Listen in this room</div><div class="wrapc" style="justify-content:flex-start"><div class="chip' + (lOn ? " on" : "") + '" data-act="s-listen" data-v="' + i + '" data-on="1">On</div><div class="chip' + (lOn ? "" : " on") + '" data-act="s-listen" data-v="' + i + '" data-on="0">Off</div></div>';
+        if (!rm.whole && lOn && (this.li || {}).spotify) {
+          // this room's Spotify speaker: found by name, or chosen here
+          const sp = this.spot(); if (!sp.loaded && !this._spSetupAsk) { this._spSetupAsk = true; sp.refresh(); }
+          const c = rm.spotify, picked = c && typeof c === "object" ? c : null;
+          const tmp = Object.assign({}, rm, { name: rm.name || "", music: list(rm.music), spotify: undefined }), auto = c ? null : this.spRoomDev(tmp);
+          h += '<div class="lbl">Spotify speaker</div><div class="hint" style="text-align:left;padding:0">Listen in this room plays Spotify on this amp. Automatic finds the one whose name matches the room or its speaker.</div><div class="wrapc" style="justify-content:flex-start">';
+          h += '<div class="chip' + (!c ? " on" : "") + '" data-act="s-spot" data-v="' + i + '" data-k="auto">Automatic' + (auto ? " \u00b7 " + esc(this.spName(auto)) : "") + "</div>";
+          const devs = sp.devices.filter((d) => !/smartphone|computer/i.test(d.type || ""));
+          if (picked && !devs.some((d) => d.id === picked.id)) h += '<div class="chip on" data-act="s-spot" data-v="' + i + '" data-k="' + esc(picked.id) + '" data-n="' + esc(picked.name || "") + '">' + esc(picked.name || "Chosen speaker") + " (asleep)</div>";
+          devs.forEach((d) => (h += '<div class="chip' + (picked && picked.id === d.id ? " on" : "") + '" data-act="s-spot" data-v="' + i + '" data-k="' + esc(d.id) + '" data-n="' + esc(d.name || "") + '">' + esc(this.spName(d)) + "</div>"));
+          h += '<div class="chip' + (c === "none" ? " on" : "") + '" data-act="s-spot" data-v="' + i + '" data-k="none">No Spotify here</div></div>';
+          if (sp.loaded && !devs.length) h += '<div class="hint" style="text-align:left;padding:0">No Spotify speakers awake right now: turn the amps on to pick one.</div>';
+        }
         if (!rm.whole) {
           SETUP_CATS.forEach((c) => (h += '<div class="lbl">' + c[1] + "</div>" + this.chipsFor(rm[c[0]], i + ":" + c[0])));
           h += this.sourcesHtml(rm, i);
@@ -3869,7 +3957,7 @@ class Ar4cDash extends HTMLElement {
       case "uback": this.usec = null; break;
       case "u-page": if (v === "slider") this.draft.utilPage = "slider"; else delete this.draft.utilPage; this.dirty = true; break;
       case "u-sec": { const g = (this.draft.utilGroups = this.draft.utilGroups || {}); if (v === "more") delete g[e]; else g[e] = v; this.dirty = true; break; }
-      case "go": this.ren = false; this.renDraft = null; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
+      case "go": this.ren = false; this.renDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
       case "back": this.ren = false; this.renDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
       case "rooms": this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
       case "stap": {
@@ -4015,16 +4103,27 @@ class Ar4cDash extends HTMLElement {
         const it = this.spFind(v), sp = this.spot();
         if (!it) return;
         if (it.type === "playlist" || it.type === "artist") this.openLib(it, null, "sp");
-        else { sp.api("PUT", "/me/player/play", { uris: [it.uri] }).then(() => sp.later()).catch((er) => this._toast("Spotify: " + er.message)); this._toast("Playing " + it.name); return; }
+        else { const pp = this.spPlayPath(); if (!pp) return; sp.api("PUT", pp, { uris: [it.uri] }).then(() => sp.later()).catch((er) => this._toast("Spotify: " + er.message)); this._toast("Playing " + it.name + (this.spRoomMode() ? " in " + this.room().name : "")); return; }
         break;
       }
       case "strack": {
         const lo = this.libOpen, sp = this.spot();
         if (!lo) return;
         const body = lo.type === "playlist" ? { context_uri: lo.uri, offset: v === "all" ? undefined : { position: Number(v) } } : { uris: (lo.tracks || []).slice(v === "all" ? 0 : Number(v)).map((x) => x.uri) };
-        sp.api("PUT", "/me/player/play", body).then(() => sp.later()).catch((er) => this._toast("Spotify: " + er.message));
-        this._toast("Playing");
+        const pp = this.spPlayPath(); if (!pp) return;
+        sp.api("PUT", pp, body).then(() => sp.later()).catch((er) => this._toast("Spotify: " + er.message));
+        this._toast(this.spRoomMode() ? "Playing in " + this.room().name : "Playing");
         return;
+      }
+      case "spall": this.spAll = !this.spAll; this.spRen = false; break;
+      case "sagain": this.spot().later(0); this._toast("Looking for it\u2026"); return;
+      case "sall": {
+        // every room's speaker that can, plays along with the one that's playing
+        const lead = this.spLead(); if (!lead) { this._toast("Play something first"); return; }
+        const mem = this.maMembers(lead), add = this.musicAll().filter((x) => x !== lead && mem.indexOf(x) < 0 && this.canGroup(x) && this.plat(x) === this.plat(lead));
+        if (!add.length) { this._toast("Every room that can is already playing"); return; }
+        this.call("media_player", "join", { entity_id: lead, group_members: add });
+        this._toast("Playing in all rooms"); return;
       }
       case "sjoin": {
         const lead = this.spLead(), inG = this.maMembers(lead).indexOf(e) >= 0;
@@ -4148,6 +4247,11 @@ class Ar4cDash extends HTMLElement {
         return;
       }
       case "utab": this.utab = v; break;
+      case "s-spot": {
+        const rm = this.draft.rooms[Number(v)], k = t.getAttribute("data-k");
+        if (k === "auto") delete rm.spotify; else if (k === "none") rm.spotify = "none"; else rm.spotify = { id: k, name: t.getAttribute("data-n") || "" };
+        this.dirty = true; break;
+      }
       case "s-listen": { const rm = this.draft.rooms[Number(v)]; rm.listen = t.getAttribute("data-on") === "1"; this.dirty = true; break; }
       case "s-goto": {
         // open a Home Assistant page in the app (Settings > Devices & services)

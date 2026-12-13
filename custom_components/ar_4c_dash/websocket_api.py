@@ -99,6 +99,11 @@ def clean(cfg: Any) -> dict[str, Any]:
         room: dict[str, Any] = {"name": _text(r.get("name"), 40) or f"Room {len(rooms) + 1}"}
         if isinstance(r.get("listen"), bool):
             room["listen"] = r["listen"]  # Listen shows in this room
+        sp = r.get("spotify")  # this room's Spotify speaker: chosen in Setup, "none", or found by name (left out)
+        if sp == "none":
+            room["spotify"] = "none"
+        elif isinstance(sp, dict) and isinstance(sp.get("id"), str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", sp["id"]):
+            room["spotify"] = {"id": sp["id"], "name": _text(sp.get("name"), 60)}
         for k in ROOM_LISTS:
             room[k] = _ids(r.get(k))
         srcs = [_source(x) for x in (r.get("sources") or [])[:16] if isinstance(x, dict)]
