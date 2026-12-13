@@ -73,6 +73,7 @@ Icons are the same on every phone. Look and background are saved with each perso
 
 ## Changes
 
+- **1.6.26**: **RTSP cameras live again.** Opening an RTSP camera no longer asks for pictures while its live stream is starting, the stream gets several tries and up to 40 seconds to start (Hikvision can be slow), and if it still can't play the message now says why.
 - **1.6.25**: **Live cameras for H.265.** A camera whose video the phone can't play (most often H.265) now plays live as Home Assistant's picture stream (MJPEG) instead of standing still on a picture; H.265 is spotted straight away. Restart Home Assistant after updating.
 - **1.6.24**: **Hide the Home Assistant menu button.** Settings › Home Assistant menu: Show or Hide, the same on every phone. Hidden, the ☰ button is gone and the room name keeps its place; press and hold the thin strip above the room name for 3 seconds to open Home Assistant's sidebar (a ring fills while you hold). **Weather card.** Tap the date and weather line under the clock: now (feels like, high and low, rain, humidity, wind), the next 12 hours and the next 7 days, from the weather entity in Setup. Restart Home Assistant after updating.
 - **1.6.23**: **Live camera view fixed.** Opening a camera starts live video again: WebRTC now counts only once a picture really shows, and if it doesn't within a few seconds the dash switches to HLS ("Connecting another way…") and remembers that camera for next time. Restart Home Assistant after updating.

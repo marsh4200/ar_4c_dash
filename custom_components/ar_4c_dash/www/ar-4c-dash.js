@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.25";
+const VERSION = "1.6.26";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -2640,11 +2640,12 @@ class Ar4cDash extends HTMLElement {
   }
   // one live stream on a video element; calls back when it plays or can't
   _stream(e, v, on) {
-    const st = { hls: null, dead: false, ok: false };
+    const st = { hls: null, dead: false, ok: false, t0: Date.now() };
     const fail = (why) => { clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); if (st.dead) return; st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close(); on && on(false, why); };
     const ask = this.isRtsp(e) ? { type: "ar_4c_dash/stream", index: Number(e.slice(5)), home: this.homeId() } : { type: "camera/stream", entity_id: e };
     // live video that hasn't shown a picture in 15 s won't: say so and keep showing pictures
-    st.timer = setTimeout(() => fail("Live video took too long"), 15000);
+    const slow = this.isRtsp(e); // an RTSP camera can take a while to start its stream
+    st.timer = setTimeout(() => fail("Live video took too long"), slow ? 40000 : 15000);
     // shown only once a real frame is on screen: "playing" alone can still be black
     const shown = () => { if (st.dead || st.ok) return; st.ok = true; clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); on && on(true); };
     const watch = () => v.addEventListener("playing", () => {
@@ -2661,8 +2662,15 @@ class Ar4cDash extends HTMLElement {
       loadHls().then((Hls) => {
         if (st.dead) return;
         if (Hls && Hls.isSupported()) {
-          const hls = (st.hls = new Hls({ liveSyncDurationCount: 2, maxBufferLength: 8, lowLatencyMode: true }));
-          hls.on(Hls.Events.ERROR, (_, d) => { if (d && d.fatal) fail(); });
+          const hls = (st.hls = new Hls({ liveSyncDurationCount: 2, maxBufferLength: 8, lowLatencyMode: true, manifestLoadingMaxRetry: 8, manifestLoadingRetryDelay: 1000, levelLoadingMaxRetry: 8, levelLoadingRetryDelay: 1000, fragLoadingMaxRetry: 6 }));
+          let tries = 0;
+          hls.on(Hls.Events.ERROR, (_, d) => {
+            if (!d || !d.fatal) return;
+            // the camera's stream is still starting: ask again a few times before giving up
+            if (d.type === "networkError" && tries++ < 5) { setTimeout(() => { if (!st.dead && st.hls === hls) hls.startLoad(); }, 1500); return; }
+            if (d.type === "mediaError" && tries++ < 3) { hls.recoverMediaError(); return; }
+            fail("Live video isn't available for this camera (" + (d.details || d.type || "error") + (d.response && d.response.code ? " " + d.response.code : "") + ")");
+          });
           hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
             const c = (d && d.levels && d.levels[0] && d.levels[0].videoCodec) || "";
             if (/^(hvc1|hev1)/i.test(c) && !(window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="' + c + '"'))) fail("h265");
@@ -2680,7 +2688,7 @@ class Ar4cDash extends HTMLElement {
       if (st.dead) return;
       if (ok) { delete bad[e]; return shown(); } // WebRTC is showing pictures
       if (st.rtc) { bad[e] = true; if (st.onRetry) st.onRetry(); } // it was tried and didn't show anything
-      st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), 12000); // HLS gets its own time
+      st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), slow ? 40000 : 12000); // HLS gets its own time
       watch(); hlsGo();
     });
     st.stop = () => {
@@ -2718,7 +2726,7 @@ class Ar4cDash extends HTMLElement {
           // the camera's video can't play on this phone (often H.265): Home Assistant's picture stream instead
           this._mjpeg = e; im.src = this.camMjpeg(e);
           if (msg) { msg.style.display = ""; msg.textContent = why === "h265" ? "Live (picture stream): this camera sends H.265" : "Live (picture stream)"; clearTimeout(this._mjT); this._mjT = setTimeout(() => { if (this._vs === vs) msg.style.display = "none"; }, 3500); }
-        } else if (msg) msg.textContent = (why && why !== "h265" ? why : "Live video isn't available for this camera") + ": showing pictures";
+        } else if (msg) msg.textContent = (why && why !== "h265" ? why : "Live video isn't available for this camera") + (/showing pictures/.test(why || "") ? "" : ": showing pictures");
       }));
       vs.v = vv;
       vs.onRetry = () => { if (this._vs === vs && msg) msg.textContent = "Connecting another way\u2026"; };
@@ -2745,6 +2753,7 @@ class Ar4cDash extends HTMLElement {
         if (this.viewCam && e !== this.viewCam) return;
         const t = this.viewCam ? this._vs : null;
         if (t && !t.dead && t.v && t.v.classList.contains("on")) return; // live video playing
+        if (t && !t.dead && !t.ok && this.isRtsp(e) && Date.now() - (t.t0 || 0) > 0) return; // an RTSP camera is connecting: leave its stream alone
         if (this._mjpeg === e) return; // a picture stream is running
         if (busy[e] && Date.now() - busy[e] < 15000) return; // the last picture is still coming
         if (next[e] && Date.now() < next[e]) return; // a slow camera waits a little longer
