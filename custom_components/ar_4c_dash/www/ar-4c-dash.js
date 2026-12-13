@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.18";
+const VERSION = "1.6.19";
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -51,6 +51,20 @@ const LINE = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   chevl: '<path d="M15 5l-7 7 7 7"/>',
+  lamp: '<path d="M8 3h8l3 8H5z"/><path d="M12 11v8M8 21h8"/>',
+  curtain: '<path d="M3 4h18"/><path d="M5 4v16c2.5-2 3.5-7 3.5-16M19 4v16c-2.5-2-3.5-7-3.5-16"/>',
+  acunit: '<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 10h12M8 16c0 1.5-1 2-1 3.5M12 16v3.5M16 16c0 1.5 1 2 1 3.5"/>',
+  speaker: '<rect x="6" y="3" width="12" height="18" rx="2.5"/><circle cx="12" cy="14" r="3"/><circle cx="12" cy="7.5" r="1"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>',
+  coffee: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3c0 1.5 1 1.5 1 3M12 3c0 1.5 1 1.5 1 3"/>',
+  bath: '<path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z"/><path d="M6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2"/>',
+  workout: '<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>',
+  guests: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 5 5.8"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  leaf: '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 19l8-8"/>',
+  pool: '<path d="M3 17c1.5 0 1.5 1 3 1s1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1"/><path d="M8 14V5a2 2 0 0 1 4 0M16 14V5a2 2 0 0 0-4 0M8 9h8"/>',
+  sunrise: '<path d="M3 18h18M6 18a6 6 0 0 1 12 0M12 5v5M5 10l1.5 1.5M19 10l-1.5 1.5M9.5 7.5L12 5l2.5 2.5"/>',
+  candle: '<path d="M9 10h6v11H9z"/><path d="M12 10V8M12 3c1.3 1.3 1.3 2.8 0 4-1.3-1.2-1.3-2.7 0-4z"/>',
   snow: '<path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"/>',
   drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   acauto: '<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
@@ -241,7 +255,16 @@ const libSrc = (n) => (LIB && LIB[n] ? "data:image/svg+xml;charset=utf-8," + enc
 // [on / open, off / close] per kind of device; locks and garage doors are never on a timer
 const TIMER_SVC = { light: ["turn_on", "turn_off"], switch: ["turn_on", "turn_off"], fan: ["turn_on", "turn_off"], input_boolean: ["turn_on", "turn_off"], cover: ["open_cover", "close_cover"], climate: ["turn_on", "turn_off"], media_player: ["turn_on", "turn_off"] };
 const DAYS = [["mon", "M", "Mon"], ["tue", "T", "Tue"], ["wed", "W", "Wed"], ["thu", "T", "Thu"], ["fri", "F", "Fri"], ["sat", "S", "Sat"], ["sun", "S", "Sun"]];
-const SCENE_ICONS = ["moon", "sun", "sparkle", "movie", "dinner", "relax", "party", "read", "away", "home"];
+const SCENE_ICONS = ["sparkle", "moon", "sunrise", "sun", "movie", "dinner", "coffee", "relax", "read", "candle", "heart", "party", "guests", "music", "bath", "workout", "leaf", "pool", "away", "home"];
+// pictures for scenes that come with the dash: key, name, the colour that goes with it
+const SCENE_PICS = [["stars", "Starry night", "168,144,255"], ["sky-moon", "Moonlight", "130,170,255"], ["sky-dawn", "Dawn", "240,160,180"], ["city-night", "City lights", "243,200,130"], ["sunset-sea", "Sunset", "255,160,100"], ["forest-mist", "Forest", "150,200,160"], ["villa", "Villa", "243,211,154"], ["aurora", "Aurora", "100,220,200"], ["sky-golden", "Golden hour", "255,196,120"], ["lounge", "Lounge", "240,170,110"], ["cape", "Cape", "190,150,230"], ["dunes", "Dunes", "235,160,110"]];
+// a scene with no picture chosen gets one that fits its name or icon
+const SCENE_GUESS = [[/night|sleep|bed/, "moon", "stars"], [/morning|wake|sunrise/, "sunrise", "sky-dawn"], [/movie|cinema|tv|film|watch/, "movie", "city-night"], [/dinner|dine|eat|lunch|breakfast/, "dinner", "sunset-sea"], [/relax|chill|calm/, "relax", "forest-mist"], [/read/, "read", "sky-moon"], [/party/, "party", "aurora"], [/away|leave|holiday/, "away", "villa"], [/romant|candle/, "candle", "lounge"], [/evening/, "candle", "dunes"], [/bright|day|all on/, "sun", "sky-golden"], [/pool|swim/, "pool", "cape"], [/home|welcome|arrive/, "home", "villa"]];
+const ICON_PIC = { moon: "stars", sunrise: "sky-dawn", sun: "sky-golden", movie: "city-night", dinner: "sunset-sea", coffee: "sky-dawn", relax: "forest-mist", read: "sky-moon", candle: "lounge", heart: "lounge", party: "aurora", guests: "dunes", music: "aurora", bath: "cape", workout: "sky-golden", leaf: "forest-mist", pool: "cape", away: "villa", home: "villa", sparkle: "villa" };
+// what each idea fills in: name, icon, picture, and how it sets the devices
+const SCENE_IDEAS = [["Movie night", "movie", "city-night", "movie"], ["Good morning", "sunrise", "sky-dawn", "morning"], ["Dinner", "dinner", "sunset-sea", "dinner"], ["Good night", "moon", "stars", "night"], ["Away", "away", "villa", "away"], ["Romantic", "candle", "lounge", "romantic"]];
+const scenePicSrc = (v) => (typeof v === "string" && v.indexOf("pic:") === 0 ? BASE + "/backgrounds/scenes/" + v.slice(4) + ".jpg?v=" + VERSION : v || "");
+const scenePicCol = (v) => { const p = SCENE_PICS.filter((x) => "pic:" + x[0] === v)[0]; return p ? p[2] : "243,211,154"; };
 const newEv = (o, w, at) => ({ o, w, at: at || "07:00", off: 0, days: [] });
 const ids = (v) => (Array.isArray(v) ? v : v ? [v] : []);
 const hhmmss = (min) => { const a = Math.abs(Math.round(min)); return (min < 0 ? "-" : "") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0") + ":00"; };
@@ -316,6 +339,120 @@ function parseScene(c) {
 }
 
 const CSS = `
+.sgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.scn{--c:243,211,154;position:relative;height:148px;border-radius:22px;background:#1a1820 center/cover no-repeat;display:flex;flex-direction:column;justify-content:space-between;padding:12px 13px;cursor:pointer;overflow:hidden;transition:transform .15s,box-shadow .3s;box-shadow:0 10px 24px -14px rgba(0,0,0,.9)}
+.scn::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 25%,rgba(0,0,0,.72));transition:background .3s}
+.scn>*{position:relative;z-index:1}
+.scn:active{transform:scale(.97)}
+.scn .si{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;transition:all .3s}
+.scn .si svg{width:19px;height:19px;color:inherit}
+.scn .sct{font-size:16px;font-weight:500;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.6);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scn small{display:block;font-size:11.5px;color:rgba(255,255,255,.75);margin-top:1px}
+.scn .sed{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;z-index:2;background:rgba(0,0,0,.25);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.scn .sed svg{width:15px;height:15px;color:#fff}
+.scn .sok{position:absolute;right:12px;bottom:12px;font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(var(--c),.95);color:#1c1712;display:none;align-items:center;gap:4px}
+.scn .sok svg{width:12px;height:12px;color:inherit}
+.scn.hit{box-shadow:0 0 0 2px rgba(var(--c),.95),0 0 30px -4px rgba(var(--c),.8)}
+.scn.hit::before{background:linear-gradient(180deg,rgba(var(--c),.25),rgba(0,0,0,.55))}
+.scn.hit .si{background:rgb(var(--c));border-color:transparent;color:#1c1712}
+.scn.hit .sok{display:flex;animation:sepop .3s ease-out}
+.scn.add{background:rgba(16,14,18,.4);border:1px dashed rgba(255,255,255,.25);color:var(--muted);flex-direction:row;align-items:center;justify-content:center;gap:8px;box-shadow:none}
+.scn.add::before{display:none}
+.scn.add svg{width:20px;height:20px;color:var(--muted)}
+.scn.add span{font-size:15px}
+@keyframes sepop{from{transform:scale(.6);opacity:0}}
+.sesh{overflow:hidden}
+.sesh::before{content:"";position:absolute;left:-20%;right:-20%;top:-120px;height:320px;background:radial-gradient(50% 50% at 50% 50%,rgba(var(--c),.26),transparent 70%);pointer-events:none}
+.sesh .shh,.sesh .shb{position:relative}
+.sesh .shb{padding:4px 16px 16px}
+.sehero{position:relative;height:190px;border-radius:26px;background:#1a1820 center/cover no-repeat;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:16px;box-shadow:0 18px 40px -18px rgba(0,0,0,.9)}
+.sehero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(0,0,0,.75))}
+.sehero>*{position:relative}
+.sehero .hi{position:absolute;top:14px;left:14px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;cursor:pointer}
+.sehero .hi svg{width:25px;height:25px}
+.sehero .chg{position:absolute;top:14px;right:14px;display:flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);font-size:12.5px;color:#fff;cursor:pointer}
+.sehero .chg svg{width:14px;height:14px}
+.sehero input{width:100%;background:none;border:none;color:#fff;font:inherit;font-size:26px;padding:2px 0;outline:none;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+.sehero input::placeholder{color:rgba(255,255,255,.55)}
+.sesum{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;min-height:26px}
+.sesum div{display:flex;align-items:center;gap:5px;font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:rgba(241,237,230,.85)}
+.sesum svg{width:13px;height:13px;color:rgb(var(--c))}
+.sesum .em{background:none;border:none;color:var(--muted);padding-left:2px}
+.seidea{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:12px -16px 0;padding:0 16px 2px}
+.seidea::-webkit-scrollbar{display:none}
+.seidea div{flex:none;display:flex;align-items:center;gap:7px;height:36px;padding:0 13px 0 5px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);font-size:13px;cursor:pointer}
+.seidea i{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:center/cover no-repeat;color:#fff}
+.seidea i svg{width:14px;height:14px}
+.selook{margin-top:14px;border-radius:22px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);padding:14px;animation:sepop .2s ease-out}
+.selook .lh{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 2px 10px}
+.sepg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.sepg>div{position:relative;aspect-ratio:4/3;border-radius:14px;background:#222 center/cover no-repeat;cursor:pointer;overflow:hidden}
+.sepg>div::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.6))}
+.sepg>div span{position:absolute;left:8px;bottom:6px;font-size:11px;color:#fff;z-index:1}
+.sepg>div.on{box-shadow:0 0 0 2px #151318,0 0 0 4px rgb(var(--c))}
+.sepg>div i{position:absolute;right:6px;top:6px;z-index:1;width:22px;height:22px;border-radius:50%;background:rgb(var(--c));color:#1c1712;display:grid;place-items:center}
+.sepg>div i svg{width:13px;height:13px}
+.sepg label{aspect-ratio:4/3;border-radius:14px;border:1px dashed rgba(255,255,255,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;color:var(--muted);cursor:pointer;text-align:center}
+.sepg label svg{width:20px;height:20px;color:rgb(var(--c))}
+.seig{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.seig div{aspect-ratio:1;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;color:rgba(241,237,230,.8);transition:all .15s}
+.seig div svg{width:22px;height:22px}
+.seig div.on{background:#fff;color:#17161a;border-color:transparent;box-shadow:0 6px 16px -6px rgba(255,255,255,.6)}
+.selbl{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);padding:22px 4px 8px;display:flex;align-items:center}
+.selbl span{flex:1}
+.selbl em{font-style:normal;letter-spacing:0;text-transform:none;font-size:12px;color:rgb(var(--c));cursor:pointer}
+.seqs{display:flex;gap:8px;margin-bottom:10px}
+.seqs div{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:42px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:13px;cursor:pointer;color:rgba(241,237,230,.9)}
+.seqs svg{width:16px;height:16px;color:rgb(var(--c))}
+.serm{border-radius:20px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);margin-bottom:10px;overflow:hidden}
+.sermh{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
+.sermh b{font-size:15px;font-weight:500}
+.sermh .cnt{font-size:12px;color:var(--muted)}
+.sermh .cnt.has{color:rgb(var(--c))}
+.sermh .dots{display:flex;gap:3px;flex-wrap:wrap;max-width:90px}
+.sermh .dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.15)}
+.sermh .dots i.on{background:rgb(var(--c))}
+.sermh .chev{margin-left:auto;color:var(--muted);transition:transform .2s;display:grid}
+.sermh .chev svg{width:18px;height:18px}
+.serm.open .sermh .chev{transform:rotate(180deg)}
+.sermq{display:flex;gap:6px;padding:0 14px 6px}
+.sermq div{font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--muted)}
+.sedv{padding:10px 14px;border-top:1px solid rgba(255,255,255,.06)}
+.sedvr{display:flex;align-items:center;gap:10px}
+.sedvi{--g:0;width:38px;height:38px;border-radius:13px;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);flex:none;transition:all .2s}
+.sedvi svg{width:19px;height:19px}
+.sedv.in .sedvi{color:var(--fg);background:rgba(255,255,255,.06)}
+.sedv.in.lit .sedvi{color:#2a1f10;border-color:transparent;background:rgba(255,206,130,calc(.35 + var(--g) * .65));box-shadow:0 0 calc(4px + var(--g) * 18px) rgba(255,200,120,calc(var(--g) * .7))}
+.sedv.in.cool .sedvi{color:#0d2236;border-color:transparent;background:#8fcbff;box-shadow:0 0 14px rgba(127,198,255,.45)}
+.sedv.in.heat .sedvi{color:#331b08;border-color:transparent;background:#ffb070;box-shadow:0 0 14px rgba(255,176,112,.45)}
+.sedv.in.auto .sedvi,.sedv.in.open .sedvi{color:#1c1712;border-color:transparent;background:rgb(var(--c))}
+.sedvn{flex:1;min-width:0}
+.sedvn b{display:block;font-size:14px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sedvn small{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sedv:not(.in) .sedvn b{color:rgba(241,237,230,.55)}
+.setri{display:flex;padding:3px;border-radius:14px;background:rgba(255,255,255,.07);flex:none}
+.setri div{min-width:38px;height:30px;padding:0 7px;border-radius:11px;display:grid;place-items:center;font-size:12.5px;cursor:pointer;color:var(--muted)}
+.setri div.on{background:var(--fg);color:#17161a}
+.setri div.on.go{background:rgb(var(--c));color:#1c1712}
+.seext{display:flex;align-items:center;gap:12px;padding:10px 0 2px 48px}
+.seext span{font-size:12px;color:var(--muted);width:66px}
+.seext b{font-size:13px;font-weight:500;width:40px;text-align:right;font-variant-numeric:tabular-nums}
+.serng{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:linear-gradient(90deg,rgb(var(--c)) var(--p),rgba(255,255,255,.14) var(--p));outline:none;margin:0}
+.serng::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.serng::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:none}
+.sestp{display:flex;align-items:center;gap:6px;flex:1}
+.sestp div{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;cursor:pointer}
+.sestp div svg{width:16px;height:16px}
+.sestp b{width:auto;flex:1;text-align:center;font-size:16px}
+.sedel{display:flex;align-items:center;justify-content:center;gap:8px;height:48px;margin-top:8px;color:#ff9a8a;cursor:pointer;font-size:14px}
+.sedel svg{width:16px;height:16px}
+.seneed{position:relative;font-size:12px;color:var(--muted);text-align:center;padding:0 16px 8px}
+.sefoot{position:relative;flex:none;display:flex;gap:10px;padding:12px 16px 22px;border-top:1px solid rgba(255,255,255,.08)}
+.sefoot div{height:52px;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;cursor:pointer;border:1px solid var(--line)}
+.sefoot svg{width:18px;height:18px}
+.sefoot .try{flex:1;background:rgba(255,255,255,.06)}
+.sefoot .save{flex:1.4;background:linear-gradient(145deg,rgb(var(--c)),rgba(var(--c),.75));color:#1c1712;border-color:transparent;font-weight:500;box-shadow:0 10px 26px -12px rgba(var(--c),.9)}
+.sefoot .dis{opacity:.4}
 :host{display:block;--fg:#f1ede6;--muted:#a49d92;--line:rgba(255,255,255,.14);--glass:rgba(22,20,24,.58);--accrgb:243,211,154;--acc:rgb(var(--accrgb));--warm:255,196,128;font-family:Jost,"Jost",Roboto,system-ui,sans-serif;color:var(--fg)}
 *{box-sizing:border-box}
 svg{flex:none}
@@ -480,11 +617,6 @@ svg{flex:none}
 .ctrls .ib.big{width:58px;height:58px;background:rgba(var(--accrgb),.9);color:#2a2116;border-color:transparent}
 .ctrls .ib svg{width:22px;height:22px}
 /* scenes */
-.sgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.scn{height:92px;border-radius:20px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);display:flex;flex-direction:column;justify-content:space-between;padding:14px;cursor:pointer;transition:background .2s}
-.scn svg{width:24px;height:24px;color:var(--acc)}
-.scn span{font-size:15px}
-.scn.hit{background:rgba(var(--accrgb),.3)}
 /* security */
 .alarm{width:min(220px,60vw);aspect-ratio:1;border-radius:50%;border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;margin:6px auto;background:rgba(16,14,18,.5)}
 .alarm svg{width:48px;height:48px}
@@ -726,8 +858,8 @@ svg{flex:none}
 .pkr>svg{width:20px;height:20px;color:var(--muted)}.pkr span{flex:1}.pkr.on>svg{color:var(--acc)}
 .pkr .tick{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-style:normal}
 .pkr.on .tick{background:var(--acc);border-color:transparent;color:#2a2116}.pkr .tick svg{width:15px;height:15px}
-.scn{position:relative}.scn.add{border-style:dashed;color:var(--muted);flex-direction:row;align-items:center;justify-content:center;gap:8px}.scn.add svg{color:var(--muted)}
-.scn .sed{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}.scn .sed svg{width:16px;height:16px;color:var(--muted)}
+
+
 .sic{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .sic div{aspect-ratio:1;border-radius:16px;border:1px solid var(--line);display:grid;place-items:center;cursor:pointer}.sic svg{width:24px;height:24px}
 .sic div.on{border-color:var(--acc);color:var(--acc);background:rgba(var(--accrgb),.1)}
@@ -3361,47 +3493,135 @@ class Ar4cDash extends HTMLElement {
     return '<div class="sheet"><div class="shh"><b>' + (t.id ? "Edit timer" : "New timer") + '</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' + h + "</div></div>";
   }
 
-  // Scenes: the room's scenes as set up, then the household's own
+  // Scenes: the room's scenes as set up, then the household's own; each one a picture
+  scenePic(key, name, icon) {
+    const v = ((this.conf && this.conf.scenePics) || {})[key];
+    if (v) return v;
+    const n = String(name || "").toLowerCase(), g = SCENE_GUESS.filter((x) => x[0].test(n))[0];
+    if (g) return "pic:" + g[2];
+    if (icon && ICON_PIC[icon] && icon !== "sparkle") return "pic:" + ICON_PIC[icon];
+    let k = 0; for (let i = 0; i < n.length; i++) k = (k * 31 + n.charCodeAt(i)) >>> 0;
+    return "pic:" + SCENE_PICS[k % SCENE_PICS.length][0];
+  }
+  sceneTile(o) {
+    return '<div class="scn" data-act="' + o.act + '" data-e="' + esc(o.e || "") + '" style="--c:' + scenePicCol(o.pic) + ";background-image:url(&quot;" + esc(scenePicSrc(o.pic)) + '&quot;)"><span class="si">' + line(LINE[o.icon] ? o.icon : "sparkle") + '</span><div><span class="sct">' + esc(o.name) + "</span>" + (o.sub ? "<small>" + esc(o.sub) + "</small>" : "") + "</div>" +
+      (o.edit != null ? '<b class="sed" data-act="r-sedit" data-v="' + o.edit + '">' + line("pencil") + "</b>" : "") + '<span class="sok">' + line("check") + "On</span></div>";
+  }
   pScenes() {
     let h = "";
-    this.room().scenes.forEach((e) => (h += '<div class="scn" data-act="scene" data-e="' + esc(e) + '">' + line("sparkle") + "<span>" + esc(this.name(e)) + "</span></div>"));
+    this.room().scenes.forEach((e) => {
+      const n = this.name(e), g = SCENE_GUESS.filter((x) => x[0].test(n.toLowerCase()))[0];
+      h += this.sceneTile({ act: "scene", e, name: n, icon: g ? g[1] : "sparkle", pic: this.scenePic(e, n) });
+    });
     const own = (this.rt || {}).scene;
     if (!own) this.rtLoad("scene");
     let o = "";
     (own || []).forEach((x, i) => {
       const e = this.rtEntity("scene", x);
       const ic = String((x.config && x.config.icon) || "line:sparkle").replace(/^line:/, "");
-      o += '<div class="scn mine" data-act="r-srun" data-e="' + esc(e || "") + '">' + line(LINE[ic] ? ic : "sparkle") + "<span>" + esc(x.name || "Scene") + "</span>" + (x.reason ? "" : '<b class="sed" data-act="r-sedit" data-v="' + i + '">' + line("pencil") + "</b>") + "</div>";
+      const n = Object.keys((x.config && x.config.entities) || {}).length;
+      o += this.sceneTile({ act: "r-srun", e, name: x.name || "Scene", sub: n ? n + (n === 1 ? " device" : " devices") : "", icon: ic, pic: this.scenePic(x.id, x.name, ic), edit: x.reason ? null : i });
     });
     const can = this.rtDevs().length;
     if (can) o += '<div class="scn add" data-act="r-snew">' + line("plus") + "<span>New scene</span></div>";
     return '<div class="scroll">' + (h ? '<div class="sgrid">' + h + "</div>" : "") + (o ? '<div class="ghd" style="padding:' + (h ? "14px" : "2px") + ' 4px 0">Your scenes</div><div class="sgrid">' + o + "</div>" : "") + (!h && !o ? '<div class="empty">No scenes in this room.</div>' : "") + "</div>";
   }
-  sceneSheet() {
-    const s = this.sdraft;
-    let h = '<div class="lbl" style="padding:6px 4px">Name</div><input class="inp" data-in="r-sname" value="' + esc(s.name) + '" placeholder="e.g. Good night" maxlength="60">';
-    h += '<div class="lbl" style="padding:16px 4px 6px">Icon</div><div class="sic">' + SCENE_ICONS.map((k) => '<div class="' + (s.icon === k ? "on" : "") + '" data-act="r-sicon" data-v="' + k + '">' + line(k) + "</div>").join("") + "</div>";
-    h += '<div class="lbl" style="padding:18px 4px 6px">What it sets</div>';
-    if (s.pick) h += '<div class="card" style="padding:4px 12px 10px;gap:0">' + this.devPicker(s.rows.map((r) => r.e), "r-sdev") + '</div><div class="pill gold" data-act="r-spick" style="justify-content:center;margin-top:10px">Done</div>';
-    else {
-      s.rows.forEach((r, i) => {
-        const d = domain(r.e);
-        const opts = d === "cover" ? [["open", "Open"], ["closed", "Closed"]] : d === "climate" ? [["off", "Off"], ["cool", "Cool"], ["heat", "Heat"], ["auto", "Auto"]].filter((m) => { const hm = (this.st(r.e) || { attributes: {} }).attributes.hvac_modes; return !hm || hm.indexOf(m[0]) >= 0; }) : [["on", "On"], ["off", "Off"]];
-        let extra = "";
-        if (d === "light" && r.state === "on" && this.dimmable(r.e)) extra = this.rng(i, "bri", r.bri || 100, 1, 100, "%", "Brightness");
-        if (d === "cover" && r.state === "open") extra = this.rng(i, "pos", r.pos == null ? 100 : r.pos, 0, 100, "%", "Open");
-        if (d === "climate" && r.state !== "off") extra = this.rng(i, "temp", r.temp || 22, 16, 30, "\u00b0", "Set to");
-        h += '<div class="card" style="margin-top:8px;gap:10px"><div class="evh">' + line(this.devCat(r.e)) + "<b>" + esc(this.name(r.e)) + '</b><span class="tsx" data-act="r-sdev" data-e="' + esc(r.e) + '">' + line("x") + '</span></div><div class="segf">' + opts.map((o) => '<div class="' + (r.state === o[0] ? "on" : "") + '" data-act="r-sset" data-v="' + i + ":" + o[0] + '">' + o[1] + "</div>").join("") + "</div>" + extra + "</div>";
-      });
-      h += '<div class="addb" data-act="r-spick">' + line("plus") + (s.rows.length ? "Add or remove devices" : "Choose lights, curtains, aircons\u2026") + "</div>";
-      if (s.rows.length) h += '<div class="wrapc" style="margin-top:10px;flex-wrap:nowrap"><div class="pill" style="flex:1;justify-content:center" data-act="r-snow">' + line("eye") + 'Copy how they are now</div><div class="pill" style="flex:1;justify-content:center" data-act="r-stry">' + line("sparkle") + "Try it</div></div>";
+  // a device in a scene: its icon, and the choices it has
+  sIcon(e) {
+    const d = domain(e), n = this.name(e).toLowerCase();
+    if (d === "light") return /lamp/.test(n) ? "lamp" : "lights";
+    if (d === "cover") return /curtain|drape/.test(n) ? "curtain" : "shades";
+    if (d === "climate") return "acunit";
+    if (d === "media_player") return "speaker";
+    if (d === "fan" || /fan/.test(n)) return "fan";
+    if (/pool|pump/.test(n)) return "pool";
+    return "plug";
+  }
+  sOpts(e) {
+    const d = domain(e);
+    if (d === "cover") return [["open", "Open"], ["closed", "Closed"]];
+    if (d === "climate") {
+      const hm = (this.st(e) || { attributes: {} }).attributes.hvac_modes;
+      const has = (m) => !hm || hm.indexOf(m) >= 0;
+      const ms = [["cool", "Cool"], ["heat", "Heat"]].filter((m) => has(m[0]));
+      if (ms.length < 2 && has("auto")) ms.push(["auto", "Auto"]);
+      return [["off", "Off"]].concat(ms);
     }
-    h += '<div class="pill gold" data-act="r-ssave" style="justify-content:center;margin-top:16px;height:48px">' + (this.busy ? "Saving\u2026" : "Save scene") + "</div>";
-    if (s.id) h += '<div class="pill" data-act="r-sdelete" style="justify-content:center;margin-top:10px;color:#ff9a8a">' + line("x") + (this.delAsk ? "Tap again to delete" : "Delete scene") + "</div>";
-    return '<div class="sheet"><div class="shh"><b>' + (s.id ? "Edit scene" : "New scene") + '</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' + h + "</div></div>";
+    return [["on", "On"], ["off", "Off"]];
+  }
+  sTxt(r) {
+    if (!r) return "Not in this scene";
+    const d = domain(r.e);
+    if (d === "light") return r.state === "on" ? (this.dimmable(r.e) ? "On · " + (r.bri || 100) + "%" : "On") : "Off";
+    if (d === "cover") return r.state === "open" ? "Open · " + (r.pos == null ? 100 : r.pos) + "%" : "Closed";
+    if (d === "climate") return r.state === "off" ? "Off" : (MODE[r.state] || r.state) + " to " + (r.temp || 22) + "°";
+    return r.state === "on" ? "On" : "Off";
+  }
+  sSum(rows) {
+    const out = [], L = (f) => rows.filter(f).length;
+    const on = L((r) => domain(r.e) === "light" && r.state === "on"), off = L((r) => domain(r.e) === "light" && r.state !== "on");
+    if (on) out.push(["lights", on + (on === 1 ? " light on" : " lights on")]);
+    if (off) out.push(["power", off + (off === 1 ? " light off" : " lights off")]);
+    const cv = rows.filter((r) => domain(r.e) === "cover");
+    if (cv.length) { const cl = cv.filter((r) => r.state === "closed").length; out.push(["curtain", cl === cv.length ? (cv.length === 1 ? this.name(cv[0].e) + " closed" : "Curtains closed") : cl ? "Curtains mixed" : cv.length === 1 ? this.name(cv[0].e) + " open" : "Curtains open"]); }
+    rows.filter((r) => domain(r.e) === "climate").forEach((r) => out.push(["acunit", r.state === "off" ? this.name(r.e) + " off" : this.name(r.e) + " " + (r.temp || 22) + "°"]));
+    const ot = L((r) => ["light", "cover", "climate"].indexOf(domain(r.e)) < 0);
+    if (ot) out.push(["plug", ot + (ot === 1 ? " other" : " others")]);
+    return out;
+  }
+  sRooms() {
+    const out = [], by = {};
+    this.rtDevs().forEach((x) => { if (!by[x.room]) { by[x.room] = { name: x.room, devs: [] }; out.push(by[x.room]); } by[x.room].devs.push(x.e); });
+    return out;
+  }
+  sceneSheet() {
+    const s = this.sdraft, rows = s.rows, n = rows.length, c = scenePicCol(s.pic), row = (e) => rows.filter((r) => r.e === e)[0];
+    let h = '<div class="sehero" style="background-image:url(&quot;' + esc(scenePicSrc(s.pic)) + '&quot;)"><div class="hi" data-act="r-slook">' + line(LINE[s.icon] ? s.icon : "sparkle") + '</div><div class="chg" data-act="r-slook">' + line(s.look ? "check" : "pencil") + (s.look ? "Done" : "Picture &amp; icon") + '</div><input data-in="r-sname" value="' + esc(s.name) + '" placeholder="Name your scene" maxlength="60"></div>';
+    const sm = this.sSum(rows);
+    h += '<div class="sesum">' + (sm.length ? sm.map((x) => "<div>" + line(x[0]) + esc(x[1]) + "</div>").join("") : '<div class="em">Nothing set yet</div>') + "</div>";
+    if (!s.id && !s.name.trim() && !n) h += '<div class="seidea">' + SCENE_IDEAS.map((x, i) => '<div data-act="r-sidea" data-v="' + i + '"><i style="background-image:url(&quot;' + esc(scenePicSrc("pic:" + x[2])) + '&quot;)">' + line(x[1]) + "</i>" + x[0] + "</div>").join("") + "</div>";
+    if (s.look) {
+      h += '<div class="selook"><div class="lh">Picture</div><div class="sepg"><label>' + (s.up ? "Uploading…" : line("plus") + "Your own photo") + '<input type="file" accept="image/*" data-in="r-sfile" hidden></label>';
+      if (s.pic && s.pic.indexOf("pic:") !== 0) h += '<div class="on" style="background-image:url(&quot;' + esc(s.pic) + '&quot;)"><i>' + line("check") + "</i><span>Your photo</span></div>";
+      h += SCENE_PICS.map((x) => { const on = s.pic === "pic:" + x[0]; return '<div class="' + (on ? "on" : "") + '" data-act="r-spic" data-v="' + x[0] + '" style="background-image:url(&quot;' + esc(scenePicSrc("pic:" + x[0])) + '&quot;)">' + (on ? "<i>" + line("check") + "</i>" : "") + "<span>" + x[1] + "</span></div>"; }).join("") + "</div>";
+      h += '<div class="lh">Icon</div><div class="seig">' + SCENE_ICONS.map((k) => '<div class="' + (s.icon === k ? "on" : "") + '" data-act="r-sicon" data-v="' + k + '">' + line(k) + "</div>").join("") + "</div></div>";
+    }
+    h += '<div class="selbl"><span>What it sets</span>' + (n ? '<em data-act="r-sclr">Clear all</em>' : "") + "</div>";
+    h += '<div class="seqs"><div data-act="r-snow">' + line("eye") + 'Copy how it is now</div><div data-act="r-soff">' + line("moon") + "Everything off</div></div>";
+    const rooms = this.sRooms();
+    if (!rooms.length) h += '<div class="hint">No devices in this home yet.</div>';
+    rooms.forEach((rm, ri) => {
+      const cnt = rm.devs.filter(row).length, open = !!s.open[rm.name];
+      h += '<div class="serm' + (open ? " open" : "") + '"><div class="sermh" data-act="r-sfold" data-v="' + ri + '"><b>' + esc(rm.name) + '</b><span class="cnt' + (cnt ? " has" : "") + '">' + (cnt ? cnt + " of " + rm.devs.length : rm.devs.length + (rm.devs.length === 1 ? " device" : " devices")) + '</span><span class="dots">' + rm.devs.map((e) => '<i class="' + (row(e) ? "on" : "") + '"></i>').join("") + '</span><span class="chev">' + line("down") + "</span></div>";
+      if (open) {
+        h += '<div class="sermq"><div data-act="r-sroom" data-v="' + ri + ':on">All on</div><div data-act="r-sroom" data-v="' + ri + ':off">All off</div>' + (cnt ? '<div data-act="r-sroom" data-v="' + ri + ':skip">Leave out</div>' : "") + "</div>";
+        rm.devs.forEach((e) => {
+          const r = row(e), d = domain(e), i = rows.indexOf(r);
+          let cls = "sedv" + (r ? " in" : ""), g = 0;
+          if (r) {
+            if (d === "light" && r.state === "on") { cls += " lit"; g = this.dimmable(e) ? (r.bri || 100) / 100 : 1; }
+            else if (d === "climate" && r.state !== "off") cls += " " + r.state;
+            else if (d === "cover" && r.state === "open") cls += " open";
+            else if (d !== "light" && d !== "cover" && d !== "climate" && r.state === "on") { cls += " lit"; g = 0.8; }
+          }
+          h += '<div class="' + cls + '"><div class="sedvr"><span class="sedvi" style="--g:' + g.toFixed(2) + '">' + line(this.sIcon(e)) + '</span><div class="sedvn"><b>' + esc(this.name(e)) + "</b><small>" + esc(this.sTxt(r)) + '</small></div><div class="setri"><div class="' + (r ? "" : "on") + '" data-act="r-sst" data-e="' + esc(e) + '" data-v="skip">–</div>' +
+            this.sOpts(e).map((o) => '<div class="' + (r && r.state === o[0] ? "on" + (o[0] !== "off" && o[0] !== "closed" ? " go" : "") : "") + '" data-act="r-sst" data-e="' + esc(e) + '" data-v="' + o[0] + '">' + o[1] + "</div>").join("") + "</div></div>";
+          if (r && d === "light" && r.state === "on" && this.dimmable(e)) h += this.rng(i, "bri", r.bri || 100, 1, 100, "%", "Brightness");
+          if (r && d === "cover" && r.state === "open") h += this.rng(i, "pos", r.pos == null ? 100 : r.pos, 0, 100, "%", "Open");
+          if (r && d === "climate" && r.state !== "off") h += '<div class="seext"><span>Set to</span><div class="sestp"><div data-act="r-stmp" data-v="' + i + ':-1">' + line("minus") + "</div><b>" + (r.temp || 22) + '°</b><div data-act="r-stmp" data-v="' + i + ':1">' + line("plus") + "</div></div></div>";
+          h += "</div>";
+        });
+      }
+      h += "</div>";
+    });
+    if (s.id) h += '<div class="sedel" data-act="r-sdelete">' + line("x") + (this.delAsk ? "Tap again to delete" : "Delete scene") + "</div>";
+    const nm = s.name.trim(), okk = nm && n;
+    const need = okk ? "" : '<div class="seneed">' + (!nm && !n ? "Give it a name and set at least one device" : !nm ? "Give it a name to save" : "Set at least one device to save") + "</div>";
+    return '<div class="sheet sesh" style="--c:' + c + '"><div class="shh"><b>' + (s.id ? "Edit scene" : "New scene") + '</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' + h + "</div>" + need +
+      '<div class="sefoot"><div class="try' + (n ? "" : " dis") + '" data-act="r-stry">' + line("sparkle") + 'Try it</div><div class="save' + (okk ? "" : " dis") + '" data-act="r-ssave">' + line("check") + (this.busy ? "Saving…" : "Save scene") + "</div></div></div>";
   }
   rng(i, k, v, min, max, unit, label) {
-    return '<div class="rrow"><span>' + label + '</span><input type="range" class="rng" min="' + min + '" max="' + max + '" value="' + v + '" data-in="r-srng" data-v="' + i + ":" + k + '"><b data-out="' + i + ":" + k + '">' + v + unit + "</b></div>";
+    return '<div class="seext"><span>' + label + '</span><input type="range" class="serng" min="' + min + '" max="' + max + '" value="' + v + '" data-in="r-srng" data-v="' + i + ":" + k + '" style="--p:' + Math.round(((v - min) / (max - min)) * 100) + '%"><b data-out="' + i + ":" + k + '">' + v + unit + "</b></div>";
   }
   rowNow(e) {
     const s = this.st(e), d = domain(e), r = { e, state: d === "cover" ? "open" : "on" };
@@ -3413,15 +3633,60 @@ class Ar4cDash extends HTMLElement {
     return r;
   }
 
+  sceneFile(f) {
+    if (!f || !this.sdraft) return;
+    const img = new Image(), u = URL.createObjectURL(f), d = this.sdraft;
+    img.onload = () => {
+      // shrunk for phones, sent as JPEG
+      const k = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      d.up = true; this._render(true);
+      this._hass.callWS({ type: "ar_4c_dash/logo", op: "upload", kind: "scene", data: c.toDataURL("image/jpeg", 0.84) }).then((r) => {
+        d.up = false; d.pic = r.url; this._render(true); this._toast("Your photo is on this scene");
+      }).catch((er) => { d.up = false; this._render(true); this._toast(er && er.message ? er.message : "Couldn't upload the photo"); });
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); this._toast("That picture can't be opened"); };
+    img.src = u;
+  }
+  // how a device is set for a scene idea or "everything off"
+  sRow(e, how) {
+    const d = domain(e);
+    if (how === "off") return { e, state: d === "cover" ? "closed" : "off" };
+    if (how === "open") return { e, state: "open", pos: 100 };
+    if (how === "closed") return { e, state: "closed" };
+    if (d === "light") return this.dimmable(e) ? { e, state: "on", bri: how } : { e, state: how >= 40 ? "on" : "off" };
+    return null;
+  }
+  sIdea(kind) {
+    const all = this.rtDevs().map((x) => x.e), here = this.sRooms().filter((r) => r.name === (this.room().name || ""))[0];
+    const room = here ? here.devs : all;
+    const pick = (es, f) => es.map((e) => f(e, domain(e))).filter(Boolean);
+    if (kind === "night") return pick(all, (e) => this.sRow(e, "off"));
+    if (kind === "away") return pick(all, (e, d) => (d === "cover" ? null : this.sRow(e, "off")));
+    if (kind === "morning") return pick(all, (e, d) => (d === "cover" ? this.sRow(e, "open") : null));
+    const lv = { movie: 15, dinner: 60, romantic: 20 }[kind];
+    return pick(room, (e, d) => (d === "light" ? this.sRow(e, lv) : d === "cover" && kind !== "dinner" ? this.sRow(e, "closed") : null));
+  }
   rtInput(k, t) {
     const v = t.getAttribute("data-v");
     if (k === "r-tname" && this.tdraft) this.tdraft.name = t.value;
     else if (k === "r-tat" && this.tdraft) { const ev = this.tdraft.ev[Number(v)]; if (ev && /^\d\d:\d\d/.test(t.value)) ev.at = t.value.slice(0, 5); }
-    else if (k === "r-sname" && this.sdraft) this.sdraft.name = t.value;
+    else if (k === "r-sname" && this.sdraft) { this.sdraft.name = t.value; this._render(true); }
+    else if (k === "r-sfile" && this.sdraft) { this.sceneFile(t.files && t.files[0]); t.value = ""; }
     else if (k === "r-hname") (this.hName = this.hName || {})[v] = t.value;
     else if (k === "r-srng" && this.sdraft) {
       const [i, f] = v.split(":"), r = this.sdraft.rows[Number(i)];
-      if (r) { r[f] = Number(t.value); const o = this.shadowRoot.querySelector('[data-out="' + v + '"]'); if (o) o.textContent = t.value + (f === "temp" ? "\u00b0" : "%"); }
+      if (r) {
+        r[f] = Number(t.value);
+        const o = this.shadowRoot.querySelector('[data-out="' + v + '"]'); if (o) o.textContent = t.value + (f === "temp" ? "\u00b0" : "%");
+        t.style.setProperty("--p", Math.round(((t.value - t.min) / (t.max - t.min)) * 100) + "%");
+        const dv = t.closest(".sedv");
+        if (dv) { const sm = dv.querySelector(".sedvn small"); if (sm) sm.textContent = this.sTxt(r); const di = dv.querySelector(".sedvi"); if (di && f === "bri") di.style.setProperty("--g", (r.bri / 100).toFixed(2)); }
+        clearTimeout(this._srT); this._srT = setTimeout(() => this._render(true), 400);
+      }
     }
   }
   rtClick(act, t, v, e) {
@@ -3500,17 +3765,63 @@ class Ar4cDash extends HTMLElement {
         this._hass.callWS({ type: "ar_4c_dash/routines", op: "delete", kind: "timer", home: this.homeId(), item_id: this.tdraft.id }).then(() => { this.sheet = null; this.tdraft = null; ok("Timer deleted"); this.rtLoad("timer"); }).catch(err);
         return;
       // scenes
-      case "r-srun": if (!e) return; this.call("scene", "turn_on", { entity_id: e }); t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 600); ok(t.querySelector("span").textContent); return;
-      case "r-snew": this.sdraft = { name: "", icon: "moon", rows: [], pick: true }; this.sheet = "r-scene"; this._sheetIn = true; break;
+      case "r-srun": if (!e) return; this.call("scene", "turn_on", { entity_id: e }); t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 2200); return;
+      case "r-snew": { const o = {}; o[this.room().name || ""] = true; this.sdraft = { name: "", icon: "sparkle", pic: "pic:villa", rows: [], open: o }; this.sheet = "r-scene"; this._sheetIn = true; break; }
       case "r-sedit": {
         const x = ((this.rt || {}).scene || [])[Number(v)]; if (!x) return;
-        this.sdraft = Object.assign(parseScene(x.config), { id: x.id }); this.sheet = "r-scene"; this._sheetIn = true; break;
+        const d = Object.assign(parseScene(x.config), { id: x.id }), o = {};
+        d.pic = d.picStart = this.scenePic(x.id, d.name, d.icon);
+        this.sRooms().forEach((r) => { if (r.devs.some((e) => d.rows.some((w) => w.e === e))) o[r.name] = true; });
+        d.open = o; this.sdraft = d; this.sheet = "r-scene"; this._sheetIn = true; break;
       }
       case "r-sicon": this.sdraft.icon = v; break;
-      case "r-spick": this.sdraft.pick = !this.sdraft.pick; break;
-      case "r-sdev": { const rs = this.sdraft.rows, j = rs.findIndex((r) => r.e === e); if (j >= 0) rs.splice(j, 1); else rs.push(this.rowNow(e)); break; }
-      case "r-sset": { const [i, x] = v.split(":"); this.sdraft.rows[Number(i)].state = x; break; }
-      case "r-snow": this.sdraft.rows = this.sdraft.rows.map((r) => this.rowNow(r.e)); ok("Copied how they are right now"); break;
+      case "r-slook": this.sdraft.look = !this.sdraft.look; break;
+      case "r-spic": this.sdraft.pic = "pic:" + v; break;
+      case "r-sfold": { const r = this.sRooms()[Number(v)]; if (r) this.sdraft.open[r.name] = !this.sdraft.open[r.name]; break; }
+      case "r-sst": {
+        const rs = this.sdraft.rows, j = rs.findIndex((r) => r.e === e);
+        if (v === "skip") { if (j >= 0) rs.splice(j, 1); break; }
+        const r = j >= 0 ? rs[j] : this.rowNow(e);
+        r.state = v;
+        if (domain(e) === "light" && v === "on" && !r.bri) r.bri = 100;
+        if (domain(e) === "climate" && v !== "off" && !r.temp) r.temp = 22;
+        if (j < 0) rs.push(r);
+        break;
+      }
+      case "r-sroom": {
+        const [ri, how] = v.split(":"), rm = this.sRooms()[Number(ri)], rs = this.sdraft.rows; if (!rm) break;
+        rm.devs.forEach((x) => {
+          const j = rs.findIndex((r) => r.e === x);
+          if (how === "skip") { if (j >= 0) rs.splice(j, 1); return; }
+          const d = domain(x), r = j >= 0 ? rs[j] : this.rowNow(x);
+          r.state = how === "on" ? (d === "cover" ? "open" : d === "climate" ? (this.sOpts(x)[1] || ["off"])[0] : "on") : d === "cover" ? "closed" : "off";
+          if (d === "light" && r.state === "on" && !r.bri) r.bri = 100;
+          if (d === "climate" && r.state !== "off" && !r.temp) r.temp = 22;
+          if (j < 0) rs.push(r);
+        });
+        break;
+      }
+      case "r-stmp": { const [i, k] = v.split(":"), r = this.sdraft.rows[Number(i)]; if (r) r.temp = Math.max(16, Math.min(30, (Number(r.temp) || 22) + Number(k))); break; }
+      case "r-snow": {
+        const s = this.sdraft;
+        if (s.rows.length) { s.rows = s.rows.map((r) => this.rowNow(r.e)); ok("Copied how they are right now"); break; }
+        const here = this.sRooms().filter((r) => r.name === (this.room().name || ""))[0] || this.sRooms()[0];
+        if (!here) break;
+        s.rows = here.devs.map((x) => this.rowNow(x)); s.open[here.name] = true; ok("Copied how " + here.name + " is right now"); break;
+      }
+      case "r-soff": {
+        const s = this.sdraft; s.rows = this.rtDevs().map((x) => this.sRow(x.e, "off"));
+        this.sRooms().forEach((r) => (s.open[r.name] = true));
+        if (!s.name.trim()) { s.name = "Good night"; s.icon = "moon"; s.pic = "pic:stars"; }
+        ok("Everything set to off"); break;
+      }
+      case "r-sclr": this.sdraft.rows = []; break;
+      case "r-sidea": {
+        const x = SCENE_IDEAS[Number(v)], s = this.sdraft; if (!x) break;
+        s.name = x[0]; s.icon = x[1]; s.pic = "pic:" + x[2]; s.rows = this.sIdea(x[3]);
+        this.sRooms().forEach((r) => { if (r.devs.some((e) => s.rows.some((w) => w.e === e))) s.open[r.name] = true; });
+        ok("A starting point: change anything you like"); break;
+      }
       case "r-stry": this.call("scene", "apply", { entities: buildScene(this.sdraft).entities }); ok("Trying it on your devices"); return;
       case "r-ssave": {
         if (this.busy) return;
@@ -3521,13 +3832,25 @@ class Ar4cDash extends HTMLElement {
         const m = { type: "ar_4c_dash/routines", op: "save", kind: "scene", home: this.homeId(), config: buildScene(s0) };
         if (s0.id) m.item_id = s0.id;
         this._render(true);
-        this._hass.callWS(m).then(() => { this.busy = false; this.sheet = null; this.sdraft = null; ok("Scene saved"); this.rtLoad("scene"); }).catch(err);
+        this._hass.callWS(m).then((res) => {
+          const id = (res && res.id) || s0.id;
+          // the picture chosen is kept with the scene (a new scene, or a picture that changed)
+          if (id && s0.pic && (!s0.id || s0.pic !== s0.picStart)) {
+            this.conf.scenePics = Object.assign({}, this.conf.scenePics, { [id]: s0.pic });
+            this._hass.callWS({ type: "ar_4c_dash/set_scene_pic", key: id, value: s0.pic }).catch(() => {});
+          }
+          this.busy = false; this.sheet = null; this.sdraft = null; ok("Scene saved"); this.rtLoad("scene");
+        }).catch(err);
         return;
       }
       case "r-sdelete":
         if (!this.delAsk) { this.delAsk = true; break; }
         this.delAsk = false;
-        this._hass.callWS({ type: "ar_4c_dash/routines", op: "delete", kind: "scene", home: this.homeId(), item_id: this.sdraft.id }).then(() => { this.sheet = null; this.sdraft = null; ok("Scene deleted"); this.rtLoad("scene"); }).catch(err);
+        { const id = this.sdraft.id;
+          this._hass.callWS({ type: "ar_4c_dash/routines", op: "delete", kind: "scene", home: this.homeId(), item_id: id }).then(() => {
+            if (((this.conf && this.conf.scenePics) || {})[id]) this._hass.callWS({ type: "ar_4c_dash/set_scene_pic", key: id, value: null }).catch(() => {});
+            this.sheet = null; this.sdraft = null; ok("Scene deleted"); this.rtLoad("scene");
+          }).catch(err); }
         return;
       default: return;
     }
@@ -3574,7 +3897,13 @@ class Ar4cDash extends HTMLElement {
       case "roomoff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); } this._toast(room.name + ": lights off"); break;
       case "allon": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: true, v: 100 })); if (ok.length) this.call("homeassistant", "turn_on", { entity_id: ok }); break; }
       case "alloff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); break; }
-      case "scene": this.call(domain(e) === "script" ? "script" : "scene", "turn_on", { entity_id: e }); t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 600); this._toast(this.name(e)); return;
+      case "scene": {
+        this.call(domain(e) === "script" ? "script" : "scene", "turn_on", { entity_id: e });
+        const tile = t.classList.contains("scn"); // a picture on the Scenes page glows a little longer, with "On"
+        t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), tile ? 2200 : 600);
+        if (!tile) this._toast(this.name(e));
+        return;
+      }
       case "toggle": ev.stopPropagation(); this.toggle(e); return;
       case "c-x": if (this._cshGuard) return; this.csh = null; break;
       case "c-tab": this.cshTab = v; break;

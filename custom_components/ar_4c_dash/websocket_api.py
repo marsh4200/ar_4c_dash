@@ -7,7 +7,8 @@ ar_4c_dash/save       admins: replace the setup (from the dash's Setup page)
 ar_4c_dash/set_icon   any logged-in user: one home button's icon, for every phone
 ar_4c_dash/set_look   any logged-in user: Rings or Icons only, for every phone
 ar_4c_dash/set_names  any logged-in user: the dash's own names for lights, for every phone
-ar_4c_dash/logo       upload, list and delete pictures: Watch logos (admins), icons and backgrounds
+ar_4c_dash/set_scene_pic  any logged-in user: a scene's picture on the Scenes page, for every phone
+ar_4c_dash/logo       upload, list and delete pictures: Watch logos (admins), icons, backgrounds and scene photos
 ar_4c_dash/stream     any logged-in user: live video of an RTSP camera (HLS address)
 ar_4c_dash/watch      any logged-in user: start a Watch source, remote keys, volume, TV off
 ar_4c_dash/watch_subscribe  which source is on in each room and the steps of the last start
@@ -49,7 +50,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dis
 from homeassistant.helpers.storage import Store
 
 from . import listen, routines, step_options, watch
-from .const import DOMAIN, MAX_ROOMS, STORE_KEY, STORE_VERSION, UPLOADS
+from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
 ROOM_LISTS = ("lights", "climate", "music", "watch", "shades", "scenes", "presence")
@@ -62,7 +63,8 @@ SIGNAL = f"{DOMAIN}_changed"
 FIRST_HOME = "h1"
 MAX_HOMES = 10
 # shared by every home; everything else in a config belongs to one home
-GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand")
+GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand", "scenePics")
+_SCENE_KEY = re.compile(r"[a-z0-9_.]{1,120}")
 _HOME_ID = re.compile(r"h\d{1,3}")
 SNAP_URL = "/api/ar_4c_dash/snap/{index}"
 
@@ -174,6 +176,11 @@ def clean(cfg: Any) -> dict[str, Any]:
     names = cfg.get("names")
     if isinstance(names, dict):
         out["names"] = {e: _text(n, 40) for e, n in list(names.items())[:500] if _ent(e) and _text(n, 40)}
+    pics = cfg.get("scenePics")
+    if isinstance(pics, dict):
+        pics = {k: v for k, v in list(pics.items())[:300] if isinstance(k, str) and _SCENE_KEY.fullmatch(k) and _scene_pic(v)}
+        if pics:
+            out["scenePics"] = pics
     rtsp = []
     for c in (cfg.get("rtsp") or [])[:12]:
         if isinstance(c, dict) and _text(c.get("url"), 1000).lower().startswith(("rtsp://", "rtsps://", "http://", "https://")):
@@ -325,6 +332,15 @@ def _steps(lst: Any) -> list[dict[str, Any]]:
     return steps
 
 
+def _scene_pic(v: Any) -> bool:
+    """A scene's picture: one that comes with the dash, or a photo uploaded on the dash."""
+    if not isinstance(v, str):
+        return False
+    if v.startswith("pic:"):
+        return v[4:] in SCENE_PICS
+    return bool(re.fullmatch(re.escape(UPLOADS["scene"][0]) + r"/[0-9a-f]{12}\.(png|jpg)", v))
+
+
 def _icon(v: Any) -> bool:
     return isinstance(v, str) and len(v) < 300 and (v == "line" or v.startswith(("lib:", "media:", UPLOADS["icon"][0] + "/")))
 
@@ -431,6 +447,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_set_icon)
     websocket_api.async_register_command(hass, ws_set_names)
+    websocket_api.async_register_command(hass, ws_set_scene_pic)
     websocket_api.async_register_command(hass, ws_set_look)
     websocket_api.async_register_command(hass, ws_set_brand)
     websocket_api.async_register_command(hass, ws_logo)
@@ -648,6 +665,30 @@ async def ws_set_names(hass: HomeAssistant, connection: websocket_api.ActiveConn
     cfg["names"] = names
     cfg = await _store_and_tell(hass, clean_all(cfg))
     connection.send_result(msg["id"], {"names": cfg.get("names", {})})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/set_scene_pic", vol.Required("key"): str, vol.Optional("value"): vol.Any(str, None)})
+@websocket_api.async_response
+async def ws_set_scene_pic(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A scene's picture on the Scenes page, for every phone (no value: back to the usual one)."""
+    key = msg["key"]
+    if not _SCENE_KEY.fullmatch(key):
+        connection.send_error(msg["id"], "invalid", "That isn't a scene")
+        return
+    v = msg.get("value")
+    if v and not _scene_pic(v):
+        connection.send_error(msg["id"], "invalid", "That picture can't be used")
+        return
+    st = await async_store(hass)
+    cfg = dict(st["config"])
+    pics = dict(cfg.get("scenePics", {}))
+    if v:
+        pics[key] = v
+    else:
+        pics.pop(key, None)
+    cfg["scenePics"] = pics
+    cfg = await _store_and_tell(hass, clean_all(cfg))
+    connection.send_result(msg["id"], {"scenePics": cfg.get("scenePics", {})})
 
 
 @websocket_api.websocket_command({
