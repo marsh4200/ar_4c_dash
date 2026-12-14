@@ -2638,10 +2638,141 @@ class Ar4cDash extends HTMLElement {
       }));
     }).catch(() => false);
   }
+  // live video of an RTSP camera through go2rtc (as the WebRTC card does): WebRTC first (under a
+  // second behind), else MSE over the same WebSocket (about a second behind, works through Nabu Casa).
+  // Home Assistant passes the WebSocket on, so the camera's address never reaches the phone.
+  // Resolves true once a picture shows, false when go2rtc isn't there or can't play it (then HLS).
+  _go2(e, v, st) {
+    const h = this._hass, how = this._goHow || (this._goHow = {});
+    const CODECS = ["avc1.640029", "avc1.64002A", "avc1.640033", "hvc1.1.6.L153.B0", "mp4a.40.2", "mp4a.40.5", "flac", "opus"];
+    const MS = window.ManagedMediaSource || window.MediaSource;
+    const signed = () => h.callWS({ type: "ar_4c_dash/live", index: Number(e.slice(5)), home: this.homeId() }).then((r) =>
+      h.callWS({ type: "auth/sign_path", path: r.path, expires: 60 }).then((s) => {
+        const sig = ((s && s.path) || "").match(/[?&](authSig=[^&]*)/);
+        const p = r.path + (sig ? "&" + sig[1] : "");
+        return (h.hassUrl ? h.hassUrl(p) : location.origin + p).replace(/^http/, "ws");
+      }));
+    let resolved = false, drops = 0, wasLive = false;
+    return new Promise((res) => {
+      const settle = (ok) => { if (resolved) return; resolved = true; res(ok); };
+      // a fresh signed address each time (they last a minute)
+      const retry = () => {
+        if (st.dead) return;
+        if (++drops > 6) return st.lostLive && st.lostLive();
+        setTimeout(() => { if (!st.dead) signed().then(open).catch(retry); }, Math.min(8000, 800 * drops));
+      };
+      const open = (wsUrl) => {
+        if (st.dead) return settle(false);
+        let ws, pc = null, ms = null, sb = null, onType = null, q = [], qb = 0, onData = null, mode = "", tm = null, iv = null, done = false, playing = false;
+        const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+        const closePc = () => { if (pc) { try { pc.close(); } catch (x) { /* closed */ } pc = null; } };
+        const clearVideo = () => { try { v.srcObject = null; v.removeAttribute("src"); v.load(); } catch (x) { /* gone */ } };
+        const cleanup = () => { done = true; clearTimeout(tm); clearInterval(iv); closePc(); onData = null; if (ws) { ws.onclose = null; try { ws.close(); } catch (x) { /* closed */ } } ms = sb = null; q = []; };
+        st.go = { close: () => { cleanup(); clearVideo(); } };
+        // after it played: a dropped connection reconnects by itself (a few times)
+        const lost = () => {
+          if (done) return; cleanup();
+          if (st.dead || !wasLive) return;
+          retry();
+        };
+        const giveUp = () => { if (playing || wasLive) return lost(); cleanup(); clearVideo(); settle(false); };
+        const arm = (ms_, f) => { clearTimeout(tm); tm = setTimeout(f, ms_); };
+        const frame = (m) => {
+          clearInterval(iv);
+          const t0 = v.currentTime;
+          iv = setInterval(() => {
+            if (done || mode !== m) return clearInterval(iv);
+            if (v.videoWidth > 0 && v.readyState >= 2 && v.currentTime > t0) {
+              clearInterval(iv); clearTimeout(tm); playing = wasLive = true; drops = 0; how[e] = m;
+              if (window.console) console.info("4C Dash: " + this.camName(e) + " live by " + (m === "webrtc" ? "WebRTC" : "MSE") + " (go2rtc)");
+              settle(true);
+            }
+          }, 150);
+        };
+        const mse = () => {
+          if (done) return;
+          closePc();
+          if (!MS) return giveUp();
+          mode = "mse";
+          ms = new MS();
+          let url = null;
+          if (window.ManagedMediaSource && MS === window.ManagedMediaSource) { v.disableRemotePlayback = true; v.removeAttribute("src"); v.srcObject = ms; }
+          else { v.srcObject = null; url = URL.createObjectURL(ms); v.src = url; }
+          ms.addEventListener("sourceopen", () => {
+            if (url) URL.revokeObjectURL(url);
+            if (done) return;
+            send({ type: "mse", value: CODECS.filter((c) => MS.isTypeSupported('video/mp4; codecs="' + c + '"')).join() });
+          }, { once: true });
+          const pump = () => {
+            if (done || !sb || sb.updating || !ms || ms.readyState !== "open") return;
+            const b = sb.buffered;
+            // keep the buffer short: a camera is watched live, not rewound
+            if (b.length && v.currentTime - b.start(0) > 20) { try { sb.remove(b.start(0), v.currentTime - 8); return; } catch (x) { /* next time */ } }
+            if (!q.length) return;
+            let d = q[0];
+            if (q.length > 1) { d = new Uint8Array(qb); let o = 0; q.forEach((x) => { d.set(new Uint8Array(x), o); o += x.byteLength; }); }
+            q = []; qb = 0;
+            try { sb.appendBuffer(d); } catch (x) { giveUp(); }
+          };
+          const live = () => {
+            const b = sb && sb.buffered; if (!b || !b.length || v.paused && playing) return;
+            const end = b.end(b.length - 1), gap = end - v.currentTime;
+            if (v.currentTime < b.start(b.length - 1) || gap > 2.5) v.currentTime = Math.max(b.start(b.length - 1), end - 0.4); // jump to now
+            else v.playbackRate = gap > 1 ? 1.1 : 1; // catch up gently
+          };
+          onType = (type) => {
+            try { sb = ms.addSourceBuffer(type); sb.mode = "segments"; } catch (x) { return giveUp(); }
+            if (/hvc1|hev1/.test(type) && !MS.isTypeSupported(type)) return giveUp();
+            sb.addEventListener("updateend", () => { live(); pump(); });
+            sb.addEventListener("error", () => giveUp());
+          };
+          onData = (d) => { if (qb + d.byteLength > 8e6) { q = []; qb = 0; } q.push(d); qb += d.byteLength; pump(); };
+          v.play().catch(() => {});
+          arm(playing ? 15000 : 12000, giveUp);
+          frame("mse");
+        };
+        const rtc = () => {
+          if (!window.RTCPeerConnection) return mse();
+          mode = "webrtc";
+          try { pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", iceServers: [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }] }); } catch (x) { return mse(); }
+          const p = pc, stream = new MediaStream();
+          p.addTransceiver("video", { direction: "recvonly" });
+          p.addTransceiver("audio", { direction: "recvonly" });
+          p.ontrack = (ev) => { if (pc !== p) return; stream.addTrack(ev.track); if (v.srcObject !== stream) { v.removeAttribute("src"); v.srcObject = stream; v.play().catch(() => {}); } };
+          p.onicecandidate = (ev) => { if (pc === p) send({ type: "webrtc/candidate", value: ev.candidate ? ev.candidate.candidate : "" }); };
+          p.onconnectionstatechange = () => { if (pc !== p) return; const c = p.connectionState; if (c === "failed" || (c === "disconnected" && playing)) (playing ? lost() : mse()); };
+          p.createOffer().then((o) => p.setLocalDescription(o).then(() => { if (pc === p) send({ type: "webrtc/offer", value: o.sdp }); })).catch(() => { if (pc === p) mse(); });
+          arm(4500, () => { if (mode === "webrtc" && !playing) mse(); }); // no picture by WebRTC soon: MSE
+          frame("webrtc");
+        };
+        try { ws = new WebSocket(wsUrl); } catch (x) { return giveUp(); }
+        ws.binaryType = "arraybuffer";
+        ws.onopen = () => { if (done) return; (how[e] === "mse" ? mse : rtc)(); };
+        ws.onerror = () => {};
+        ws.onclose = () => { if (!done) giveUp(); };
+        ws.onmessage = (m) => {
+          if (done) return;
+          if (typeof m.data !== "string") { if (onData) onData(m.data); return; }
+          let msg; try { msg = JSON.parse(m.data); } catch (x) { return; }
+          if (msg.type === "webrtc/answer" && pc) pc.setRemoteDescription({ type: "answer", sdp: msg.value }).catch(() => mode === "webrtc" && mse());
+          else if (msg.type === "webrtc/candidate" && pc && msg.value) pc.addIceCandidate({ candidate: msg.value, sdpMid: "0" }).catch(() => {});
+          else if (msg.type === "mse" && onType && mode === "mse") onType(msg.value);
+          else if (msg.type === "error") {
+            if (window.console) console.warn("4C Dash go2rtc:", msg.value);
+            if (/no go2rtc|go2rtc:/.test(msg.value || "")) giveUp();
+            else if (mode === "webrtc") mse(); // e.g. the camera's codec can't go over WebRTC (H.265)
+            else giveUp();
+          }
+        };
+      };
+      signed().then(open).catch(() => settle(false));
+    });
+  }
   // one live stream on a video element; calls back when it plays or can't
   _stream(e, v, on) {
     const st = { hls: null, dead: false, ok: false, t0: Date.now() };
-    const fail = (why) => { clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); if (st.dead) return; st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close(); on && on(false, why); };
+    const fail = (why) => { clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); if (st.dead) return; st.dead = true; if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close(); if (st.go) st.go.close(); on && on(false, why); };
+    st.lostLive = () => fail("The camera's live video stopped");
     const ask = this.isRtsp(e) ? { type: "ar_4c_dash/stream", index: Number(e.slice(5)), home: this.homeId() } : { type: "camera/stream", entity_id: e };
     // live video that hasn't shown a picture in 15 s won't: say so and keep showing pictures
     const slow = this.isRtsp(e); // an RTSP camera can take a while to start its stream
@@ -2684,16 +2815,19 @@ class Ar4cDash extends HTMLElement {
     }).catch((er) => fail("Home Assistant said: " + ((er && (er.message || er.code)) || (typeof er === "string" ? er : "no answer"))));
     // WebRTC first, unless it didn't work for this camera before (then straight to HLS)
     const bad = this._rtcBad || (this._rtcBad = {});
-    (this.isRtsp(e) || bad[e] ? Promise.resolve(false) : this._rtc(e, v, st)).then((ok) => {
+    // an RTSP camera: go2rtc first (WebRTC / MSE, quick), Home Assistant's HLS only without it
+    const first = this.isRtsp(e) ? this._go2(e, v, st) : bad[e] ? Promise.resolve(false) : this._rtc(e, v, st);
+    first.then((ok) => {
       if (st.dead) return;
-      if (ok) { delete bad[e]; return shown(); } // WebRTC is showing pictures
+      if (ok) { if (!this.isRtsp(e)) delete bad[e]; return shown(); } // WebRTC / MSE is showing pictures
+      if (st.go) { st.go = null; if (st.onRetry) st.onRetry(); }
       if (st.rtc) { bad[e] = true; if (st.onRetry) st.onRetry(); } // it was tried and didn't show anything
       st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), slow ? 40000 : 12000); // HLS gets its own time
       watch(); hlsGo();
     });
     st.stop = () => {
       clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); st.dead = true;
-      if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close();
+      if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close(); if (st.go) st.go.close();
       try { v.srcObject = null; v.removeAttribute("src"); v.load(); } catch (x) { /* gone */ }
     };
     return st;

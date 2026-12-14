@@ -9,7 +9,9 @@ ar_4c_dash/set_look   any logged-in user: Rings or Icons only, and the Home Assi
 ar_4c_dash/set_names  any logged-in user: the dash's own names for lights, for every phone
 ar_4c_dash/set_scene_pic  any logged-in user: a scene's picture on the Scenes page, for every phone
 ar_4c_dash/logo       upload, list and delete pictures: Watch logos (admins), icons, backgrounds and scene photos
-ar_4c_dash/stream     any logged-in user: live video of an RTSP camera (HLS address)
+ar_4c_dash/stream     any logged-in user: live video of an RTSP camera (HLS address, the slow way)
+ar_4c_dash/live       any logged-in user: the path of an RTSP camera's go2rtc WebSocket (WebRTC / MSE),
+                      or an error when there's no go2rtc (then the dash uses ar_4c_dash/stream)
 ar_4c_dash/watch      any logged-in user: start a Watch source, remote keys, volume, TV off
 ar_4c_dash/watch_subscribe  which source is on in each room and the steps of the last start
 ar_4c_dash/listen     any logged-in user: what Listen can use; Music Assistant library and
@@ -49,7 +51,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
-from . import listen, routines, step_options, watch
+from . import listen, live, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
@@ -389,6 +391,7 @@ async def _store_and_tell(hass: HomeAssistant, cfg: dict[str, Any]) -> dict[str,
         s = st["streams"].pop(url, None)
         if s:
             hass.async_create_task(s.stop())
+        hass.async_create_task(live.remove_stream(hass, url))
     async_dispatcher_send(hass, SIGNAL)
     return cfg
 
@@ -401,8 +404,8 @@ async def async_store(hass: HomeAssistant) -> dict[str, Any]:
     return st
 
 
-async def _rtsp_stream(hass: HomeAssistant, index: int, home: str = FIRST_HOME, user: Any = None) -> Any:
-    """Home Assistant's stream for RTSP camera number ``index`` of a home (made once, kept)."""
+async def _rtsp_cam(hass: HomeAssistant, index: int, home: str, user: Any) -> dict[str, Any]:
+    """RTSP camera number ``index`` of a home ({name, url}), if this user may use that home."""
     st = await async_store(hass)
     conf = home_conf(st["config"], home, user)
     if conf is None:
@@ -410,7 +413,19 @@ async def _rtsp_stream(hass: HomeAssistant, index: int, home: str = FIRST_HOME, 
     cams = conf.get("rtsp", [])
     if not 0 <= index < len(cams):
         raise HomeAssistantError("No such camera")
-    url = cams[index]["url"]
+    return cams[index]
+
+
+async def rtsp_url(hass: HomeAssistant, index: int, home: str, user: Any) -> str:
+    """The RTSP address of camera number ``index`` (stays in Home Assistant)."""
+    return (await _rtsp_cam(hass, index, home, user))["url"]
+
+
+async def _rtsp_stream(hass: HomeAssistant, index: int, home: str = FIRST_HOME, user: Any = None) -> Any:
+    """Home Assistant's stream for RTSP camera number ``index`` of a home (made once, kept)."""
+    st = await async_store(hass)
+    cam = await _rtsp_cam(hass, index, home, user)
+    url = cam["url"]
     stream = st["streams"].get(url)
     if stream is None:
         from homeassistant.components.stream import HLS_PROVIDER, create_stream  # noqa: PLC0415
@@ -421,7 +436,7 @@ async def _rtsp_stream(hass: HomeAssistant, index: int, home: str = FIRST_HOME, 
             from homeassistant.components.camera import DynamicStreamSettings  # type: ignore[attr-defined] # noqa: PLC0415
         if "stream" not in hass.config.components:
             raise HomeAssistantError("Home Assistant's Stream integration isn't running (it comes with default_config).")
-        stream = create_stream(hass, url, {"rtsp_transport": "tcp"}, DynamicStreamSettings(), stream_label=f"4C Dash {cams[index]['name']}")
+        stream = create_stream(hass, url, {"rtsp_transport": "tcp"}, DynamicStreamSettings(), stream_label=f"4C Dash {cam['name']}")
         stream.add_provider(HLS_PROVIDER)
         st["streams"][url] = stream
     return stream
@@ -437,11 +452,20 @@ class SnapView(HomeAssistantView):
     async def get(self, request: web.Request, index: str) -> web.Response:
         hass: HomeAssistant = request.app["hass"]
         home = request.query.get("home", FIRST_HOME)
+        user = request.get("hass_user")
+        img = None
         try:
-            stream = await _rtsp_stream(hass, int(index), home, request.get("hass_user"))
-            img = await stream.async_get_image(width=800)
-        except Exception:  # noqa: BLE001 - the camera is off or unreachable
-            img = None
+            url = await rtsp_url(hass, int(index), home, user)
+        except Exception:  # noqa: BLE001 - no such camera, or not this user's home
+            return web.Response(status=404)
+        # go2rtc first: quick, and no second connection to the camera (many allow only 2-4)
+        img = await live.snapshot(hass, url)
+        if not img:
+            try:
+                stream = await _rtsp_stream(hass, int(index), home, user)
+                img = await stream.async_get_image(width=800)
+            except Exception:  # noqa: BLE001 - the camera is off or unreachable
+                img = None
         if not img:
             return web.Response(status=503)
         return web.Response(body=img, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
@@ -459,6 +483,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_brand)
     websocket_api.async_register_command(hass, ws_logo)
     websocket_api.async_register_command(hass, ws_stream)
+    websocket_api.async_register_command(hass, ws_live)
     websocket_api.async_register_command(hass, ws_watch)
     websocket_api.async_register_command(hass, ws_watch_subscribe)
     websocket_api.async_register_command(hass, ws_listen)
@@ -467,6 +492,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_users)
     routines.async_setup(hass)
     hass.http.register_view(SnapView)
+    hass.http.register_view(live.LiveView)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/config"})
@@ -760,6 +786,21 @@ async def ws_stream(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         connection.send_result(msg["id"], {"url": stream.endpoint_url(HLS_PROVIDER)})
     except Exception as err:  # noqa: BLE001
         connection.send_error(msg["id"], "stream", str(err) or "The camera can't be streamed")
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/live", vol.Required("index"): int, vol.Optional("home", default=FIRST_HOME): str})
+@websocket_api.async_response
+async def ws_live(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Where the phone opens an RTSP camera's go2rtc WebSocket (it signs the path itself)."""
+    try:
+        url = await rtsp_url(hass, msg["index"], msg["home"], connection.user)
+    except Exception as err:  # noqa: BLE001
+        connection.send_error(msg["id"], "stream", str(err) or "No such camera")
+        return
+    if not await live.ensure_stream(hass, url):
+        connection.send_error(msg["id"], "no_go2rtc", "go2rtc isn't running")
+        return
+    connection.send_result(msg["id"], {"path": f"/api/ar_4c_dash/live/{msg['index']}?home={msg['home']}"})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/watch", vol.Required("action"): vol.In(("start", "key", "vol", "mute", "off")), vol.Required("room"): int, vol.Optional("src"): str, vol.Optional("k"): str, vol.Optional("d"): int, vol.Optional("home", default=FIRST_HOME): str})

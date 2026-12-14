@@ -125,3 +125,11 @@ Icons are the same on every phone. Look and background are saved with each perso
 
 - **1.0.1**: No more glitching. The dash only redraws when one of its own devices changes (it was redrawing for every change anywhere in Home Assistant, many times a second), never while a finger is on the screen, and the settings sheet slides in only when it opens. Camera pictures refresh on their own timer instead of reloading with every redraw.
 - **1.0.0**: First version.
+
+## Live video for RTSP cameras (1.7.9)
+
+RTSP cameras now play through **go2rtc**, the same engine the WebRTC Camera card uses: WebRTC first (well under a second behind), then MSE over Home Assistant's own connection (about a second behind, works through Nabu Casa). Home Assistant's HLS stream (4-10 s behind, slow to start) is used only when no go2rtc is found.
+
+go2rtc is found automatically, in this order: the WebRTC Camera integration's server, `http://localhost:1984` (go2rtc add-on), `http://localhost:11984` (the go2rtc built into Home Assistant 2024.11+). The camera's RTSP address and password stay in Home Assistant: the phone only asks for camera number N, and every phone shares one connection to the camera. Snapshots come from go2rtc too.
+
+For the quickest start set the camera's stream to **H.264** with an I-frame (keyframe) interval of 1-2 s (e.g. GOP = frame rate). H.265 cameras play by MSE on browsers that can decode H.265.
