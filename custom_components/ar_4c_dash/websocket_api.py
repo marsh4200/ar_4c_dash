@@ -493,6 +493,7 @@ def async_setup(hass: HomeAssistant) -> None:
     routines.async_setup(hass)
     hass.http.register_view(SnapView)
     hass.http.register_view(live.LiveView)
+    hass.http.register_view(live.MjpegView)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/config"})
@@ -800,7 +801,7 @@ async def ws_live(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     if not await live.ensure_stream(hass, url):
         connection.send_error(msg["id"], "no_go2rtc", "go2rtc isn't running")
         return
-    connection.send_result(msg["id"], {"path": f"/api/ar_4c_dash/live/{msg['index']}?home={msg['home']}"})
+    connection.send_result(msg["id"], {"path": f"/api/ar_4c_dash/live/{msg['index']}?home={msg['home']}", "mjpeg": f"/api/ar_4c_dash/mjpeg/{msg['index']}?home={msg['home']}"})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/watch", vol.Required("action"): vol.In(("start", "key", "vol", "mute", "off")), vol.Required("room"): int, vol.Optional("src"): str, vol.Optional("k"): str, vol.Optional("d"): int, vol.Optional("home", default=FIRST_HOME): str})

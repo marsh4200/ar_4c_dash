@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.28";
+const VERSION = "1.6.29";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -2647,11 +2647,11 @@ class Ar4cDash extends HTMLElement {
     const CODECS = ["avc1.640029", "avc1.64002A", "avc1.640033", "hvc1.1.6.L153.B0", "mp4a.40.2", "mp4a.40.5", "flac", "opus"];
     const MS = window.ManagedMediaSource || window.MediaSource;
     const signed = () => h.callWS({ type: "ar_4c_dash/live", index: Number(e.slice(5)), home: this.homeId() }).then((r) =>
-      h.callWS({ type: "auth/sign_path", path: r.path, expires: 60 }).then((s) => {
+      (st.mjpegPath = r.mjpeg, h.callWS({ type: "auth/sign_path", path: r.path, expires: 60 }).then((s) => {
         const sig = ((s && s.path) || "").match(/[?&](authSig=[^&]*)/);
         const p = r.path + (sig ? "&" + sig[1] : "");
         return (h.hassUrl ? h.hassUrl(p) : location.origin + p).replace(/^http/, "ws");
-      }));
+      })));
     let resolved = false, drops = 0, wasLive = false;
     return new Promise((res) => {
       const settle = (ok) => { if (resolved) return; resolved = true; res(ok); };
@@ -2783,6 +2783,23 @@ class Ar4cDash extends HTMLElement {
       signed().then(open).catch(() => settle(false));
     });
   }
+  // last resort: go2rtc's motion-JPEG in the still picture (plays on any phone); resolves true when pictures move
+  _rtspMjpeg(e, st) {
+    const h = this._hass, R = this.shadowRoot, im = R.querySelector(".view img.still");
+    if (!im || !st.mjpegPath) return Promise.resolve(false);
+    return h.callWS({ type: "auth/sign_path", path: st.mjpegPath, expires: 3600 }).then((s) => {
+      const sig = ((s && s.path) || "").match(/[?&](authSig=[^&]*)/);
+      const url = (h.hassUrl ? h.hassUrl(st.mjpegPath) : st.mjpegPath) + (sig ? "&" + sig[1] : "");
+      return new Promise((res) => {
+        if (st.dead) return res(false);
+        const tm = setTimeout(() => { im.onload = im.onerror = null; res(false); }, 9000);
+        im.onerror = () => { clearTimeout(tm); im.onload = im.onerror = null; res(false); };
+        im.onload = () => { clearTimeout(tm); im.onload = im.onerror = null; res(true); };
+        this._mjpeg = e; // a picture stream is running: the still-picture loop leaves the picture alone
+        im.src = url;
+      });
+    }).catch(() => false);
+  }
   // one live stream on a video element; calls back when it plays or can't
   _stream(e, v, on) {
     const st = { hls: null, dead: false, ok: false, t0: Date.now() };
@@ -2835,11 +2852,25 @@ class Ar4cDash extends HTMLElement {
     first.then((ok) => {
       if (st.dead) return;
       if (ok) { if (!this.isRtsp(e)) delete bad[e]; return shown(); } // WebRTC / MSE is showing pictures
-      if (st.go) { st.go = null; if (st.status) st.status("Slow stream (HLS)\u2026"); if (st.onRetry) st.onRetry(); }
+      if (st.go) {
+        st.go = null;
+        if (st.altLive) {
+          if (st.status) st.status("Connecting (picture stream)\u2026");
+          return st.altLive().then((alt) => {
+            if (st.dead) return;
+            if (alt) { clearTimeout(st.timer); clearTimeout(st.nf); st.ok = true; if (st.status) st.status("Live (picture stream)"); return; }
+            if (st.status) st.status("Slow stream (HLS)\u2026"); if (st.onRetry) st.onRetry(); hlsFallback();
+          });
+        }
+        if (st.status) st.status("Slow stream (HLS)\u2026"); if (st.onRetry) st.onRetry();
+      }
+      hlsFallback();
+    });
+    const hlsFallback = () => {
       if (st.rtc) { bad[e] = true; if (st.onRetry) st.onRetry(); } // it was tried and didn't show anything
       st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), slow ? 40000 : 12000); // HLS gets its own time
       watch(); hlsGo();
-    });
+    };
     st.stop = () => {
       clearTimeout(st.timer); clearTimeout(st.nf); clearInterval(st.iv); st.dead = true;
       if (st.hls) { st.hls.destroy(); st.hls = null; } if (st.rtc) st.rtc.close(); if (st.go) st.go.close();
@@ -2878,6 +2909,7 @@ class Ar4cDash extends HTMLElement {
         } else if (msg) msg.textContent = (why && why !== "h265" ? why : "Live video isn't available for this camera") + (/showing pictures/.test(why || "") ? "" : ": showing pictures");
       }));
       vs.v = vv;
+      if (this.isRtsp(e)) vs.altLive = () => this._rtspMjpeg(e, vs);
       vs.status = (t) => { if (this._vs === vs && msg && !vv.classList.contains("on") || (this._vs === vs && msg && /^Live|^go2rtc|^Slow/.test(t))) { msg.style.display = ""; msg.textContent = t; if (/^Live/.test(t)) { clearTimeout(this._stT); this._stT = setTimeout(() => { if (this._vs === vs) msg.style.display = "none"; }, 2500); } } };
       vs.onRetry = () => { if (this._vs === vs && msg) msg.textContent = "Connecting another way\u2026"; };
       if (this._camDir) { const d = this._camDir; this._camDir = 0; const box = R.querySelector(".view"); if (box) { box.classList.add(d > 0 ? "inr" : "inl"); } }

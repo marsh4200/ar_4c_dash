@@ -207,3 +207,59 @@ class LiveView(HomeAssistantView):
         if not ws.closed:
             await ws.close()
         return ws
+
+
+class MjpegView(HomeAssistantView):
+    """Moving picture (motion JPEG) of RTSP camera number ``index``: plays in a plain <img> on any phone.
+
+    The last resort when WebRTC and MSE won't run in a phone's web view. Signed path, as LiveView.
+    """
+
+    url = "/api/ar_4c_dash/mjpeg/{index}"
+    name = "api:ar_4c_dash:mjpeg"
+    requires_auth = False
+
+    async def get(self, request: web.Request, index: str) -> web.StreamResponse:
+        from .websocket_api import rtsp_url  # noqa: PLC0415
+
+        hass: HomeAssistant = request.app["hass"]
+        user = request.get("hass_user")
+        if user is None or not user.is_active:
+            raise web.HTTPForbidden()
+        try:
+            cam = await rtsp_url(hass, int(index), request.query.get("home", "h1"), user)
+        except Exception:  # noqa: BLE001
+            raise web.HTTPNotFound() from None
+        got = await ensure_stream(hass, cam)
+        if not got:
+            raise web.HTTPServiceUnavailable()
+        base, name = got
+        # go2rtc makes motion JPEG from H.264 through ffmpeg: a companion stream that does that (only runs while watched)
+        jname = name + "_j"
+        try:
+            session = async_get_clientsession(hass)
+            api = urljoin(base, "api/streams")
+            async with session.get(api + "?" + urlencode({"src": jname}), timeout=aiohttp.ClientTimeout(total=5)) as r:
+                exists = r.status == 200
+            if not exists:
+                async with session.put(api + "?" + urlencode({"name": jname, "src": f"ffmpeg:{name}#video=mjpeg#width=960"}), timeout=aiohttp.ClientTimeout(total=5)):
+                    pass
+        except Exception:  # noqa: BLE001
+            raise web.HTTPServiceUnavailable() from None
+        target = urljoin(base, "api/stream.mjpeg") + "?" + urlencode({"src": jname})
+        try:
+            async with async_get_clientsession(hass).get(target, timeout=aiohttp.ClientTimeout(total=None, sock_connect=5)) as up:
+                if up.status != 200:
+                    raise web.HTTPServiceUnavailable()
+                resp = web.StreamResponse(headers={"Content-Type": up.headers.get("Content-Type", "multipart/x-mixed-replace;boundary=frame"), "Cache-Control": "no-store"})
+                await resp.prepare(request)
+                async for chunk in up.content.iter_any():
+                    await resp.write(chunk)
+                return resp
+        except (ConnectionResetError, asyncio.CancelledError):
+            raise
+        except web.HTTPException:
+            raise
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("AR 4C Dash mjpeg: %r", err)
+            raise web.HTTPServiceUnavailable() from None
