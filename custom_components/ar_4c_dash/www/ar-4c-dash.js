@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.30";
+const VERSION = "1.6.31";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -217,7 +217,7 @@ function morphNode(a, b, act) {
   if (a.nodeName === "SELECT") { const o = b.querySelector("option[selected]") || b.querySelector("option"); selVal = o ? o.getAttribute("value") != null ? o.getAttribute("value") : o.textContent : ""; }
   const taVal = a.nodeName === "TEXTAREA" ? b.textContent : null;
   morphAttrs(a, b);
-  if (a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.classList && a.classList.contains("efc-host"))) return; // their insides are live
+  if (a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.classList && (a.classList.contains("efc-host") || a.classList.contains("rtchost")))) return; // their insides are live
   if (a.nodeName !== "TEXTAREA") morphKids(a, b, act);
   if (a === act) return;
   if (a.nodeName === "INPUT" && a.type !== "file") {
@@ -744,7 +744,7 @@ svg{flex:none}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s}.cam.on video{opacity:1}
 .clive{position:absolute;right:10px;top:8px;font-style:normal;font-size:10.5px;letter-spacing:.08em;background:rgba(214,48,49,.85);padding:2px 7px;border-radius:8px;opacity:0}.cam.on .clive{opacity:1}
 .vmsg{position:absolute;left:0;right:0;bottom:24px;text-align:center;font-size:13px;color:var(--muted);padding:0 20px}
-.view .top{position:absolute;top:0;left:0;right:0}
+.view .top{position:absolute;top:0;left:0;right:0;z-index:2}.view .vnav,.view .vdots{z-index:2}.view .rtchost{position:absolute;inset:0}.view .rtchost webrtc-camera{display:block;width:100%;height:100%}
 /* sheets */
 .sheet{position:absolute;left:0;right:0;bottom:0;top:64px;z-index:5;background:rgba(16,15,19,.98);border-radius:26px 26px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column}
 .sheet.in{animation:up .22s ease-out}
@@ -2583,7 +2583,7 @@ class Ar4cDash extends HTMLElement {
     const e = this.viewCam, all = this.house.cameras, i = all.indexOf(e);
     let dots = "";
     if (all.length > 1) all.forEach((x, j) => (dots += "<i" + (j === i ? ' class="on"' : "") + "></i>"));
-    return '<div class="view" data-cview><img class="still" alt="" data-cam="' + esc(e) + '"><video playsinline muted autoplay data-vv="' + esc(e) + '"></video><div class="vmsg">Connecting\u2026</div>' +
+    return '<div class="view" data-cview><img class="still" alt="" data-cam="' + esc(e) + '"><video playsinline muted autoplay data-vv="' + esc(e) + '"></video><div class="rtchost"></div><div class="vmsg">Connecting\u2026</div>' +
       '<div class="top"><div class="ib" data-act="camx">' + line("x") + '</div><div class="room">' + esc(this.camName(e)) + '</div><div class="sp"></div>' + (all.length > 1 ? '<small class="vcount">' + (i + 1) + " / " + all.length + "</small>" : "") + "</div>" +
       (all.length > 1 ? '<div class="vnav l" data-act="camnext" data-v="-1">' + line("chevl") + '</div><div class="vnav r" data-act="camnext" data-v="1">' + line("chevr") + '</div><div class="vdots">' + dots + "</div>" : "") + "</div>";
   }
@@ -2794,7 +2794,6 @@ class Ar4cDash extends HTMLElement {
       return ready.then(() => {
         if (vs.dead || !customElements.get("webrtc-camera") || !box.isConnected) return false;
         const el = document.createElement("webrtc-camera");
-        el.style.cssText = "position:absolute;inset:0;z-index:1;display:block";
         el.setConfig({ url: r.name, media: "video", muted: true, intersection: 0, digital_ptz: false, ui: false });
         el.hass = h;
         box.appendChild(el);
@@ -2938,7 +2937,7 @@ class Ar4cDash extends HTMLElement {
       };
       if (this.isRtsp(e)) {
         // the WebRTC Camera card first; the placeholder keeps the still-picture loop quiet while it plays
-        const box = R.querySelector(".view");
+        const box = R.querySelector(".view .rtchost");
         const cs = (this._vs = { v: vv, dead: false, ok: true, t0: Date.now(), card: null, stop() { this.dead = true; if (this.card) { this.card.remove(); this.card = null; } vv.classList.remove("on"); } });
         vv.classList.add("on"); // "live video playing": the still pictures stop
         this._webrtcCard(e, cs, box).then((ok) => {
