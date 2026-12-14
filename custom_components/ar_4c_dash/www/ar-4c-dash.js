@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.29";
+const VERSION = "1.6.30";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -2783,6 +2783,28 @@ class Ar4cDash extends HTMLElement {
       signed().then(open).catch(() => settle(false));
     });
   }
+  // an RTSP camera played by the WebRTC Camera card (custom:webrtc-camera), as on a standard dashboard.
+  // The card gets go2rtc's stream name (never the camera's address); it signs its own WebSocket through Home Assistant.
+  // Resolves true once the card is on screen, false when the card or go2rtc isn't there (then the dash's own player).
+  _webrtcCard(e, vs, box) {
+    const h = this._hass;
+    return h.callWS({ type: "ar_4c_dash/live", index: Number(e.slice(5)), home: this.homeId() }).then((r) => {
+      if (!r || !r.name || vs.dead) return false;
+      const ready = customElements.get("webrtc-camera") ? Promise.resolve() : import("/webrtc/webrtc-camera.js").catch(() => {}).then(() => Promise.race([customElements.whenDefined("webrtc-camera"), new Promise((ok) => setTimeout(ok, 2500))]));
+      return ready.then(() => {
+        if (vs.dead || !customElements.get("webrtc-camera") || !box.isConnected) return false;
+        const el = document.createElement("webrtc-camera");
+        el.style.cssText = "position:absolute;inset:0;z-index:1;display:block";
+        el.setConfig({ url: r.name, media: "video", muted: true, intersection: 0, digital_ptz: false, ui: false });
+        el.hass = h;
+        box.appendChild(el);
+        vs.card = el;
+        const bare = () => { try { if (el.video) el.video.controls = false; } catch (x) { /* gone */ } };
+        [0, 500, 1500, 4000].forEach((t) => setTimeout(bare, t));
+        return true;
+      });
+    }).catch(() => false);
+  }
   // last resort: go2rtc's motion-JPEG in the still picture (plays on any phone); resolves true when pictures move
   _rtspMjpeg(e, st) {
     const h = this._hass, R = this.shadowRoot, im = R.querySelector(".view img.still");
@@ -2897,6 +2919,7 @@ class Ar4cDash extends HTMLElement {
     if (vv && (!this._vs || this._vs.v !== vv)) {
       this._stopView();
       const e = this.viewCam, msg = R.querySelector(".vmsg");
+      const own = () => {
       const vs = (this._vs = this._stream(e, vv, (ok, why) => {
         if (this._vs !== vs) return;
         if (ok) { if (msg) msg.style.display = "none"; vv.classList.add("on"); return; }
@@ -2912,6 +2935,18 @@ class Ar4cDash extends HTMLElement {
       if (this.isRtsp(e)) vs.altLive = () => this._rtspMjpeg(e, vs);
       vs.status = (t) => { if (this._vs === vs && msg && !vv.classList.contains("on") || (this._vs === vs && msg && /^Live|^go2rtc|^Slow/.test(t))) { msg.style.display = ""; msg.textContent = t; if (/^Live/.test(t)) { clearTimeout(this._stT); this._stT = setTimeout(() => { if (this._vs === vs) msg.style.display = "none"; }, 2500); } } };
       vs.onRetry = () => { if (this._vs === vs && msg) msg.textContent = "Connecting another way\u2026"; };
+      };
+      if (this.isRtsp(e)) {
+        // the WebRTC Camera card first; the placeholder keeps the still-picture loop quiet while it plays
+        const box = R.querySelector(".view");
+        const cs = (this._vs = { v: vv, dead: false, ok: true, t0: Date.now(), card: null, stop() { this.dead = true; if (this.card) { this.card.remove(); this.card = null; } vv.classList.remove("on"); } });
+        vv.classList.add("on"); // "live video playing": the still pictures stop
+        this._webrtcCard(e, cs, box).then((ok) => {
+          if (cs.dead || this._vs !== cs) return;
+          if (ok) { if (msg) msg.style.display = "none"; return; }
+          vv.classList.remove("on"); this._vs = null; own(); // no card or no go2rtc: the dash's own player
+        });
+      } else own();
       if (this._camDir) { const d = this._camDir; this._camDir = 0; const box = R.querySelector(".view"); if (box) { box.classList.add(d > 0 ? "inr" : "inl"); } }
     }
   }
