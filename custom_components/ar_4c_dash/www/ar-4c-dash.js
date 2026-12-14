@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.27";
+const VERSION = "1.6.28";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -2664,10 +2664,11 @@ class Ar4cDash extends HTMLElement {
       const open = (wsUrl) => {
         if (st.dead) return settle(false);
         let ws, pc = null, ms = null, sb = null, onType = null, q = [], qb = 0, onData = null, mode = "", tm = null, iv = null, done = false, playing = false;
+        const say = (t) => { if (st.status) st.status(t); };
         const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
         const closePc = () => { if (pc) { try { pc.close(); } catch (x) { /* closed */ } pc = null; } };
         const clearVideo = () => { try { v.srcObject = null; v.removeAttribute("src"); v.load(); } catch (x) { /* gone */ } };
-        const cleanup = () => { done = true; clearTimeout(tm); clearInterval(iv); closePc(); onData = null; if (ws) { ws.onclose = null; try { ws.close(); } catch (x) { /* closed */ } } ms = sb = null; q = []; };
+        const cleanup = () => { done = true; clearTimeout(tm); clearInterval(iv); clearInterval(st.wd); closePc(); onData = null; if (ws) { ws.onclose = null; try { ws.close(); } catch (x) { /* closed */ } } ms = sb = null; q = []; };
         st.go = { close: () => { cleanup(); clearVideo(); } };
         // after it played: a dropped connection reconnects by itself (a few times)
         const lost = () => {
@@ -2686,6 +2687,16 @@ class Ar4cDash extends HTMLElement {
               clearInterval(iv); clearTimeout(tm); playing = wasLive = true; drops = 0; how[e] = m;
               if (window.console) console.info("4C Dash: " + this.camName(e) + " live by " + (m === "webrtc" ? "WebRTC" : "MSE") + " (go2rtc)");
               settle(true);
+              say((m === "webrtc" ? "Live (WebRTC)" : "Live (MSE)"));
+              // a picture that stops moving for 5 s: reconnect (it may be frozen, as Apple's engine can do)
+              let last = v.currentTime, still = 0;
+              clearInterval(st.wd);
+              st.wd = setInterval(() => {
+                if (done || st.dead) return clearInterval(st.wd);
+                if (v.currentTime > last + 0.01) { last = v.currentTime; still = 0; return; }
+                if (document.hidden) return;
+                if (++still >= 5) { clearInterval(st.wd); if (window.console) console.warn("4C Dash: video froze, reconnecting"); if (m === "mse" && v.paused) v.play().catch(() => {}); lost(); }
+              }, 1000);
             }
           }, 150);
         };
@@ -2693,7 +2704,7 @@ class Ar4cDash extends HTMLElement {
           if (done) return;
           closePc();
           if (!MS) return giveUp();
-          mode = "mse";
+          mode = "mse"; say("Connecting (MSE)\u2026");
           ms = new MS();
           let url = null;
           if (window.ManagedMediaSource && MS === window.ManagedMediaSource) { v.disableRemotePlayback = true; v.removeAttribute("src"); v.srcObject = ms; }
@@ -2717,7 +2728,10 @@ class Ar4cDash extends HTMLElement {
           const live = () => {
             const b = sb && sb.buffered; if (!b || !b.length || v.paused && playing) return;
             const end = b.end(b.length - 1), gap = end - v.currentTime;
-            if (v.currentTime < b.start(b.length - 1) || gap > 2.5) v.currentTime = Math.max(b.start(b.length - 1), end - 0.4); // jump to now
+            const apple = /AppleWebKit/.test(navigator.userAgent) && !/(Chrome|Chromium|Edg|OPR)\//.test(navigator.userAgent); // iPhone app, Safari
+            if (v.currentTime < b.start(b.length - 1)) v.currentTime = b.start(b.length - 1);
+            else if (apple) { if (gap > 5) v.currentTime = Math.max(b.start(b.length - 1), end - 1); } // Apple stutters or freezes on speed changes
+            else if (gap > 2.5) v.currentTime = Math.max(b.start(b.length - 1), end - 0.4); // jump to now
             else v.playbackRate = gap > 1 ? 1.1 : 1; // catch up gently
           };
           onType = (type) => {
@@ -2733,7 +2747,7 @@ class Ar4cDash extends HTMLElement {
         };
         const rtc = () => {
           if (!window.RTCPeerConnection) return mse();
-          mode = "webrtc";
+          mode = "webrtc"; say("Connecting (WebRTC)\u2026");
           try { pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", iceServers: [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }] }); } catch (x) { return mse(); }
           const p = pc, stream = new MediaStream();
           p.addTransceiver("video", { direction: "recvonly" });
@@ -2759,6 +2773,7 @@ class Ar4cDash extends HTMLElement {
           else if (msg.type === "mse" && onType && mode === "mse") onType(msg.value);
           else if (msg.type === "error") {
             if (window.console) console.warn("4C Dash go2rtc:", msg.value);
+            say("go2rtc: " + String(msg.value || "error").slice(0, 80));
             if (/no go2rtc|go2rtc:/.test(msg.value || "")) giveUp();
             else if (mode === "webrtc") mse(); // e.g. the camera's codec can't go over WebRTC (H.265)
             else giveUp();
@@ -2820,7 +2835,7 @@ class Ar4cDash extends HTMLElement {
     first.then((ok) => {
       if (st.dead) return;
       if (ok) { if (!this.isRtsp(e)) delete bad[e]; return shown(); } // WebRTC / MSE is showing pictures
-      if (st.go) { st.go = null; if (st.onRetry) st.onRetry(); }
+      if (st.go) { st.go = null; if (st.status) st.status("Slow stream (HLS)\u2026"); if (st.onRetry) st.onRetry(); }
       if (st.rtc) { bad[e] = true; if (st.onRetry) st.onRetry(); } // it was tried and didn't show anything
       st.rtc = null; clearTimeout(st.timer); st.timer = setTimeout(() => fail("Live video took too long"), slow ? 40000 : 12000); // HLS gets its own time
       watch(); hlsGo();
@@ -2863,6 +2878,7 @@ class Ar4cDash extends HTMLElement {
         } else if (msg) msg.textContent = (why && why !== "h265" ? why : "Live video isn't available for this camera") + (/showing pictures/.test(why || "") ? "" : ": showing pictures");
       }));
       vs.v = vv;
+      vs.status = (t) => { if (this._vs === vs && msg && !vv.classList.contains("on") || (this._vs === vs && msg && /^Live|^go2rtc|^Slow/.test(t))) { msg.style.display = ""; msg.textContent = t; if (/^Live/.test(t)) { clearTimeout(this._stT); this._stT = setTimeout(() => { if (this._vs === vs) msg.style.display = "none"; }, 2500); } } };
       vs.onRetry = () => { if (this._vs === vs && msg) msg.textContent = "Connecting another way\u2026"; };
       if (this._camDir) { const d = this._camDir; this._camDir = 0; const box = R.querySelector(".view"); if (box) { box.classList.add(d > 0 ? "inr" : "inl"); } }
     }
@@ -2887,7 +2903,6 @@ class Ar4cDash extends HTMLElement {
         if (this.viewCam && e !== this.viewCam) return;
         const t = this.viewCam ? this._vs : null;
         if (t && !t.dead && t.v && t.v.classList.contains("on")) return; // live video playing
-        if (t && !t.dead && !t.ok && this.isRtsp(e) && Date.now() - (t.t0 || 0) > 0) return; // an RTSP camera is connecting: leave its stream alone
         if (this._mjpeg === e) return; // a picture stream is running
         if (busy[e] && Date.now() - busy[e] < 15000) return; // the last picture is still coming
         if (next[e] && Date.now() < next[e]) return; // a slow camera waits a little longer
