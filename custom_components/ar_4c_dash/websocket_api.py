@@ -287,6 +287,8 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
         out["remote"] = {"e": rem["e"], "kind": rem.get("kind") if rem.get("kind") in watch.KEYS else "appletv"}
         if isinstance(rem.get("keys"), dict):
             out["remote"]["keys"] = {k: _text(v, 200) for k, v in rem["keys"].items() if k in watch.ADB_KEYS and _text(v, 200)}
+        if _text(rem.get("dev"), 200):
+            out["remote"]["dev"] = _text(rem.get("dev"), 200)  # a Broadlink: the learned device its keys are for
     for k in ("player", "volume"):
         if _ent(s.get(k)):
             out[k] = s[k]

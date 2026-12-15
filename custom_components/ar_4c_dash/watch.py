@@ -57,6 +57,9 @@ KEYS: dict[str, dict[str, str]] = {
 #: type left on the Apple TV default must still get Android keys, etc.)
 REMOTE_PLATFORM_KIND: dict[str, str] = {"androidtv_remote": "androidtv", "apple_tv": "appletv", "roku": "roku"}
 
+#: what a key is called on the phone, for "no code chosen"
+KEY_NAMES: dict[str, str] = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "ok": "OK", "back": "Back", "home": "Home", "menu": "Menu", "rew": "Rewind", "ff": "Fast forward", "play": "Play / pause"}
+
 #: ADB (the Android Debug Bridge integration, media_player.* of platform
 #: androidtv) has no remote entity: keys go through androidtv.adb_command as
 #: plain Android key codes, which every Android box understands
@@ -91,6 +94,23 @@ async def _send(hass: Any, e: str, v: str) -> None:
         await _call(hass, "remote", "send_command", {"entity_id": e, "device": dev, "command": cmd})
     else:
         await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
+
+
+async def _broadlink_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
+    """A remote key on a Broadlink. Its codes are kept per learned device, so the
+    device ("dev") always goes with the command chosen for the key."""
+    if k not in KEY_NAMES:
+        return
+    keys = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
+    cmd, dev = keys.get(k), rem.get("dev")
+    if isinstance(cmd, str) and cmd.startswith("b64:"):
+        await _call(hass, "remote", "send_command", {"entity_id": e, "command": cmd})
+        return
+    if not dev:
+        raise ValueError("Choose the learned device in Setup › Watch sources › Remote")
+    if not cmd:
+        raise ValueError(f"No code chosen for {KEY_NAMES[k]}. Pick one in Setup.")
+    await _call(hass, "remote", "send_command", {"entity_id": e, "device": dev, "command": cmd})
 
 
 async def _press(hass: Any, e: str) -> None:
@@ -610,7 +630,11 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         k = v.get("k")
         rem = src.get("remote") if isinstance(src.get("remote"), dict) else {}
         re_ = _ent(rem.get("e"))
-        kind = REMOTE_PLATFORM_KIND.get(_platform(hass, re_), "") if re_ else ""
+        plat = _platform(hass, re_) if re_ else ""
+        if plat == "broadlink" and _dom(re_) == "remote":
+            await _broadlink_key(hass, re_, rem, v.get("k"))
+            return
+        kind = REMOTE_PLATFORM_KIND.get(plat, "")
         kind = kind or str(rem.get("kind") or "appletv")
         cmd = KEYS.get(kind, KEYS["appletv"]).get(k) if isinstance(k, str) else None
         custom = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}

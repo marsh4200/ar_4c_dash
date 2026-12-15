@@ -73,6 +73,7 @@ Icons are the same on every phone. Look and background are saved with each perso
 
 ## Changes
 
+- **1.7.14**: **Broadlink remotes work on the Watch page.** With a Broadlink as a source's remote (IR / other), Setup now asks which learned device it controls and which learned code goes with each button (matched by name, change any that are wrong). If a button can't be sent, the phone says why.
 - **1.6.27**: When an RTSP camera's live video can't start, the message now says exactly why, and the picture refreshes about once a second meanwhile.
 - **1.6.26**: **RTSP cameras live again.** Opening an RTSP camera no longer asks for pictures while its live stream is starting, the stream gets several tries and up to 40 seconds to start (Hikvision can be slow), and if it still can't play the message now says why.
 - **1.6.25**: **Live cameras for H.265.** A camera whose video the phone can't play (most often H.265) now plays live as Home Assistant's picture stream (MJPEG) instead of standing still on a picture; H.265 is spotted straight away. Restart Home Assistant after updating.

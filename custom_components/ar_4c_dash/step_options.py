@@ -135,7 +135,7 @@ async def _broadlink_codes(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
         for dev, cmds in data.items():
             if isinstance(cmds, dict):
                 for cmd in cmds:
-                    out.append({"v": f"{dev}/{cmd}", "l": f"{dev} · {cmd}"})
+                    out.append({"v": f"{dev}/{cmd}", "l": f"{dev} · {cmd}", "d": dev, "c": cmd})
     return out[:MAX_OPTS]
 
 

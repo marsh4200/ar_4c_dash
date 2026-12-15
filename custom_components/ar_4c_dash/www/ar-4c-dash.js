@@ -27,6 +27,21 @@ const WXP = {
 const WXC = { sunny: ["sun", "Sunny"], "clear-night": ["moon", "Clear"], partlycloudy: ["part", "Partly cloudy"], cloudy: ["cloud", "Cloudy"], rainy: ["rain", "Rain"], pouring: ["pour", "Heavy rain"], lightning: ["storm", "Storms"], "lightning-rainy": ["storm", "Storms and rain"], snowy: ["snow", "Snow"], "snowy-rainy": ["snow", "Sleet"], hail: ["snow", "Hail"], fog: ["fog", "Fog"], windy: ["wind", "Windy"], "windy-variant": ["wind", "Windy"], exceptional: ["cloud", "Unusual weather"] };
 const wxPic = (c, px) => '<svg viewBox="0 0 24 24" width="' + (px || 24) + '" height="' + (px || 24) + '" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (WXP[(WXC[c] || ["cloud"])[0]] || WXP.cloud) + "</svg>";
 const wxName = (c) => (WXC[c] ? WXC[c][1] : String(c || "").replace(/-/g, " "));
+// a Broadlink's remote keys: [key, name, the usual names of its learned code]
+const IR_KEYS = [["up", "Up", ["up"]], ["down", "Down", ["down"]], ["left", "Left", ["left"]], ["right", "Right", ["right"]], ["ok", "OK", ["ok", "enter", "select", "okenter", "enterok", "okselect", "selectok", "center", "centre", "confirm"]], ["back", "Back", ["back", "return", "goback"]], ["home", "Home", ["home", "smarthub"]], ["menu", "Menu", ["menu", "mainmenu"]], ["rew", "Rewind", ["rewind", "rew", "fastrewind", "reverse"]], ["play", "Play / pause", ["playpause", "pauseplay", "play"]], ["ff", "Fast forward", ["fastforward", "ff", "forward", "fwd", "fastfwd"]]];
+// the learned codes that go with the remote's keys, by name: "Cursor Up", "KEY_UP" and "up" are all Up
+const irMatch = (cmds) => {
+  const flat = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const bare = (x) => flat(x).replace(/^(key|btn|button|cursor|arrow|dpad|nav)+(?=.)/, "").replace(/(.)(key|btn|button|arrow)$/, "$1");
+  const out = {};
+  IR_KEYS.forEach((k) => {
+    for (const f of [flat, bare]) for (const n of k[2]) {
+      const hit = cmds.filter((c) => f(c) === n)[0];
+      if (hit != null) { out[k[0]] = hit; return; }
+    }
+  });
+  return out;
+};
 const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
@@ -1220,11 +1235,22 @@ class Ar4cDash extends HTMLElement {
       } else if ((k === "rname" || k === "rurl") && this.draft && this.draft.rtsp) {
         const c = this.draft.rtsp[Number(t.getAttribute("data-v"))];
         if (c) { c[k === "rname" ? "name" : "url"] = t.value; this.dirty = true; const sv = this.shadowRoot.querySelector('[data-act="s-save"]'); if (sv) { sv.textContent = "Save for everyone"; sv.style.cssText = "justify-content:center;background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent"; } }
-      } else if (this.draft && (k === "sname" || k === "stv" || k === "sts" || k === "stt" || k === "rkind" || k === "stm" || k === "stn")) {
+      } else if (this.draft && (k === "sname" || k === "stv" || k === "sts" || k === "stt" || k === "rkind" || k === "irdev" || k === "irkey" || k === "stm" || k === "stn")) {
         const key = t.getAttribute("data-v").split(":");
         const sc = this.srcAt(key[0] + ":" + key[1]);
         if (k === "sname") sc.name = t.value;
-        else if (k === "rkind") { if (sc.remote) sc.remote.kind = t.value; }
+        else if (k === "rkind") { if (sc.remote) sc.remote.kind = t.value; if (sc.remote && this.plat(sc.remote.e) === "broadlink") { this.dirty = true; this._render(true); return; } }
+        else if (k === "irdev") {
+          // the learned device: its codes are matched to the keys by name
+          const rem = sc.remote; if (!rem) return;
+          delete rem.dev; delete rem.keys;
+          if (t.value) { rem.dev = t.value; rem.keys = irMatch(this.stepOpts(rem.e, "cmd").opts.filter((o) => o.d === t.value).map((o) => o.c)); }
+          this.dirty = true; this._render(true); return;
+        } else if (k === "irkey") {
+          const rem = sc.remote, rk = t.getAttribute("data-k"); if (!rem) return;
+          rem.keys = rem.keys || {};
+          if (t.value) rem.keys[rk] = t.value; else delete rem.keys[rk];
+        }
         else {
           const st = this.stepAt(key.join(":"));
           if (k === "stv" && t.tagName === "SELECT") {
@@ -2518,7 +2544,11 @@ class Ar4cDash extends HTMLElement {
   }
   watchCmd(kind, v) {
     const room = this.wTarget(this.wv && this.wv.src).room;
-    if (kind === "key") this._hass.callWS({ type: "ar_4c_dash/watch", action: "key", room, k: v, home: this.homeId() }).catch(() => {});
+    if (kind === "key") this._hass.callWS({ type: "ar_4c_dash/watch", action: "key", room, k: v, home: this.homeId() }).catch((er) => {
+      // a Broadlink says why a key wasn't sent (no code chosen, not learned, offline)
+      const s = this.srcOf(this.wv && this.wv.src);
+      if (s && s.remote && this.plat(s.remote.e) === "broadlink") this._toast((er && er.message) || "That didn't work");
+    });
     else if (kind === "vol") this._hass.callWS({ type: "ar_4c_dash/watch", action: "vol", room, d: Number(v), home: this.homeId() }).catch(() => {});
   }
   pSecurity() {
@@ -3600,6 +3630,7 @@ class Ar4cDash extends HTMLElement {
         const one = (label, f, val, extra) => '<div class="lbl">' + label + '</div><div class="wrapc" style="justify-content:flex-start">' + (val ? '<div class="chip" data-act="w-clr" data-v="' + key + ":" + f + '">' + esc(this.name(val)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + ":" + f + '">' + line("plus") + "Choose</div>") + (extra || "") + "</div>";
         const kind = (sc.remote && sc.remote.kind) || "appletv";
         h += one("Remote", "remote", sc.remote && sc.remote.e, sc.remote && sc.remote.e ? '<select class="inp sel" data-in="rkind" data-v="' + key + '">' + [["appletv", "Apple TV"], ["androidtv", "Android TV"], ["roku", "Roku"], ["ir", "IR / other"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === kind ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" : "");
+        if (sc.remote && sc.remote.e && kind === "ir" && this.plat(sc.remote.e) === "broadlink") h += this.irHtml(sc.remote, key);
         h += one("Player (play / pause)", "player", sc.player);
         h += one("Volume", "volume", sc.volume);
         h += '<div class="wrapc" style="justify-content:flex-start;margin-top:6px"><div class="chip" data-act="w-del" data-v="' + key + '" style="color:#ff9a8a">' + (this.wDelArm === key ? "Tap again to delete" : "Delete source") + "</div></div></div>";
@@ -3607,6 +3638,20 @@ class Ar4cDash extends HTMLElement {
       h += "</div>";
     });
     return h + '<div class="chip" style="border-style:dashed;align-self:flex-start;margin-top:4px" data-act="w-add" data-v="' + i + '">' + line("plus") + "Add source</div>";
+  }
+  // a Broadlink remote: which learned device, and its code for each key
+  irHtml(rem, key) {
+    const r = this.stepOpts(rem.e, "cmd"), opts = r.opts.filter((o) => o.d && o.c), hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>";
+    if (r.loading) return hint("Reading " + esc(this.name(rem.e)) + "\u2019s learned codes\u2026");
+    if (!opts.length && !rem.dev) return hint("No learned codes found on " + esc(this.name(rem.e)) + ". Learn them in Home Assistant first, then open Setup again.");
+    const sel = (inKey, list, cur, ph, label, extra) => '<select class="inp sel opts" aria-label="' + esc(label) + '" data-in="' + inKey + '" data-v="' + key + '"' + (extra || "") + '><option value="">' + ph + "</option>" + (cur && list.indexOf(cur) < 0 ? '<option selected value="' + esc(cur) + '">' + esc(cur) + " (not in the list now)</option>" : "") + list.map((x) => '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>";
+    const devs = opts.map((o) => o.d).filter((x, n, a) => a.indexOf(x) === n);
+    let h = '<div class="lbl">Which device?</div><div class="stp">' + sel("irdev", devs, rem.dev || "", "Choose device\u2026", "Which device") + "</div>";
+    if (!rem.dev) return h + hint("Pick the device you learned, so the arrows, OK and the other buttons know which codes to send.");
+    const cmds = opts.filter((o) => o.d === rem.dev).map((o) => o.c), keys = rem.keys || {};
+    h += '<div class="lbl">Code for each button</div>';
+    IR_KEYS.forEach((k) => (h += '<div class="stp"><span style="flex:0 0 96px;font-size:14px">' + k[1] + "</span>" + sel("irkey", cmds, keys[k[0]] || "", "Choose code\u2026", k[1], ' data-k="' + k[0] + '"') + "</div>"));
+    return h;
   }
   stepHtml(st, key) {
     const T = [["on", "Turn on"], ["input", "Switch input"], ["app", "Open app"], ["cmd", "Remote command"], ["vol", "Volume"], ["scene", "Run scene / script"], ["wait", "Wait"], ["press", "Press button"]];
@@ -4677,7 +4722,7 @@ class Ar4cDash extends HTMLElement {
       case "p-sw": this.pickSw = v === "1"; this.pickQ = ""; break;
       case "p-add": if (this.pick.indexOf("w:") === 0) {
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), f = w[3];
-        if (f === "remote") sc.remote = { e, kind: (sc.remote && sc.remote.kind) || "appletv" };
+        if (f === "remote") sc.remote = { e, kind: this.plat(e) === "broadlink" ? "ir" : (sc.remote && sc.remote.kind) || "appletv" };
         else if (f === "player" || f === "volume") sc[f] = e;
         else if (/^c\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.chk = e; }
         else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { delete st.v; delete st.via; delete st.label; delete st._typed; } st.e = e; }
