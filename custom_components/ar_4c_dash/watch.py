@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
+from . import step_options
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -89,28 +91,82 @@ async def _send(hass: Any, e: str, v: str) -> None:
     device/command for a Broadlink, otherwise remote.send_command."""
     if _dom(e) == "media_player":
         await _call(hass, "androidtv", "adb_command", {"entity_id": e, "command": v})
-    elif "/" in v and _platform(hass, e) == "broadlink":
-        dev, cmd = v.split("/", 1)
-        await _call(hass, "remote", "send_command", {"entity_id": e, "device": dev, "command": cmd})
+    elif _platform(hass, e) == "broadlink":
+        if "/" in v and not v.startswith("b64:"):
+            dev, cmd = v.split("/", 1)
+            await _broadlink_send(hass, e, cmd, dev)
+        else:
+            await _broadlink_send(hass, e, v)
     else:
         await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
 
 
+async def _broadlink_send(hass: Any, e: str, cmd: str, dev: str | None = None) -> None:
+    """Send a learned code. Home Assistant silently drops it while the Broadlink's
+    remote entity is off or offline, so it is switched on first, or we say why."""
+    st = hass.states.get(e)
+    if st is None or st.state == "unavailable":
+        raise ValueError(_name(hass, e) + " is offline in Home Assistant")
+    if st.state == "off":
+        await _call(hass, "remote", "turn_on", {"entity_id": e})
+    data = {"entity_id": e, "command": cmd}
+    if dev:
+        data["device"] = dev
+    await _call(hass, "remote", "send_command", data)
+
+
+#: the usual names of each key's learned code (the same list as IR_KEYS in ar-4c-dash.js)
+IR_NAMES: dict[str, tuple[str, ...]] = {
+    "up": ("up",), "down": ("down",), "left": ("left",), "right": ("right",),
+    "ok": ("ok", "enter", "select", "okenter", "enterok", "okselect", "selectok", "center", "centre", "confirm"),
+    "back": ("back", "return", "goback"), "home": ("home", "smarthub"), "menu": ("menu", "mainmenu"),
+    "rew": ("rewind", "rew", "fastrewind", "reverse"), "play": ("playpause", "pauseplay", "play"),
+    "ff": ("fastforward", "ff", "forward", "fwd", "fastfwd"),
+}
+
+
+def _ir_match(cmds: list[str], k: str) -> str | None:
+    """The learned code that goes with a key, by name (irMatch in ar-4c-dash.js)."""
+
+    def flat(x: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", x.lower())
+
+    def bare(x: str) -> str:
+        x = re.sub(r"^(key|btn|button|cursor|arrow|dpad|nav)+(?=.)", "", flat(x))
+        return re.sub(r"(.)(key|btn|button|arrow)$", r"\1", x)
+
+    for f in (flat, bare):
+        for n in IR_NAMES[k]:
+            for c in cmds:
+                if f(c) == n:
+                    return c
+    return None
+
+
 async def _broadlink_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
     """A remote key on a Broadlink. Its codes are kept per learned device, so the
-    device ("dev") always goes with the command chosen for the key."""
+    device ("dev") always goes with the command chosen for the key. What wasn't
+    chosen in Setup is worked out: the only learned device, the code by its name."""
     if k not in KEY_NAMES:
         return
     keys = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
     cmd, dev = keys.get(k), rem.get("dev")
     if isinstance(cmd, str) and cmd.startswith("b64:"):
-        await _call(hass, "remote", "send_command", {"entity_id": e, "command": cmd})
+        await _broadlink_send(hass, e, cmd)
         return
-    if not dev:
-        raise ValueError("Choose the learned device in Setup › Watch sources › Remote")
+    if not dev or not cmd:
+        codes = await step_options.broadlink_codes(hass, e)
+        if not dev:
+            devs = {c["d"] for c in codes}
+            if not devs:
+                raise ValueError("No learned codes found on " + _name(hass, e))
+            if len(devs) > 1:
+                raise ValueError("Choose the learned device in Setup › Watch sources › Remote")
+            dev = devs.pop()
+        cmd = cmd or _ir_match([c["c"] for c in codes if c["d"] == dev], k)
     if not cmd:
         raise ValueError(f"No code chosen for {KEY_NAMES[k]}. Pick one in Setup.")
-    await _call(hass, "remote", "send_command", {"entity_id": e, "device": dev, "command": cmd})
+    await _broadlink_send(hass, e, cmd, dev)
 
 
 async def _press(hass: Any, e: str) -> None:
@@ -138,11 +194,11 @@ def step_label(hass: Any, st: dict[str, Any]) -> list[str]:
     if t == "press":
         return ["Pressing " + n, ""]
     if t == "input":
-        return ["Switching to " + str(v or n or "?"), n if v else ""]
+        return ["Switching to " + str(st.get("label") or v or n or "?"), n if v else ""]
     if t == "source":
         return ["Source " + str(v or n or "?"), n if v else ""]
     if t == "app":
-        return ["Opening " + str(v or n or "?"), n if v else ""]
+        return ["Opening " + str(st.get("label") or v or n or "?"), n if v else ""]
     if t == "scene":
         return ["Running " + n, ""]
     if t == "wait":
@@ -187,7 +243,7 @@ async def run_step(hass: Any, st: dict[str, Any]) -> str:
     if t == "on" and d == "remote":
         if isinstance(v, str) and v:
             # an IR / RF remote: send its power command (we can't know whether the TV is on)
-            await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
+            await _send(hass, e, v)
             return "done"
         if cur is not None and cur.state not in OFF_STATES:
             return "skip"
@@ -203,7 +259,7 @@ async def run_step(hass: Any, st: dict[str, Any]) -> str:
                 return "skip"
             await _call(hass, "remote", "turn_on", {"entity_id": e, "activity": v})
             return "done"
-        await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
+        await _send(hass, e, v)
         return "done"
     if t == "on":
         if not e:
@@ -248,15 +304,7 @@ async def run_step(hass: Any, st: dict[str, Any]) -> str:
     if t == "cmd":
         if not e or not v:
             raise ValueError("no remote / command picked")
-        if d == "media_player":
-            # ADB (androidtv): the command is an adb shell command, e.g. input keyevent 3
-            await _call(hass, "androidtv", "adb_command", {"entity_id": e, "command": v})
-            return "done"
-        if "/" in v and _platform(hass, e) == "broadlink":
-            dev, cmd = v.split("/", 1)
-            await _call(hass, "remote", "send_command", {"entity_id": e, "device": dev, "command": cmd})
-            return "done"
-        await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
+        await _send(hass, e, v)
         return "done"
     if t == "vol":
         if not e:
@@ -481,6 +529,8 @@ async def _power_step(hass: Any, st: dict[str, Any]) -> str:
         return "done"
     if cur is not None and cur.state in OFF_STATES:
         return "skip"
+    if _dom(e) == "remote" and _platform(hass, e) == "broadlink":
+        return "skip"  # the blaster itself stays on: off, it ignores every code, in every room
     await _call(hass, "homeassistant", "turn_off", {"entity_id": e})
     return "done"
 

@@ -115,7 +115,7 @@ def _input_selects(hass: HomeAssistant, e: str) -> list[str]:
     return out
 
 
-async def _broadlink_codes(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
+async def broadlink_codes(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
     ent = er.async_get(hass).async_get(e)
     if ent is None or not ent.unique_id:
         return []
@@ -147,12 +147,14 @@ async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
     plat = platform(hass, e)
     name = (attrs.get("friendly_name") if st else None) or e
 
+    if d == "remote" and plat == "broadlink":
+        # every step type: an input or app on an IR TV is one of its learned codes
+        codes = await broadlink_codes(hass, e)
+        return {"opts": codes, "note": "Codes learned on " + name if codes else name + " has no learned codes yet: learn them first, or type one.", "live": True}
+
     if kind == "cmd":
         if d == "media_player" and plat == "androidtv":
             return {"opts": [{"v": v, "l": l} for v, l in ADB_CMDS], "note": "Android keys, sent over ADB", "live": True}
-        if d == "remote" and plat == "broadlink":
-            codes = await _broadlink_codes(hass, e)
-            return {"opts": codes, "note": "Codes learned on " + name if codes else name + " has no learned codes yet: learn them first, or type one.", "live": True}
         if d == "remote" and plat in REMOTE_KEYS:
             return {"opts": [{"v": v, "l": l} for v, l in REMOTE_KEYS[plat]], "note": "", "live": True}
         return {"opts": [], "note": name + " doesn't list its commands: type one.", "live": True}

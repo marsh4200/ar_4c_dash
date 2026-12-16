@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.7.15";
+const VERSION = "1.7.16";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -1214,6 +1214,7 @@ class Ar4cDash extends HTMLElement {
     this.shadowRoot.addEventListener("input", (ev) => {
       const t = ev.target, k = t.getAttribute && t.getAttribute("data-in");
       if (k && k.indexOf("r-") === 0) { this.rtInput(k, t); return; }
+      if (k === "accu") { this.accU = t.value; this._render(true); return; }
       if (k === "so-preset" && this.draft && this.draft.solar) { this.draft.solar.preset = t.value; this.dirty = true; this._render(true); return; }
       if (k === "brandfile") { this._upFor = { kind: "brand" }; this.logoFile(t.files && t.files[0]); t.value = ""; return; }
       if (k === "logofile") { this._upFor = { kind: "logo" }; this.logoFile(t.files && t.files[0]); t.value = ""; return; }
@@ -2605,9 +2606,9 @@ class Ar4cDash extends HTMLElement {
     const n = st.e ? this.name(st.e) : "", v = st.v ? String(st.v) : "", btn = /^(input_)?button\./.test(st.e || "");
     if (st.t === "on") return [(btn ? "Pressing " : "Turning on ") + n, ""];
     if (st.t === "press") return ["Pressing " + n, ""];
-    if (st.t === "input") return ["Switching to " + (v || n), v ? n : ""];
+    if (st.t === "input") return ["Switching to " + (st.label || v || n), v ? n : ""];
     if (st.t === "source") return ["Source " + (v || n), v ? n : ""];
-    if (st.t === "app") return ["Opening " + (v || n), v ? n : ""];
+    if (st.t === "app") return ["Opening " + (st.label || v || n), v ? n : ""];
     if (st.t === "scene") return ["Running " + n, ""];
     if (st.t === "wait") return ["Waiting " + (st.s || 0) + " s", ""];
     if (st.t === "cmd") return ["Sending " + v, n];
@@ -2650,13 +2651,13 @@ class Ar4cDash extends HTMLElement {
     return '<div class="scroll">' + h + "</div>";
   }
   watchCmd(kind, v) {
-    const room = this.wTarget(this.wv && this.wv.src).room;
-    if (kind === "key") this._hass.callWS({ type: "ar_4c_dash/watch", action: "key", room, k: v, home: this.homeId() }).catch((er) => {
+    const tg = this.wTarget(this.wv && this.wv.src), room = tg.room, src = tg.src || undefined; // src: after a restart Home Assistant no longer knows what's on
+    if (kind === "key") this._hass.callWS({ type: "ar_4c_dash/watch", action: "key", room, src, k: v, home: this.homeId() }).catch((er) => {
       // a Broadlink says why a key wasn't sent (no code chosen, not learned, offline)
       const s = this.srcOf(this.wv && this.wv.src);
       if (s && s.remote && this.plat(s.remote.e) === "broadlink") this._toast((er && er.message) || "That didn't work");
     });
-    else if (kind === "vol") this._hass.callWS({ type: "ar_4c_dash/watch", action: "vol", room, d: Number(v), home: this.homeId() }).catch(() => {});
+    else if (kind === "vol") this._hass.callWS({ type: "ar_4c_dash/watch", action: "vol", room, src, d: Number(v), home: this.homeId() }).catch(() => {});
   }
   pSecurity() {
     let h = "";
@@ -3738,9 +3739,9 @@ class Ar4cDash extends HTMLElement {
         (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k) + (st.t === "press" ? this.exitWhenHtml(st, key + ":x" + k) : "")));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-addx" data-v="' + key + '">' + line("plus") + "Add leaving step</div>";
         const one = (label, f, val, extra) => '<div class="lbl">' + label + '</div><div class="wrapc" style="justify-content:flex-start">' + (val ? '<div class="chip" data-act="w-clr" data-v="' + key + ":" + f + '">' + esc(this.name(val)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + ":" + f + '">' + line("plus") + "Choose</div>") + (extra || "") + "</div>";
-        const kind = (sc.remote && sc.remote.kind) || "appletv";
+        const bl = !!(sc.remote && sc.remote.e && this.plat(sc.remote.e) === "broadlink"), kind = bl ? "ir" : (sc.remote && sc.remote.kind) || "appletv"; // a Broadlink is always IR
         h += one("Remote", "remote", sc.remote && sc.remote.e, sc.remote && sc.remote.e ? '<select class="inp sel" data-in="rkind" data-v="' + key + '">' + [["appletv", "Apple TV"], ["androidtv", "Android TV"], ["roku", "Roku"], ["ir", "IR / other"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === kind ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" : "");
-        if (sc.remote && sc.remote.e && kind === "ir" && this.plat(sc.remote.e) === "broadlink") h += this.irHtml(sc.remote, key);
+        if (bl) h += this.irHtml(sc.remote, key);
         h += one("Player (play / pause)", "player", sc.player);
         h += one("Volume", "volume", sc.volume);
         h += '<div class="wrapc" style="justify-content:flex-start;margin-top:6px"><div class="chip" data-act="w-del" data-v="' + key + '" style="color:#ff9a8a">' + (this.wDelArm === key ? "Tap again to delete" : "Delete source") + "</div></div></div>";
@@ -3749,18 +3750,20 @@ class Ar4cDash extends HTMLElement {
     });
     return h + '<div class="chip" style="border-style:dashed;align-self:flex-start;margin-top:4px" data-act="w-add" data-v="' + i + '">' + line("plus") + "Add source</div>";
   }
-  // a Broadlink remote: which learned device, and its code for each key
+  // a Broadlink remote: which learned device, and its code for each key. What isn't
+  // chosen is worked out when a button is pressed (watch.py), and shown here as Automatic
   irHtml(rem, key) {
     const r = this.stepOpts(rem.e, "cmd"), opts = r.opts.filter((o) => o.d && o.c), hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>";
-    if (r.loading) return hint("Reading " + esc(this.name(rem.e)) + "\u2019s learned codes\u2026");
-    if (!opts.length && !rem.dev) return hint("No learned codes found on " + esc(this.name(rem.e)) + ". Learn them in Home Assistant first, then open Setup again.");
-    const sel = (inKey, list, cur, ph, label, extra) => '<select class="inp sel opts" aria-label="' + esc(label) + '" data-in="' + inKey + '" data-v="' + key + '"' + (extra || "") + '><option value="">' + ph + "</option>" + (cur && list.indexOf(cur) < 0 ? '<option selected value="' + esc(cur) + '">' + esc(cur) + " (not in the list now)</option>" : "") + list.map((x) => '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>";
-    const devs = opts.map((o) => o.d).filter((x, n, a) => a.indexOf(x) === n);
-    let h = '<div class="lbl">Which device?</div><div class="stp">' + sel("irdev", devs, rem.dev || "", "Choose device\u2026", "Which device") + "</div>";
-    if (!rem.dev) return h + hint("Pick the device you learned, so the arrows, OK and the other buttons know which codes to send.");
-    const cmds = opts.filter((o) => o.d === rem.dev).map((o) => o.c), keys = rem.keys || {};
+    if (r.loading) return hint("Reading " + esc(this.name(rem.e)) + "’s learned codes…");
+    const again = '<div class="chip" style="align-self:flex-start" data-act="ir-again" data-v="' + esc(rem.e) + '">Read codes again</div>';
+    if (!opts.length && !rem.dev) return hint("No learned codes found on " + esc(this.name(rem.e)) + ". Learn them in Home Assistant first. New codes can take 15 seconds to show here.") + again;
+    const sel = (inKey, list, cur, ph, label, extra) => '<select class="inp sel opts" aria-label="' + esc(label) + '" data-in="' + inKey + '" data-v="' + key + '"' + (extra || "") + '><option value="">' + esc(ph) + "</option>" + (cur && list.indexOf(cur) < 0 ? '<option selected value="' + esc(cur) + '">' + esc(cur) + " (not in the list now)</option>" : "") + list.map((x) => '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>";
+    const devs = opts.map((o) => o.d).filter((x, n, a) => a.indexOf(x) === n), dev = rem.dev || (devs.length === 1 ? devs[0] : "");
+    let h = '<div class="lbl">Which device?</div><div class="stp">' + sel("irdev", devs, rem.dev || "", dev && !rem.dev ? "Automatic: " + dev : "Choose device…", "Which device") + "</div>" + again;
+    if (!dev) return h + hint("Pick the device you learned, so the arrows, OK and the other buttons know which codes to send.");
+    const cmds = opts.filter((o) => o.d === dev).map((o) => o.c), keys = rem.keys || {}, auto = irMatch(cmds);
     h += '<div class="lbl">Code for each button</div>';
-    IR_KEYS.forEach((k) => (h += '<div class="stp"><span style="flex:0 0 96px;font-size:14px">' + k[1] + "</span>" + sel("irkey", cmds, keys[k[0]] || "", "Choose code\u2026", k[1], ' data-k="' + k[0] + '"') + "</div>"));
+    IR_KEYS.forEach((k) => (h += '<div class="stp"><span style="flex:0 0 96px;font-size:14px">' + k[1] + "</span>" + sel("irkey", cmds, keys[k[0]] || "", auto[k[0]] ? "Automatic: " + auto[k[0]] : "Choose code…", k[1], ' data-k="' + k[0] + '"') + "</div>"));
     return h;
   }
   stepHtml(st, key) {
@@ -4135,20 +4138,25 @@ class Ar4cDash extends HTMLElement {
     h += '<div class="chip" style="border-style:dashed;margin-top:10px;align-self:flex-start" data-act="r-hadd">' + line("plus") + "Add a home</div>";
     return h;
   }
-  // Setup: who sees Timers and Scenes (admins always do). Saves straight away.
+  // Setup: who sees Timers and Scenes (admins always do): pick a person, then
+  // what they see. Saves straight away.
   accessHtml() {
-    const us = (this.haUsers || []).filter((u) => !u.admin), hf = (this.all && this.all.hideFrom) || {};
-    let h = '<div class="lbl" style="padding:18px 4px 2px">Who sees Timers &amp; Scenes</div><div class="hint" style="text-align:left;padding:2px 4px 6px">Tap to keep someone (the kids, a guest) out. The buttons are gone on their phone; everyone else still has them. Admins always see both. Saves straight away.</div>';
-    if (!this.haUsers) return h;
-    if (!us.length) return h + '<div class="hint" style="text-align:left;padding:0 4px">Everyone who logs in is an admin. Give each kid their own login that isn\u2019t an administrator (Home Assistant \u203a Settings \u203a People), then choose here.</div>';
-    h += '<div class="card" style="background:transparent;padding:4px 12px;gap:0">';
-    us.forEach((u) => {
-      h += '<div class="accp"><b>' + esc(u.name) + "</b>" + [["timers", "Timers"], ["scenes", "Scenes"]].map((k) => {
-        const no = list(hf[k[0]]).indexOf(u.id) >= 0;
-        return '<div class="chip' + (no ? " no" : " on") + '" data-act="r-acc" data-v="' + k[0] + '" data-e="' + esc(u.id) + '">' + line(no ? "x" : "check") + k[1] + "</div>";
-      }).join("") + "</div>";
-    });
-    return h + "</div>";
+    const all = this.haUsers, hf = (this.all && this.all.hideFrom) || {}, hint = (x) => '<div class="hint" style="text-align:left;padding:6px 4px 0">' + x + "</div>";
+    const K = [["timers", "Timers"], ["scenes", "Scenes"]], kept = (u, k) => list(hf[k]).indexOf(u.id) >= 0;
+    let h = '<div class="lbl" style="padding:18px 4px 2px">Who sees Timers &amp; Scenes</div><div class="hint" style="text-align:left;padding:2px 4px 6px">Everyone does, until you keep someone (the kids, a guest) out. Choose a person, then tap what to hide or show. Saves straight away.</div>';
+    if (!all) return h + hint("Reading the people who log in…");
+    if (!all.length) return h + hint("Couldn’t read the people who log in. Close Setup and open it again.");
+    const us = all.filter((u) => !u.admin), ad = all.filter((u) => u.admin), me = us.filter((u) => u.id === this.accU)[0];
+    const sees = (u) => { const s = K.filter((k) => !kept(u, k[0])).map((k) => k[1]); return s.length === 2 ? "sees both" : s.length ? "sees " + s[0] + " only" : "sees neither"; };
+    h += '<select class="inp sel" style="width:100%" aria-label="Choose a person" data-in="accu"><option value="">Choose a person…</option>' +
+      us.map((u) => '<option value="' + esc(u.id) + '"' + (u === me ? " selected" : "") + ">" + esc(u.name) + " · " + sees(u) + "</option>").join("") +
+      (ad.length ? '<optgroup label="Admins always see both">' + ad.map((u) => "<option disabled>" + esc(u.name) + "</option>").join("") + "</optgroup>" : "") + "</select>";
+    if (!us.length) return h + hint("Everyone who logs in is an admin, and admins always see both. Give each kid their own login that isn’t an administrator (Home Assistant › Settings › People), then choose them here.");
+    if (me) h += '<div class="card" style="background:transparent;padding:4px 12px;gap:0;margin-top:8px"><div class="accp"><b>' + esc(me.name) + "</b>" + K.map((k) => {
+      const no = kept(me, k[0]);
+      return '<div class="chip' + (no ? " no" : " on") + '" data-act="r-acc" data-v="' + k[0] + '" data-e="' + esc(me.id) + '">' + line(no ? "x" : "check") + k[1] + "</div>";
+    }).join("") + "</div></div>";
+    return h;
   }
   homesOp(msg, done) {
     this._hass.callWS(Object.assign({ type: "ar_4c_dash/homes" }, msg)).then((res) => {
@@ -4860,9 +4868,10 @@ class Ar4cDash extends HTMLElement {
       case "woff": { const s0 = this.srcOf(this.wv.src); this._hass.callWS({ type: "ar_4c_dash/watch", action: "off", room: this.wTarget(this.wv.src).room, home: this.homeId() }).catch(() => {}); this.wv.view = null; this.wv.src = null; this._toast(((s0 && s0.name) || "TV") + " off"); this.page = "home"; break; }
       case "wkey": this.watchCmd("key", v); return;
       case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, home: this.homeId() }).catch(() => {}); this._toast("Mute"); return;
-      case "stab": this.setTab = v; if (v === "setup") this.draftStart(); break;
+      case "stab": this.setTab = v; if (v === "setup") { this._sopt = null; this.haUsers = null; this._usersAsked = false; this.draftStart(); } break;
+      case "ir-again": if (this._sopt) delete this._sopt["cmd|" + v]; break;
       case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); return;
-      case "setup": this._sopt = null; this.sheet = "settings"; this._sheetIn = true; this.setOpen = true; this.setTab = "setup"; this.draftStart(); break;
+      case "setup": this._sopt = null; this.haUsers = null; this._usersAsked = false; this.sheet = "settings"; this._sheetIn = true; this.setOpen = true; this.setTab = "setup"; this.draftStart(); break;
       case "s-open": this.sOpen = this.sOpen === Number(v) ? null : Number(v); this.delArm = null; break;
       case "s-add": this.draft.rooms.push({ name: "Room " + (this.draft.rooms.length + 1), lights: [], climate: [], music: [], watch: [], shades: [], scenes: [] }); this.sOpen = this.draft.rooms.length - 1; this.dirty = true; break;
       case "s-del": { const i = Number(v); if (this.delArm !== i) { this.delArm = i; break; } this.draft.rooms.splice(i, 1); this.delArm = null; this.sOpen = null; this.dirty = true; break; }

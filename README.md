@@ -44,7 +44,7 @@ They are ordinary Home Assistant automations and scenes, so they also show in Se
 
 Coming from **Auto & Scenes**: its timers and scenes show in the first home here. Remove the Auto & Scenes integration (Settings › Devices & services) so there is one place; what it made keeps working.
 
-**Keeping them from the kids:** Gear › Setup › **Who sees Timers & Scenes** lists everyone who logs in and isn't an admin. Switch Timers and / or Scenes off for someone and they don't see them at all; everyone else still does. Each kid needs their own Home Assistant login that isn't an administrator.
+**Keeping them from the kids:** Gear › Setup › **Who sees Timers & Scenes** is a drop-down of everyone who logs in (admins are listed, but always see both). Choose a person, switch Timers and / or Scenes off for them and they don't see them at all; everyone else still does. Each kid needs their own Home Assistant login that isn't an administrator.
 
 ## More than one home
 
@@ -75,6 +75,7 @@ Icons are the same on every phone. Look and background are saved with each perso
 
 ## Changes
 
+- **1.7.16**: **Learned Broadlink codes now send from the Watch page.** A Broadlink whose remote entity is off ignored every code without saying so: the dash switches it on first, and TV off no longer switches it off. If it's offline, the phone says so. Codes picked in Switch input / Open app steps are sent with their learned device. Buttons you didn't set in Setup find their code by name, and Setup has **Read codes again**. **Who sees Timers & Scenes** is a drop-down. Restart Home Assistant after updating.
 - **1.7.15**: **Move lights.** Lights › Rename: hold a light (or its grip) and drag it up or down, rename what you like, then Done. Every phone shows the new order; Whole House keeps each room's lights under its room. Outside Rename, holding a light still opens its colours. **Utilities only on Whole House**: the button is out of the rooms (Setup › Utilities › Show in every room puts it back; without a Whole House room it shows everywhere, as before). **No Room Off on Whole House.** **Who sees Timers & Scenes** (Setup, admins): keep Timers and / or Scenes from chosen people, e.g. the kids; the buttons and scene chips are gone on their phone and Home Assistant refuses them there too. Restart Home Assistant after updating.
 - **1.7.14**: **Broadlink remotes work on the Watch page.** With a Broadlink as a source's remote (IR / other), Setup now asks which learned device it controls and which learned code goes with each button (matched by name, change any that are wrong). If a button can't be sent, the phone says why.
 - **1.6.27**: When an RTSP camera's live video can't start, the message now says exactly why, and the picture refreshes about once a second meanwhile.
