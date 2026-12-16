@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.7.20";
+const VERSION = "1.7.22";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -289,14 +289,16 @@ const TIMER_SVC = { light: ["turn_on", "turn_off"], switch: ["turn_on", "turn_of
 const DAYS = [["mon", "M", "Mon"], ["tue", "T", "Tue"], ["wed", "W", "Wed"], ["thu", "T", "Thu"], ["fri", "F", "Fri"], ["sat", "S", "Sat"], ["sun", "S", "Sun"]];
 const SCENE_ICONS = ["sparkle", "moon", "sunrise", "sun", "movie", "dinner", "coffee", "relax", "read", "candle", "heart", "party", "guests", "music", "bath", "workout", "leaf", "pool", "away", "home"];
 // pictures for scenes that come with the dash: key, name, the colour that goes with it
+// (SCENE_NEW are photographs and interior light; the 12 that came first are still there)
+const SCENE_NEW = [["cove", "Warm glow", "255,196,130"], ["slats", "Walnut", "255,160,96"], ["rings", "Chandelier", "240,200,140"], ["stairs", "Lit steps", "245,200,150"], ["blinds", "Morning light", "245,180,130"], ["jetty", "Jetty", "255,160,130"], ["waves", "Waves", "130,200,245"], ["fern", "Fern", "130,205,140"], ["peak", "First light", "255,190,120"], ["night-peak", "Night peak", "160,190,225"], ["canyon", "Canyon", "255,150,100"], ["mist", "Mist", "205,205,140"], ["deck", "Deck", "150,185,235"], ["sand", "Sand", "225,195,155"], ["dahlia", "Dahlia", "245,140,200"]];
 const SCENE_PICS = [["stars", "Starry night", "168,144,255"], ["sky-moon", "Moonlight", "130,170,255"], ["sky-dawn", "Dawn", "240,160,180"], ["city-night", "City lights", "243,200,130"], ["sunset-sea", "Sunset", "255,160,100"], ["forest-mist", "Forest", "150,200,160"], ["villa", "Villa", "243,211,154"], ["aurora", "Aurora", "100,220,200"], ["sky-golden", "Golden hour", "255,196,120"], ["lounge", "Lounge", "240,170,110"], ["cape", "Cape", "190,150,230"], ["dunes", "Dunes", "235,160,110"]];
 // a scene with no picture chosen gets one that fits its name or icon
-const SCENE_GUESS = [[/night|sleep|bed/, "moon", "stars"], [/morning|wake|sunrise/, "sunrise", "sky-dawn"], [/movie|cinema|tv|film|watch/, "movie", "city-night"], [/dinner|dine|eat|lunch|breakfast/, "dinner", "sunset-sea"], [/relax|chill|calm/, "relax", "forest-mist"], [/read/, "read", "sky-moon"], [/party/, "party", "aurora"], [/away|leave|holiday/, "away", "villa"], [/romant|candle/, "candle", "lounge"], [/evening/, "candle", "dunes"], [/bright|day|all on/, "sun", "sky-golden"], [/pool|swim/, "pool", "cape"], [/home|welcome|arrive/, "home", "villa"]];
-const ICON_PIC = { moon: "stars", sunrise: "sky-dawn", sun: "sky-golden", movie: "city-night", dinner: "sunset-sea", coffee: "sky-dawn", relax: "forest-mist", read: "sky-moon", candle: "lounge", heart: "lounge", party: "aurora", guests: "dunes", music: "aurora", bath: "cape", workout: "sky-golden", leaf: "forest-mist", pool: "cape", away: "villa", home: "villa", sparkle: "villa" };
+const SCENE_GUESS = [[/movie|cinema|\btv\b|film|watch/, "movie", "slats"], [/dinner|dine|\beat|lunch|breakfast/, "dinner", "rings"], [/party|guests/, "party", "dahlia"], [/romant|candle/, "candle", "cove"], [/sleep|\bbed/, "moon", "mist"], [/night/, "moon", "night-peak"], [/morning|wake|sunrise/, "sunrise", "blinds"], [/bath|\bspa\b/, "bath", "fern"], [/relax|chill|calm/, "relax", "waves"], [/\bread/, "read", "cove"], [/away|leave|holiday/, "away", "sand"], [/evening|sunset/, "candle", "jetty"], [/bright|\bday|all on/, "sun", "peak"], [/pool|swim/, "pool", "deck"], [/home|welcome|arrive/, "home", "stairs"]];
+const ICON_PIC = { moon: "night-peak", sunrise: "blinds", sun: "peak", movie: "slats", dinner: "rings", coffee: "blinds", relax: "waves", read: "cove", candle: "cove", heart: "dahlia", party: "dahlia", guests: "rings", music: "canyon", bath: "fern", workout: "peak", leaf: "fern", pool: "deck", away: "sand", home: "stairs", sparkle: "cove" };
 // what each idea fills in: name, icon, picture, and how it sets the devices
-const SCENE_IDEAS = [["Movie night", "movie", "city-night", "movie"], ["Good morning", "sunrise", "sky-dawn", "morning"], ["Dinner", "dinner", "sunset-sea", "dinner"], ["Good night", "moon", "stars", "night"], ["Away", "away", "villa", "away"], ["Romantic", "candle", "lounge", "romantic"]];
+const SCENE_IDEAS = [["Movie night", "movie", "slats", "movie"], ["Good morning", "sunrise", "blinds", "morning"], ["Dinner", "dinner", "rings", "dinner"], ["Good night", "moon", "night-peak", "night"], ["Away", "away", "sand", "away"], ["Romantic", "candle", "cove", "romantic"]];
 const scenePicSrc = (v) => (typeof v === "string" && v.indexOf("pic:") === 0 ? BASE + "/backgrounds/scenes/" + v.slice(4) + ".jpg?v=" + VERSION : v || "");
-const scenePicCol = (v) => { const p = SCENE_PICS.filter((x) => "pic:" + x[0] === v)[0]; return p ? p[2] : "243,211,154"; };
+const scenePicCol = (v) => { const p = SCENE_NEW.concat(SCENE_PICS).filter((x) => "pic:" + x[0] === v)[0]; return p ? p[2] : "243,211,154"; };
 const newEv = (o, w, at) => ({ o, w, at: at || "07:00", off: 0, days: [] });
 const ids = (v) => (Array.isArray(v) ? v : v ? [v] : []);
 const hhmmss = (min) => { const a = Math.abs(Math.round(min)); return (min < 0 ? "-" : "") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0") + ":00"; };
@@ -489,6 +491,14 @@ const CSS = `
 .sehero .chg svg{width:14px;height:14px}
 .sehero input{width:100%;background:none;border:none;color:#fff;font:inherit;font-size:26px;padding:2px 0;outline:none;text-shadow:0 1px 10px rgba(0,0,0,.6)}
 .sehero input::placeholder{color:rgba(255,255,255,.55)}
+.sehero{height:150px}.sehero .hi u{position:absolute;right:-5px;bottom:-5px;width:24px;height:24px;border-radius:50%;background:#fff;color:#17161a;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.5)}.sehero .hi u svg{width:13px;height:13px;color:inherit}
+.sehero .chg{height:44px;padding:0 16px;background:#fff;border-color:transparent;color:#17161a;font-size:14px;font-weight:500}.sehero .chg svg{width:16px;height:16px;color:inherit}
+.seshade{position:absolute;inset:0;z-index:3;background:rgba(0,0,0,.66)}
+.seask{position:absolute;z-index:4;left:20px;right:20px;top:56px;max-width:420px;margin:0 auto;border-radius:26px;background:rgb(34,31,38);border:1px solid rgba(255,255,255,.2);padding:18px;box-shadow:0 26px 60px -12px #000}
+.seaskh{display:flex;align-items:center;gap:14px}.seaskh i{width:56px;height:56px;border-radius:16px;background:center/cover no-repeat;display:grid;place-items:center;color:#fff;flex:none}.seaskh i svg{width:24px;height:24px;color:inherit}
+.seaskh b{display:block;font-size:20px;font-weight:500}.seaskh small{font-size:14px;color:#bdb5a9}
+.seask input{width:100%;height:54px;margin:16px 0 14px;padding:0 16px;border-radius:16px;border:1.5px solid rgba(255,255,255,.4);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:19px;outline:none}.seask input:focus{border-color:rgb(var(--c))}.seask input::placeholder{color:rgba(255,255,255,.5)}
+.seaskb{display:flex;gap:10px}.seaskb div{flex:1;height:50px;border-radius:16px;border:1px solid var(--line);display:grid;place-items:center;font-size:16px;cursor:pointer}.seaskb .go{background:rgb(var(--c));border-color:transparent;color:#1c1712;font-weight:500}.seaskb .dis{opacity:.45}
 .sesum{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;min-height:26px}
 .sesum div{display:flex;align-items:center;gap:5px;font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:rgba(241,237,230,.85)}
 .sesum svg{width:13px;height:13px;color:rgb(var(--c))}
@@ -500,7 +510,7 @@ const CSS = `
 .seidea i svg{width:14px;height:14px}
 .selook{margin-top:14px;border-radius:22px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);padding:14px;animation:sepop .2s ease-out}
 .selook .lh{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 2px 10px}
-.sepg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.sepg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:16px}
 .sepg>div{position:relative;aspect-ratio:4/3;border-radius:14px;background:#222 center/cover no-repeat;cursor:pointer;overflow:hidden}
 .sepg>div::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.6))}
 .sepg>div span{position:absolute;left:8px;bottom:6px;font-size:11px;color:#fff;z-index:1}
@@ -530,6 +540,7 @@ const CSS = `
 .sermh .chev{margin-left:auto;color:var(--muted);transition:transform .2s;display:grid}
 .sermh .chev svg{width:18px;height:18px}
 .serm.open .sermh .chev{transform:rotate(180deg)}
+.tmr{--c:var(--accrgb)}.tmr .sermh{min-height:52px}.tmr .sermh b{font-size:16px}.tmr .sermh .cnt{font-size:13px}.tmrl{padding:0 14px 4px}
 .sermq{display:flex;gap:6px;padding:0 14px 6px}
 .sermq div{font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--muted)}
 .sedv{padding:10px 14px;border-top:1px solid rgba(255,255,255,.06)}
@@ -847,6 +858,10 @@ svg{flex:none}
 .chip svg[viewBox]{width:14px;height:14px}
 .ask{font-size:22px;font-weight:300;text-align:center;padding:10px 0 4px;text-wrap:balance}
 .srcs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.wrm{flex:none;border-radius:22px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);padding:14px 12px 12px}
+.wrh{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 6px 12px;margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,.12)}
+.wrh b{min-width:0;font-size:22px;line-height:1.2;font-weight:500;color:#fff;overflow-wrap:anywhere}
+.wrh small{flex:0 1 auto;min-width:0;max-width:50%;display:flex;align-items:center;gap:7px;font-size:14px;color:#8fe3bf;white-space:nowrap}.wrh small i{width:8px;height:8px;border-radius:50%;background:#5fd3a0;flex:none}
 .srcs:has(> .src:only-child){grid-template-columns:minmax(0,190px);justify-content:center}
 .src{position:relative;border-radius:20px;padding:12px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;min-width:0}
 .src .lg{height:72px}.src.bare .lg{height:88px}
@@ -1296,6 +1311,12 @@ class Ar4cDash extends HTMLElement {
     this.shadowRoot.addEventListener("focusout", () => setTimeout(() => {
       if (this._later && !this.typing() && !this.fingerDown()) { this._later = false; this._render(true); }
     }, 60));
+    // Done on the keyboard saves the scene being named
+    this.shadowRoot.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing || !ev.target.matches || !ev.target.matches('[data-in="r-snm"]')) return;
+      ev.preventDefault();
+      const b = this.shadowRoot.querySelector('.seask [data-act="r-ssave"]'); if (b) b.click();
+    });
     // hold to repeat (remote arrows, volume)
     this.shadowRoot.addEventListener("pointerdown", (ev) => {
       const b = ev.target.closest && ev.target.closest("[data-hold]");
@@ -2179,11 +2200,20 @@ class Ar4cDash extends HTMLElement {
   }
   // a light Home Assistant can't reach (unavailable, or gone)
   lightNa(e) { const s = this.st(e); return !s || s.state === "unavailable"; }
+  // switched on from the dash: always 100%, not the level it was dimmed to before it went
+  // off (its colour is kept). Lights that can't dim, and switches, are just switched on.
+  lightsOn(es) {
+    const dim = es.filter((x) => this.dimmable(x)), rest = es.filter((x) => dim.indexOf(x) < 0);
+    es.forEach((x) => this.setOpt(x, { on: true, v: 100 }));
+    if (dim.length) this.call("light", "turn_on", { entity_id: dim, brightness_pct: 100 });
+    if (rest.length) this.call("homeassistant", "turn_on", { entity_id: rest });
+  }
   toggle(e) {
     if (this.lightNa(e)) { this._toast(this.name(e) + " is unavailable"); this._render(true); return; }
     const on = !this.isOn(e);
-    this.setOpt(e, { on });
     const d = domain(e);
+    if (on && d === "light") { this.lightsOn([e]); this._render(true); return; }
+    this.setOpt(e, { on });
     if (d === "light" || d === "switch" || d === "fan" || d === "input_boolean") this.call(d, on ? "turn_on" : "turn_off", { entity_id: e });
     else this.call("homeassistant", on ? "turn_on" : "turn_off", { entity_id: e });
     this._render(true);
@@ -2687,10 +2717,13 @@ class Ar4cDash extends HTMLElement {
       h = '<div class="ask">What would you like to watch?</div>';
       let rn = null;
       r.sources.forEach((s) => {
-        if (s._rn !== rn) { h += (rn === null ? "" : "</div>") + '<div class="lgh"><div><b>' + esc(s._rn) + '</b></div></div><div class="srcs">'; rn = s._rn; }
+        if (s._rn !== rn) {
+          const a = r.sources.filter((x) => x._r === s._r && x._id === actv[this.wkey(s._r)])[0];
+          h += (rn === null ? "" : "</div></div>") + '<div class="wrm"><div class="wrh"><b>' + esc(s._rn) + "</b>" + (a ? "<small><i></i>" + esc(a.name) + "</small>" : "") + '</div><div class="srcs">'; rn = s._rn;
+        }
         h += tile(s);
       });
-      return '<div class="scroll">' + h + "</div></div>";
+      return '<div class="scroll">' + h + "</div></div></div>";
     }
     r.sources.forEach((s) => (h += tile(s)));
     return '<div class="scroll">' + h + "</div></div>";
@@ -4420,19 +4453,24 @@ class Ar4cDash extends HTMLElement {
   }
   // choose devices: this home's devices by room, tap to tick
   devPicker(sel, act) {
-    let h = "", cur = null;
-    this.rtDevs().forEach((x) => {
-      if (x.room !== cur) { cur = x.room; h += '<div class="ghd" style="padding:12px 4px 2px">' + esc(cur) + "</div>"; }
-      const on = sel.indexOf(x.e) >= 0;
-      h += '<div class="pkr' + (on ? " on" : "") + '" data-act="' + act + '" data-e="' + esc(x.e) + '">' + line(this.devCat(x.e)) + "<span>" + esc(this.name(x.e)) + '</span><i class="tick">' + (on ? line("check") : "") + "</i></div>";
+    const rooms = this.sRooms(), open = this.tdraft.open || (this.tdraft.open = { [this.room().name || ""]: true });
+    let h = "";
+    rooms.forEach((rm, ri) => {
+      const n = rm.devs.filter((e) => sel.indexOf(e) >= 0).length, op = !!open[rm.name];
+      h += '<div class="serm' + (op ? " open" : "") + '"><div class="sermh" data-act="r-tfold" data-v="' + ri + '"><b>' + esc(rm.name) + '</b><span class="cnt' + (n ? " has" : "") + '">' + (n ? n + " chosen" : rm.devs.length + (rm.devs.length === 1 ? " device" : " devices")) + '</span><span class="chev">' + line("down") + "</span></div>";
+      if (op) h += '<div class="tmrl">' + rm.devs.map((e) => {
+        const on = sel.indexOf(e) >= 0;
+        return '<div class="pkr' + (on ? " on" : "") + '" data-act="' + act + '" data-e="' + esc(e) + '">' + line(this.devCat(e)) + "<span>" + esc(this.name(e)) + '</span><i class="tick">' + (on ? line("check") : "") + "</i></div>";
+      }).join("") + "</div>";
+      h += "</div>";
     });
-    return h || '<div class="hint">No devices in this home yet.</div>';
+    return h ? '<div class="tmr">' + h + "</div>" : '<div class="hint">No devices in this home yet.</div>';
   }
   timerSheet() {
     const t = this.tdraft, lab = this.onOff(t.devs);
     let h = '<div class="lbl" style="padding:6px 4px">Name</div><input class="inp" data-in="r-tname" value="' + esc(t.name) + '" placeholder="e.g. Garden lights" maxlength="60">';
     h += '<div class="lbl" style="padding:18px 4px 6px">Devices</div>';
-    if (t.pick) h += '<div class="card" style="padding:4px 12px 10px;gap:0">' + this.devPicker(t.devs, "r-tdev") + '</div><div class="pill gold" data-act="r-tpick" style="justify-content:center;margin-top:10px">Done</div>';
+    if (t.pick) h += this.devPicker(t.devs, "r-tdev") + '<div class="pill gold" data-act="r-tpick" style="justify-content:center;margin-top:10px">Done</div>';
     else {
       h += t.devs.length ? '<div class="card" style="padding:4px 14px;gap:0">' + t.devs.map((e) => '<div class="row urow"><span class="tsv">' + line(this.devCat(e)) + '</span><span style="flex:1">' + esc(this.name(e)) + '</span><span class="tsx" data-act="r-tdev" data-e="' + esc(e) + '">' + line("x") + "</span></div>").join("") + "</div>" : "";
       h += '<div class="addb" data-act="r-tpick">' + line("plus") + (t.devs.length ? "Add or remove devices" : "Choose lights, curtains or plugs") + "</div>";
@@ -4462,7 +4500,7 @@ class Ar4cDash extends HTMLElement {
     if (g) return "pic:" + g[2];
     if (icon && ICON_PIC[icon] && icon !== "sparkle") return "pic:" + ICON_PIC[icon];
     let k = 0; for (let i = 0; i < n.length; i++) k = (k * 31 + n.charCodeAt(i)) >>> 0;
-    return "pic:" + SCENE_PICS[k % SCENE_PICS.length][0];
+    return "pic:" + SCENE_NEW[k % SCENE_NEW.length][0];
   }
   sceneTile(o) {
     return '<div class="scn" data-act="' + o.act + '" data-e="' + esc(o.e || "") + '" style="--c:' + scenePicCol(o.pic) + ";background-image:url(&quot;" + esc(scenePicSrc(o.pic)) + '&quot;)"><span class="si">' + line(LINE[o.icon] ? o.icon : "sparkle") + '</span><div><span class="sct">' + esc(o.name) + "</span>" + (o.sub ? "<small>" + esc(o.sub) + "</small>" : "") + "</div>" +
@@ -4544,14 +4582,15 @@ class Ar4cDash extends HTMLElement {
   }
   sceneSheet() {
     const s = this.sdraft, rows = s.rows, n = rows.length, c = scenePicCol(s.pic), row = (e) => rows.filter((r) => r.e === e)[0];
-    let h = '<div class="sehero" style="background-image:url(&quot;' + esc(scenePicSrc(s.pic)) + '&quot;)"><div class="hi" data-act="r-slook">' + line(LINE[s.icon] ? s.icon : "sparkle") + '</div><div class="chg" data-act="r-slook">' + line(s.look ? "check" : "pencil") + (s.look ? "Done" : "Picture &amp; icon") + '</div><input data-in="r-sname" value="' + esc(s.name) + '" placeholder="Name your scene" maxlength="60"></div>';
+    let h = '<div class="sehero" style="background-image:url(&quot;' + esc(scenePicSrc(s.pic)) + '&quot;)"><div class="hi" data-act="r-slook">' + line(LINE[s.icon] ? s.icon : "sparkle") + '<u>' + line("pencil") + '</u></div><div class="chg" data-act="r-slook">' + line(s.look ? "check" : "pencil") + (s.look ? "Done" : "Change picture") + "</div></div>";
     const sm = this.sSum(rows);
     h += '<div class="sesum">' + (sm.length ? sm.map((x) => "<div>" + line(x[0]) + esc(x[1]) + "</div>").join("") : '<div class="em">Nothing set yet</div>') + "</div>";
     if (!s.id && !s.name.trim() && !n) h += '<div class="seidea">' + SCENE_IDEAS.map((x, i) => '<div data-act="r-sidea" data-v="' + i + '"><i style="background-image:url(&quot;' + esc(scenePicSrc("pic:" + x[2])) + '&quot;)">' + line(x[1]) + "</i>" + x[0] + "</div>").join("") + "</div>";
     if (s.look) {
       h += '<div class="selook"><div class="lh">Picture</div><div class="sepg"><label>' + (s.up ? "Uploading…" : line("plus") + "Your own photo") + '<input type="file" accept="image/*" data-in="r-sfile" hidden></label>';
       if (s.pic && s.pic.indexOf("pic:") !== 0) h += '<div class="on" style="background-image:url(&quot;' + esc(s.pic) + '&quot;)"><i>' + line("check") + "</i><span>Your photo</span></div>";
-      h += SCENE_PICS.map((x) => { const on = s.pic === "pic:" + x[0]; return '<div class="' + (on ? "on" : "") + '" data-act="r-spic" data-v="' + x[0] + '" style="background-image:url(&quot;' + esc(scenePicSrc("pic:" + x[0])) + '&quot;)">' + (on ? "<i>" + line("check") + "</i>" : "") + "<span>" + x[1] + "</span></div>"; }).join("") + "</div>";
+      const tile = (x) => { const on = s.pic === "pic:" + x[0]; return '<div class="' + (on ? "on" : "") + '" data-act="r-spic" data-v="' + x[0] + '" style="background-image:url(&quot;' + esc(scenePicSrc("pic:" + x[0])) + '&quot;)">' + (on ? "<i>" + line("check") + "</i>" : "") + "<span>" + x[1] + "</span></div>"; };
+      h += SCENE_NEW.map(tile).join("") + '</div><div class="lh">Classic</div><div class="sepg">' + SCENE_PICS.map(tile).join("") + "</div>";
       h += '<div class="lh">Icon</div><div class="seig">' + SCENE_ICONS.map((k) => '<div class="' + (s.icon === k ? "on" : "") + '" data-act="r-sicon" data-v="' + k + '">' + line(k) + "</div>").join("") + "</div></div>";
     }
     h += '<div class="selbl"><span>What it sets</span>' + (n ? '<em data-act="r-sclr">Clear all</em>' : "") + "</div>";
@@ -4583,10 +4622,11 @@ class Ar4cDash extends HTMLElement {
       h += "</div>";
     });
     if (s.id) h += '<div class="sedel" data-act="r-sdelete">' + line("x") + (this.delAsk ? "Tap again to delete" : "Delete scene") + "</div>";
-    const nm = s.name.trim(), okk = nm && n;
-    const need = okk ? "" : '<div class="seneed">' + (!nm && !n ? "Give it a name and set at least one device" : !nm ? "Give it a name to save" : "Set at least one device to save") + "</div>";
+    const need = n ? "" : '<div class="seneed">Set at least one device to save</div>';
+    // Save scene: a pop-up near the top, clear of the keyboard, asks for the name
+    const ask = !s.ask ? "" : '<div class="seshade" data-act="r-sask"></div><div class="seask" role="dialog" aria-label="Name your scene"><div class="seaskh"><i style="background-image:url(&quot;' + esc(scenePicSrc(s.pic)) + '&quot;)">' + line(LINE[s.icon] ? s.icon : "sparkle") + '</i><div><b>Name your scene</b><small>' + n + (n === 1 ? " device" : " devices") + '</small></div></div><input data-in="r-snm" value="' + esc(s.name) + '" placeholder="Scene name" maxlength="60" autocomplete="off" enterkeyhint="done"><div class="seaskb"><div data-act="r-sask">Cancel</div><div class="go' + (s.name.trim() ? "" : " dis") + '" data-act="r-ssave">' + (this.busy ? "Saving…" : "Save") + "</div></div></div>";
     return '<div class="sheet sesh" style="--c:' + c + '"><div class="shh"><b>' + (s.id ? "Edit scene" : "New scene") + '</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' + h + "</div>" + need +
-      '<div class="sefoot"><div class="try' + (n ? "" : " dis") + '" data-act="r-stry">' + line("sparkle") + 'Try it</div><div class="save' + (okk ? "" : " dis") + '" data-act="r-ssave">' + line("check") + (this.busy ? "Saving…" : "Save scene") + "</div></div></div>";
+      '<div class="sefoot"><div class="try' + (n ? "" : " dis") + '" data-act="r-stry">' + line("sparkle") + 'Try it</div><div class="save' + (n ? "" : " dis") + '" data-act="r-ssave">' + line("check") + (this.busy ? "Saving…" : "Save scene") + "</div></div>" + ask + "</div>";
   }
   rng(i, k, v, min, max, unit, label) {
     return '<div class="seext"><span>' + label + '</span><input type="range" class="serng" min="' + min + '" max="' + max + '" value="' + v + '" data-in="r-srng" data-v="' + i + ":" + k + '" style="--p:' + Math.round(((v - min) / (max - min)) * 100) + '%"><b data-out="' + i + ":" + k + '">' + v + unit + "</b></div>";
@@ -4642,7 +4682,7 @@ class Ar4cDash extends HTMLElement {
     const v = t.getAttribute("data-v");
     if (k === "r-tname" && this.tdraft) this.tdraft.name = t.value;
     else if (k === "r-tat" && this.tdraft) { const ev = this.tdraft.ev[Number(v)]; if (ev && /^\d\d:\d\d/.test(t.value)) ev.at = t.value.slice(0, 5); }
-    else if (k === "r-sname" && this.sdraft) { this.sdraft.name = t.value; this._render(true); }
+    else if (k === "r-snm" && this.sdraft) { this.sdraft.name = t.value; this._render(true); }
     else if (k === "r-sfile" && this.sdraft) { this.sceneFile(t.files && t.files[0]); t.value = ""; }
     else if (k === "r-hname") (this.hName = this.hName || {})[v] = t.value;
     else if (k === "r-srng" && this.sdraft) {
@@ -4712,6 +4752,7 @@ class Ar4cDash extends HTMLElement {
         if (x.reason) { ok("Made somewhere else: change it in Home Assistant"); return; }
         this.tdraft = Object.assign(m, { id: x.id, name: x.name || "" }); this.sheet = "r-timer"; this._sheetIn = true; break;
       }
+      case "r-tfold": { const r = this.sRooms()[Number(v)], o = this.tdraft.open || (this.tdraft.open = {}); if (r) o[r.name] = !o[r.name]; break; }
       case "r-tpick": this.tdraft.pick = !this.tdraft.pick; break;
       case "r-tdev": { const d = this.tdraft.devs, j = d.indexOf(e); if (j >= 0) d.splice(j, 1); else d.push(e); break; }
       case "r-tset": { const [i, f, x] = v.split(":"), ev = this.tdraft.ev[Number(i)]; if (f === "o") ev.o = x; else ev.w = x; break; }
@@ -4743,7 +4784,7 @@ class Ar4cDash extends HTMLElement {
         return;
       // scenes
       case "r-srun": if (!e) return; this.call("scene", "turn_on", { entity_id: e }); t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 2200); this.sceneDone(); return;
-      case "r-snew": { const o = {}; o[this.room().name || ""] = true; this.sdraft = { name: "", icon: "sparkle", pic: "pic:villa", rows: [], open: o }; this.sheet = "r-scene"; this._sheetIn = true; break; }
+      case "r-snew": { const o = {}; o[this.room().name || ""] = true; this.sdraft = { name: "", icon: "sparkle", pic: "pic:cove", rows: [], open: o }; this.sheet = "r-scene"; this._sheetIn = true; break; }
       case "r-sedit": {
         const x = ((this.rt || {}).scene || [])[Number(v)]; if (!x) return;
         const d = Object.assign(parseScene(x.config), { id: x.id }), o = {};
@@ -4752,6 +4793,7 @@ class Ar4cDash extends HTMLElement {
         d.open = o; this.sdraft = d; this.sheet = "r-scene"; this._sheetIn = true; break;
       }
       case "r-sicon": this.sdraft.icon = v; break;
+      case "r-sask": this.sdraft.ask = false; break;
       case "r-slook": this.sdraft.look = !this.sdraft.look; break;
       case "r-spic": this.sdraft.pic = "pic:" + v; break;
       case "r-sfold": { const r = this.sRooms()[Number(v)]; if (r) this.sdraft.open[r.name] = !this.sdraft.open[r.name]; break; }
@@ -4789,7 +4831,7 @@ class Ar4cDash extends HTMLElement {
       case "r-soff": {
         const s = this.sdraft; s.rows = this.rtDevs().map((x) => this.sRow(x.e, "off"));
         this.sRooms().forEach((r) => (s.open[r.name] = true));
-        if (!s.name.trim()) { s.name = "Good night"; s.icon = "moon"; s.pic = "pic:stars"; }
+        if (!s.name.trim()) { s.name = "Good night"; s.icon = "moon"; s.pic = "pic:night-peak"; }
         ok("Everything set to off"); break;
       }
       case "r-sclr": this.sdraft.rows = []; break;
@@ -4803,8 +4845,13 @@ class Ar4cDash extends HTMLElement {
       case "r-ssave": {
         if (this.busy) return;
         const s0 = this.sdraft;
-        const bad = !s0.name.trim() ? "Give the scene a name" : !s0.rows.length ? "Choose at least one device" : "";
-        if (bad) return ok(bad);
+        if (!s0.rows.length) return ok("Choose at least one device");
+        // the name is asked for here, and only here (filled in when there is one already)
+        if (!s0.ask || !s0.name.trim()) {
+          s0.ask = true; this._render(true);
+          const inp = this.shadowRoot.querySelector(".seask input"); if (inp) { inp.focus(); inp.select(); }
+          return;
+        }
         this.busy = true;
         const m = { type: "ar_4c_dash/routines", op: "save", kind: "scene", home: this.homeId(), config: buildScene(s0) };
         if (s0.id) m.item_id = s0.id;
@@ -4875,7 +4922,7 @@ class Ar4cDash extends HTMLElement {
       case "close": if (this.sheet === "weather") this.wxStop(); if (this.dirty) this._toast("Setup not saved"); this.tdraft = null; this.sdraft = null; this.delAsk = false; this.sheet = null; this.draft = null; this.dirty = false; this.pick = null; break;
       case "room": this.ri = Number(v); this.P.room = this.ri; devRoomPut(this._uid(), { home: this.homeId(), room: this.ri }); this.sheet = null; this.cl = null; this._save(); this.libOpen = null; if (this.wv) this.wv.view = null; if (this.page !== "home" && this.cats().indexOf(this.page) < 0) this.page = "home"; break;
       case "roomoff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); } this._toast(room.name + ": lights off"); break;
-      case "allon": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: true, v: 100 })); if (ok.length) this.call("homeassistant", "turn_on", { entity_id: ok }); break; }
+      case "allon": { const ok = room.lights.filter((x) => !this.lightNa(x)); this.lightsOn(ok); break; }
       case "alloff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); break; }
       case "scene": {
         this.call(domain(e) === "script" ? "script" : "scene", "turn_on", { entity_id: e });
@@ -4901,8 +4948,9 @@ class Ar4cDash extends HTMLElement {
         const g = room.groups && room.groups[Number(v)]; if (!g) return;
         const on = !g.lights.some((x) => this.isOn(x));
         const ok = g.lights.filter((x) => !this.lightNa(x));
-        ok.forEach((x) => this.setOpt(x, on ? { on: true, v: 100 } : { on: false }));
-        if (ok.length) this.call("homeassistant", on ? "turn_on" : "turn_off", { entity_id: ok });
+        if (on) { this.lightsOn(ok); break; }
+        ok.forEach((x) => this.setOpt(x, { on: false }));
+        if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok });
         break;
       }
       case "ren": this.ren = true; this.renDraft = {}; this.ordDraft = null; break;
