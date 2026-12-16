@@ -88,27 +88,31 @@ def _dom(e: str | None) -> str:
 
 async def _send(hass: Any, e: str, v: str) -> None:
     """A command picked for a device: ADB shell command for an ADB media player,
-    device/command for a Broadlink, otherwise remote.send_command."""
+    device/command for a learned IR code, otherwise remote.send_command."""
     if _dom(e) == "media_player":
         await _call(hass, "androidtv", "adb_command", {"entity_id": e, "command": v})
-    elif _platform(hass, e) == "broadlink":
-        if "/" in v and not v.startswith("b64:"):
+        return
+    if "/" in v:
+        hit = next((c for c in await step_options.learned_codes(hass, e) if c["v"] == v), None)
+        if hit:
+            await _code_send(hass, e, hit["c"], hit["d"])
+            return
+        if _platform(hass, e) == "broadlink" and not v.startswith("b64:"):
             dev, cmd = v.split("/", 1)
-            await _broadlink_send(hass, e, cmd, dev)
-        else:
-            await _broadlink_send(hass, e, v)
-    else:
-        await _call(hass, "remote", "send_command", {"entity_id": e, "command": v})
+            await _code_send(hass, e, cmd, dev)
+            return
+    await _code_send(hass, e, v)
 
 
-async def _broadlink_send(hass: Any, e: str, cmd: str, dev: str | None = None) -> None:
-    """Send a learned code. Home Assistant silently drops it while the Broadlink's
-    remote entity is off or offline, so it is switched on first, or we say why."""
-    st = hass.states.get(e)
-    if st is None or st.state == "unavailable":
-        raise ValueError(_name(hass, e) + " is offline in Home Assistant")
-    if st.state == "off":
-        await _call(hass, "remote", "turn_on", {"entity_id": e})
+async def _code_send(hass: Any, e: str, cmd: str, dev: str | None = None) -> None:
+    """remote.send_command. Home Assistant silently drops a learned code while the
+    blaster's remote entity is off or offline, so it is switched on first, or we say why."""
+    if step_options.learns(hass, e):
+        st = hass.states.get(e)
+        if st is None or st.state == "unavailable":
+            raise ValueError(_name(hass, e) + " is offline in Home Assistant")
+        if st.state == "off":
+            await _call(hass, "remote", "turn_on", {"entity_id": e})
     data = {"entity_id": e, "command": cmd}
     if dev:
         data["device"] = dev
@@ -143,30 +147,34 @@ def _ir_match(cmds: list[str], k: str) -> str | None:
     return None
 
 
-async def _broadlink_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
-    """A remote key on a Broadlink. Its codes are kept per learned device, so the
-    device ("dev") always goes with the command chosen for the key. What wasn't
-    chosen in Setup is worked out: the only learned device, the code by its name."""
+async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
+    """A button on an IR remote. Learned codes are kept per learned device, so the
+    device ("dev") goes with the command chosen for the button. What wasn't chosen
+    in Setup is worked out: the only learned device, the code by its name."""
     if k not in KEY_NAMES:
         return
     keys = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
     cmd, dev = keys.get(k), rem.get("dev")
     if isinstance(cmd, str) and cmd.startswith("b64:"):
-        await _broadlink_send(hass, e, cmd)
+        await _code_send(hass, e, cmd)
         return
     if not dev or not cmd:
-        codes = await step_options.broadlink_codes(hass, e)
-        if not dev:
+        codes = await step_options.learned_codes(hass, e)
+        if not dev and codes:
             devs = {c["d"] for c in codes}
-            if not devs:
-                raise ValueError("No learned codes found on " + _name(hass, e))
             if len(devs) > 1:
                 raise ValueError("Choose the learned device in Setup › Watch sources › Remote")
             dev = devs.pop()
         cmd = cmd or _ir_match([c["c"] for c in codes if c["d"] == dev], k)
+        if not cmd and not codes:
+            if step_options.learns(hass, e):
+                if not dev:
+                    raise ValueError("No learned codes found for " + _name(hass, e) + ". Type them in Setup › Watch sources › Remote")
+            else:
+                cmd = KEYS["ir"][k]  # an IR remote with fixed names: up, down, ok...
     if not cmd:
         raise ValueError(f"No code chosen for {KEY_NAMES[k]}. Pick one in Setup.")
-    await _broadlink_send(hass, e, cmd, dev)
+    await _code_send(hass, e, cmd, dev)
 
 
 async def _press(hass: Any, e: str) -> None:
@@ -529,7 +537,7 @@ async def _power_step(hass: Any, st: dict[str, Any]) -> str:
         return "done"
     if cur is not None and cur.state in OFF_STATES:
         return "skip"
-    if _dom(e) == "remote" and _platform(hass, e) == "broadlink":
+    if step_options.learns(hass, e):
         return "skip"  # the blaster itself stays on: off, it ignores every code, in every room
     await _call(hass, "homeassistant", "turn_off", {"entity_id": e})
     return "done"
@@ -681,10 +689,12 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         rem = src.get("remote") if isinstance(src.get("remote"), dict) else {}
         re_ = _ent(rem.get("e"))
         plat = _platform(hass, re_) if re_ else ""
-        if plat == "broadlink" and _dom(re_) == "remote":
-            await _broadlink_key(hass, re_, rem, v.get("k"))
-            return
         kind = REMOTE_PLATFORM_KIND.get(plat, "")
+        if _dom(re_) == "remote" and not kind and (rem.get("kind") == "ir" or step_options.learns(hass, re_)):
+            await _ir_key(hass, re_, rem, k)
+            return
+        if _dom(re_) == "media_player" and plat and plat != "androidtv":
+            raise ValueError(_name(hass, re_) + " is a media player: it can't send remote buttons. Pick a remote in Setup › Watch sources › Remote")
         kind = kind or str(rem.get("kind") or "appletv")
         cmd = KEYS.get(kind, KEYS["appletv"]).get(k) if isinstance(k, str) else None
         custom = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}

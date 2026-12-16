@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.7.16";
+const VERSION = "1.7.17";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -1246,17 +1246,22 @@ class Ar4cDash extends HTMLElement {
         const key = t.getAttribute("data-v").split(":");
         const sc = this.srcAt(key[0] + ":" + key[1]);
         if (k === "sname") sc.name = t.value;
-        else if (k === "rkind") { if (sc.remote) sc.remote.kind = t.value; if (sc.remote && this.plat(sc.remote.e) === "broadlink") { this.dirty = true; this._render(true); return; } }
+        else if (k === "rkind") { if (sc.remote) sc.remote.kind = t.value; this.dirty = true; this._render(true); return; }
         else if (k === "irdev") {
           // the learned device: its codes are matched to the keys by name
           const rem = sc.remote; if (!rem) return;
+          rem.kind = "ir";
+          if (t.value === "__type") { this._irType[key.join(":") + ":dev"] = true; this._render(true); return; }
+          if (t.tagName === "INPUT") { if (t.value.trim()) rem.dev = t.value.trim(); else delete rem.dev; this.setupDirty(); return; }
           delete rem.dev; delete rem.keys;
           if (t.value) { rem.dev = t.value; rem.keys = irMatch(this.stepOpts(rem.e, "cmd").opts.filter((o) => o.d === t.value).map((o) => o.c)); }
           this.dirty = true; this._render(true); return;
         } else if (k === "irkey") {
           const rem = sc.remote, rk = t.getAttribute("data-k"); if (!rem) return;
+          rem.kind = "ir";
+          if (t.value === "__type") { this._irType[key.join(":") + ":" + rk] = true; this._render(true); return; }
           rem.keys = rem.keys || {};
-          if (t.value) rem.keys[rk] = t.value; else delete rem.keys[rk];
+          if (t.value.trim()) rem.keys[rk] = t.value.trim(); else delete rem.keys[rk];
         }
         else {
           const st = this.stepAt(key.join(":"));
@@ -2653,9 +2658,8 @@ class Ar4cDash extends HTMLElement {
   watchCmd(kind, v) {
     const tg = this.wTarget(this.wv && this.wv.src), room = tg.room, src = tg.src || undefined; // src: after a restart Home Assistant no longer knows what's on
     if (kind === "key") this._hass.callWS({ type: "ar_4c_dash/watch", action: "key", room, src, k: v, home: this.homeId() }).catch((er) => {
-      // a Broadlink says why a key wasn't sent (no code chosen, not learned, offline)
-      const s = this.srcOf(this.wv && this.wv.src);
-      if (s && s.remote && this.plat(s.remote.e) === "broadlink") this._toast((er && er.message) || "That didn't work");
+      // say why a button wasn't sent (no code chosen, not learned, offline)
+      this._toast((er && er.message) || "That didn't work");
     });
     else if (kind === "vol") this._hass.callWS({ type: "ar_4c_dash/watch", action: "vol", room, src, d: Number(v), home: this.homeId() }).catch(() => {});
   }
@@ -3739,9 +3743,9 @@ class Ar4cDash extends HTMLElement {
         (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k) + (st.t === "press" ? this.exitWhenHtml(st, key + ":x" + k) : "")));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-addx" data-v="' + key + '">' + line("plus") + "Add leaving step</div>";
         const one = (label, f, val, extra) => '<div class="lbl">' + label + '</div><div class="wrapc" style="justify-content:flex-start">' + (val ? '<div class="chip" data-act="w-clr" data-v="' + key + ":" + f + '">' + esc(this.name(val)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key + ":" + f + '">' + line("plus") + "Choose</div>") + (extra || "") + "</div>";
-        const bl = !!(sc.remote && sc.remote.e && this.plat(sc.remote.e) === "broadlink"), kind = bl ? "ir" : (sc.remote && sc.remote.kind) || "appletv"; // a Broadlink is always IR
+        const re = sc.remote && sc.remote.e, kind = re && this.learns(re) ? "ir" : (sc.remote && sc.remote.kind) || "appletv"; // a remote that learns codes is always IR
         h += one("Remote", "remote", sc.remote && sc.remote.e, sc.remote && sc.remote.e ? '<select class="inp sel" data-in="rkind" data-v="' + key + '">' + [["appletv", "Apple TV"], ["androidtv", "Android TV"], ["roku", "Roku"], ["ir", "IR / other"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === kind ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" : "");
-        if (bl) h += this.irHtml(sc.remote, key);
+        if (re && kind === "ir") h += this.irHtml(sc.remote, key);
         h += one("Player (play / pause)", "player", sc.player);
         h += one("Volume", "volume", sc.volume);
         h += '<div class="wrapc" style="justify-content:flex-start;margin-top:6px"><div class="chip" data-act="w-del" data-v="' + key + '" style="color:#ff9a8a">' + (this.wDelArm === key ? "Tap again to delete" : "Delete source") + "</div></div></div>";
@@ -3750,20 +3754,30 @@ class Ar4cDash extends HTMLElement {
     });
     return h + '<div class="chip" style="border-style:dashed;align-self:flex-start;margin-top:4px" data-act="w-add" data-v="' + i + '">' + line("plus") + "Add source</div>";
   }
-  // a Broadlink remote: which learned device, and its code for each key. What isn't
-  // chosen is worked out when a button is pressed (watch.py), and shown here as Automatic
+  // a remote that learns IR / RF codes (Broadlink, Tuya Local, LocalTuya...)
+  learns(e) { const s = this.st(e); return domain(e || "") === "remote" && (this.plat(e) === "broadlink" || !!(s && Number(s.attributes.supported_features) & 1)); }
+  // an IR remote: which learned device, and its code for each key. What isn't chosen
+  // is worked out when a button is pressed (watch.py), and shown here as Automatic.
+  // Codes Home Assistant can't list are typed.
   irHtml(rem, key) {
-    const r = this.stepOpts(rem.e, "cmd"), opts = r.opts.filter((o) => o.d && o.c), hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>";
-    if (r.loading) return hint("Reading " + esc(this.name(rem.e)) + "’s learned codes…");
-    const again = '<div class="chip" style="align-self:flex-start" data-act="ir-again" data-v="' + esc(rem.e) + '">Read codes again</div>';
-    if (!opts.length && !rem.dev) return hint("No learned codes found on " + esc(this.name(rem.e)) + ". Learn them in Home Assistant first. New codes can take 15 seconds to show here.") + again;
-    const sel = (inKey, list, cur, ph, label, extra) => '<select class="inp sel opts" aria-label="' + esc(label) + '" data-in="' + inKey + '" data-v="' + key + '"' + (extra || "") + '><option value="">' + esc(ph) + "</option>" + (cur && list.indexOf(cur) < 0 ? '<option selected value="' + esc(cur) + '">' + esc(cur) + " (not in the list now)</option>" : "") + list.map((x) => '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>";
+    const hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>", nm = esc(this.name(rem.e)), plat = this.plat(rem.e);
+    if (domain(rem.e) !== "remote") return hint(nm + " is a media player, so it can’t send IR codes. Remove it and choose your IR blaster’s own remote: its name starts with <b>remote.</b> in the list.");
+    const r = this.stepOpts(rem.e, "cmd"), opts = r.opts.filter((o) => o.d && o.c), T = this._irType || (this._irType = {});
+    if (r.loading) return hint("Reading " + nm + "’s learned codes…");
+    const field = (inKey, list, cur, ph, label, extra, tk) => {
+      const at = ' aria-label="' + esc(label) + '" data-in="' + inKey + '" data-v="' + key + '"' + (extra || "");
+      if (!list.length || T[tk]) return '<input class="inp"' + at + ' value="' + esc(cur) + '" placeholder="' + esc(list.length ? "Type it" : ph) + '" autocapitalize="off" autocomplete="off" spellcheck="false">' + (list.length ? '<div class="chip" data-act="ir-list" data-v="' + esc(tk) + '">' + line("chevl") + "List</div>" : "");
+      return '<select class="inp sel opts"' + at + '><option value="">' + esc(ph) + "</option>" + (cur && list.indexOf(cur) < 0 ? '<option selected value="' + esc(cur) + '">' + esc(cur) + " (not in the list now)</option>" : "") + list.map((x) => '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>").join("") + '<option value="__type">Something else (type it)…</option></select>';
+    };
     const devs = opts.map((o) => o.d).filter((x, n, a) => a.indexOf(x) === n), dev = rem.dev || (devs.length === 1 ? devs[0] : "");
-    let h = '<div class="lbl">Which device?</div><div class="stp">' + sel("irdev", devs, rem.dev || "", dev && !rem.dev ? "Automatic: " + dev : "Choose device…", "Which device") + "</div>" + again;
-    if (!dev) return h + hint("Pick the device you learned, so the arrows, OK and the other buttons know which codes to send.");
+    let h = "";
+    if (!opts.length) h += hint("Home Assistant lists no learned codes for " + nm + (plat ? " (it comes from <b>" + esc(plat) + "</b>)" : "") + ". Just learned them? Wait 15 seconds and tap Read codes again. Otherwise type the device and command names exactly as you learned them.");
+    h += '<div class="lbl">Which device?</div><div class="stp">' + field("irdev", devs, rem.dev || "", !opts.length ? "Device name, e.g. TV" : dev && !rem.dev ? "Automatic: " + dev : "Choose device…", "Which device", "", key + ":dev") + "</div>" +
+      '<div class="chip" style="align-self:flex-start" data-act="ir-again" data-v="' + esc(rem.e) + '">Read codes again</div>';
+    if (opts.length && !dev && !T[key + ":dev"]) return h + hint("Pick the device you learned, so the arrows, OK and the other buttons know which codes to send.");
     const cmds = opts.filter((o) => o.d === dev).map((o) => o.c), keys = rem.keys || {}, auto = irMatch(cmds);
     h += '<div class="lbl">Code for each button</div>';
-    IR_KEYS.forEach((k) => (h += '<div class="stp"><span style="flex:0 0 96px;font-size:14px">' + k[1] + "</span>" + sel("irkey", cmds, keys[k[0]] || "", auto[k[0]] ? "Automatic: " + auto[k[0]] : "Choose code…", k[1], ' data-k="' + k[0] + '"') + "</div>"));
+    IR_KEYS.forEach((k) => (h += '<div class="stp"><span style="flex:0 0 96px;font-size:14px">' + k[1] + "</span>" + field("irkey", cmds, keys[k[0]] || "", !cmds.length ? "Command name" : auto[k[0]] ? "Automatic: " + auto[k[0]] : "Choose code…", k[1], ' data-k="' + k[0] + '"', key + ":" + k[0]) + "</div>"));
     return h;
   }
   stepHtml(st, key) {
@@ -3841,6 +3855,11 @@ class Ar4cDash extends HTMLElement {
       .catch(() => { c[k] = { opts: [], note: "Couldn’t read " + this.name(e) + ": type it." }; })
       .then(() => { if (!this.typing()) this._render(true); else this._later = true; });
     return c[k];
+  }
+  setupDirty() {
+    this.dirty = true;
+    const sv = this.shadowRoot.querySelector('[data-act="s-save"]');
+    if (sv) { sv.textContent = "Save for everyone"; sv.style.cssText = "justify-content:center;background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent"; }
   }
   srcAt(key) { const k = key.split(":").map(Number); return this.draft.rooms[k[0]].sources[k[1]]; }
   // a source's step list: f = "3" a start-up step, "x3" a leaving step
@@ -4869,6 +4888,7 @@ class Ar4cDash extends HTMLElement {
       case "wkey": this.watchCmd("key", v); return;
       case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, home: this.homeId() }).catch(() => {}); this._toast("Mute"); return;
       case "stab": this.setTab = v; if (v === "setup") { this._sopt = null; this.haUsers = null; this._usersAsked = false; this.draftStart(); } break;
+      case "ir-list": if (this._irType) delete this._irType[v]; break;
       case "ir-again": if (this._sopt) delete this._sopt["cmd|" + v]; break;
       case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); return;
       case "setup": this._sopt = null; this.haUsers = null; this._usersAsked = false; this.sheet = "settings"; this._sheetIn = true; this.setOpen = true; this.setTab = "setup"; this.draftStart(); break;
@@ -4881,7 +4901,7 @@ class Ar4cDash extends HTMLElement {
       case "p-sw": this.pickSw = v === "1"; this.pickQ = ""; break;
       case "p-add": if (this.pick.indexOf("w:") === 0) {
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), f = w[3];
-        if (f === "remote") sc.remote = { e, kind: this.plat(e) === "broadlink" ? "ir" : (sc.remote && sc.remote.kind) || "appletv" };
+        if (f === "remote") sc.remote = { e, kind: this.learns(e) ? "ir" : (sc.remote && sc.remote.kind) || "appletv" };
         else if (f === "player" || f === "volume") sc[f] = e;
         else if (/^c\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.chk = e; }
         else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { delete st.v; delete st.via; delete st.label; delete st._typed; } st.e = e; }

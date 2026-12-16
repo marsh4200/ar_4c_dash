@@ -8,7 +8,7 @@ The step editor shows these as a drop-down instead of a text box:
             remote's activities (Harmony, Android TV)
 * apps    - the apps a media player / remote reports (source / activity list)
 * keys    - the standard keys of ADB, Android TV, Apple TV and Roku remotes,
-            and the codes learned on a Broadlink
+            and the codes learned on an IR remote (Broadlink, Tuya Local...)
 
 Most TVs and amps only report their inputs while they're on, so every list
 seen is remembered (in .storage) and offered even when the device is off.
@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
@@ -115,27 +116,73 @@ def _input_selects(hass: HomeAssistant, e: str) -> list[str]:
     return out
 
 
-async def broadlink_codes(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
-    ent = er.async_get(hass).async_get(e)
-    if ent is None or not ent.unique_id:
+def learns(hass: HomeAssistant, e: str) -> bool:
+    """A remote that learns IR / RF codes (Broadlink, Tuya Local, LocalTuya...)."""
+    if not e.startswith("remote."):
+        return False
+    if platform(hass, e) == "broadlink":
+        return True
+    st = hass.states.get(e)
+    try:
+        return bool(int(st.attributes.get("supported_features") or 0) & 1) if st else False  # RemoteEntityFeature.LEARN_COMMAND
+    except (TypeError, ValueError):
+        return False
+
+
+def _code_files(folder: str, plat: str, ids: set[str]) -> list[Any]:
+    """The learned codes an integration keeps in .storage, e.g.
+    broadlink_remote_<id>_codes, tuya_local_remote_<id>_codes (one file per blaster),
+    localtuya_remotes_codes, localtuya_rc_codes (one for all of them)."""
+    per = f"{plat}_remote_"
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.startswith(plat + "_") and n.endswith("codes"))
+    except OSError:
         return []
-    path = hass.config.path(".storage", f"broadlink_remote_{ent.unique_id}_codes")
-
-    def _read() -> Any:
-        try:
-            with open(path, encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return None
-
-    raw = await hass.async_add_executor_job(_read)
-    data = raw.get("data") if isinstance(raw, dict) else None
     out = []
-    if isinstance(data, dict):
-        for dev, cmds in data.items():
-            if isinstance(cmds, dict):
-                for cmd in cmds:
-                    out.append({"v": f"{dev}/{cmd}", "l": f"{dev} · {cmd}", "d": dev, "c": cmd})
+    for n in names:
+        if n.startswith(per):
+            own = n[len(per):].removesuffix("_codes")
+            if not any(i == own or i.startswith(own + "-") for i in ids):
+                continue  # another blaster's codes: this one can't send them
+        elif plat == "localtuya" and n != "localtuya_remotes_codes":
+            continue  # localtuya_rc is another integration
+        try:
+            with open(os.path.join(folder, n), encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(raw, dict) and isinstance(raw.get("data"), dict):
+            out.append(raw["data"])
+    return out
+
+
+async def learned_codes(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
+    """Every code learned for a remote, as {"v": "TV/up", "l", "d": device, "c": command}."""
+    ent = er.async_get(hass).async_get(e)
+    if ent is None or not ent.platform:
+        return []
+    ids = {str(ent.unique_id)}
+    dev = dr.async_get(hass).async_get(ent.device_id) if ent.device_id else None
+    for i in dev.identifiers if dev else ():
+        ids.update(str(x) for x in i[1:])
+    ctl = {x.removeprefix("local_") for x in ids}
+    out: list[dict[str, str]] = []
+
+    def add(devs: dict[str, Any]) -> None:
+        for d, cmds in devs.items():
+            for c, code in cmds.items() if isinstance(cmds, dict) else ():
+                o = {"v": f"{d}/{c}", "l": f"{d} · {c}", "d": d, "c": c}
+                if isinstance(code, (str, list)) and c != "rf" and o not in out:
+                    out.append(o)
+
+    for data in await hass.async_add_executor_job(_code_files, hass.config.path(".storage"), ent.platform, ids):
+        if ent.platform == "localtuya":
+            # one more level: blaster -> device -> command. Its own first; it can send the others' too
+            for c in sorted(data, key=lambda c: c not in ctl):
+                if isinstance(data[c], dict):
+                    add(data[c])
+        else:
+            add(data)
     return out[:MAX_OPTS]
 
 
@@ -147,10 +194,10 @@ async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
     plat = platform(hass, e)
     name = (attrs.get("friendly_name") if st else None) or e
 
-    if d == "remote" and plat == "broadlink":
+    codes = await learned_codes(hass, e) if d == "remote" and plat not in REMOTE_KEYS else []
+    if codes or learns(hass, e):
         # every step type: an input or app on an IR TV is one of its learned codes
-        codes = await broadlink_codes(hass, e)
-        return {"opts": codes, "note": "Codes learned on " + name if codes else name + " has no learned codes yet: learn them first, or type one.", "live": True}
+        return {"opts": codes, "note": "Codes learned on " + name if codes else "No learned codes found for " + name + ": learn them first, or type one.", "live": True}
 
     if kind == "cmd":
         if d == "media_player" and plat == "androidtv":

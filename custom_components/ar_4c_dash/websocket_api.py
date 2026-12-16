@@ -295,9 +295,9 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
     if isinstance(rem, dict) and _ent(rem.get("e")):
         out["remote"] = {"e": rem["e"], "kind": rem.get("kind") if rem.get("kind") in watch.KEYS else "appletv"}
         if isinstance(rem.get("keys"), dict):
-            out["remote"]["keys"] = {k: _text(v, 200) for k, v in rem["keys"].items() if k in watch.ADB_KEYS and _text(v, 200)}
+            out["remote"]["keys"] = {k: _text(v, 4000) for k, v in rem["keys"].items() if k in watch.ADB_KEYS and _text(v, 4000)}  # a raw IR code is long
         if _text(rem.get("dev"), 200):
-            out["remote"]["dev"] = _text(rem.get("dev"), 200)  # a Broadlink: the learned device its keys are for
+            out["remote"]["dev"] = _text(rem.get("dev"), 200)  # an IR remote: the learned device its keys are for
     for k in ("player", "volume"):
         if _ent(s.get(k)):
             out[k] = s[k]
