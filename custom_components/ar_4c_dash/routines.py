@@ -1,6 +1,7 @@
 """Timers and the household's own scenes, made on the dash (Timers and Scenes pages).
 
-Anyone who may use a home can make them for that home, without being an admin.
+Anyone who may use a home can make them for that home, without being an admin
+(except people Setup keeps Timers or Scenes from).
 They are ordinary Home Assistant automations (automations.yaml) and scenes
 (scenes.yaml), so they also show in Settings > Automations & scenes. The dash
 only ever lists, changes or deletes the ones it made itself (ids below); the
@@ -345,13 +346,16 @@ def async_setup(hass: HomeAssistant) -> None:
 })
 @websocket_api.async_response
 async def ws_routines(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    from .websocket_api import async_store, home_conf  # noqa: PLC0415 - circular
+    from .websocket_api import async_store, hidden, home_conf  # noqa: PLC0415 - circular
 
     kind, home, op = msg["kind"], msg["home"], msg["op"]
     st = await async_store(hass)
     conf = home_conf(st["config"], home, connection.user)
     if conf is None:
         connection.send_error(msg["id"], "unauthorized", "You can't use that home")
+        return
+    if f"{kind}s" in hidden(st["config"], connection.user):
+        connection.send_error(msg["id"], "unauthorized", f"{kind.capitalize()}s aren't set up for you")
         return
     devices = home_devices(conf)
     check = check_timer if kind == "timer" else check_scene

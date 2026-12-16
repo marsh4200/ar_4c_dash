@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.6.31";
+const VERSION = "1.7.15";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -190,7 +190,7 @@ function loadLib() {
 // The new page is compared with what's on screen and only the differences are patched in,
 // so pictures, lamps, camera video and scroll position stay exactly where they are.
 const MORPH_KEEP = ["in", "hit", "down", "hold", "drag", "inr", "inl"]; // classes the dash adds itself
-const MORPH_ID = ["data-e", "data-lt", "data-cv", "data-vv", "data-cam", "data-lamp", "data-n", "data-nn"];
+const MORPH_ID = ["data-e", "data-lt", "data-cv", "data-vv", "data-cam", "data-lamp", "data-n", "data-nn", "data-rl"];
 function morphSame(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;
   if (a.nodeType !== 1) return true;
@@ -654,6 +654,11 @@ svg{flex:none}
 .off .pc{color:var(--muted);font-size:18px}
 .lgh{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 0;flex:none}.lgh b{display:block;font-size:17px;font-weight:600}.lgh small{color:var(--muted);font-size:12px}.lgh+.lt{margin-top:-2px}
 .lt.rn{cursor:default;padding:0 14px}.lt.rn .nm{flex:1;min-width:0}.lt.rn input{width:100%;box-sizing:border-box;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:12px;color:inherit;font:inherit;font-size:16px;padding:8px 10px;margin-bottom:3px}.lt.rn small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt.rn[data-rl]{padding:0 14px 0 4px;gap:6px;cursor:grab;-webkit-touch-callout:none}.lt.rn[data-rl] input:not(:focus){pointer-events:none}
+.grip{width:38px;height:64px;flex:none;display:grid;place-items:center;color:var(--muted);touch-action:none;cursor:grab}.grip svg{width:20px;height:20px}
+.lt.rn.arm{transform:scale(.985);border-color:rgba(var(--accrgb),.6)}
+.lt.rn.shift{transition:transform .18s ease}.lt.rn.mv{z-index:4;transition:none;cursor:grabbing;background:rgb(40,36,42);border-color:rgba(var(--accrgb),.95);box-shadow:0 18px 34px -8px rgba(0,0,0,.85)}.lt.rn.mv .grip{color:var(--acc)}
+.accp{padding:10px 0;border-top:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:8px}.accp:first-child{border-top:0}.accp b{flex:1;min-width:0;font-weight:400;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.accp .chip svg{width:14px;height:14px}.accp .chip.no{color:var(--muted);border-style:dashed;text-decoration:line-through}
 .sw{position:relative;width:46px;height:28px;border-radius:14px;background:rgba(255,255,255,.14);flex:none;cursor:pointer}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#bbb;transition:transform .15s}
 .sw.on{background:rgba(var(--accrgb),.9)}
@@ -1150,6 +1155,7 @@ class Ar4cDash extends HTMLElement {
     this._fullScreen(true);
     clearInterval(this._clockT);
     clearInterval(this._camT);
+    if (this._mvStop) this._mvStop();
     this._stopLive();
     if (this._unsub) { this._unsub(); this._unsub = null; }
     if (this._wunsub) { this._wunsub(); this._wunsub = null; }
@@ -1362,14 +1368,25 @@ class Ar4cDash extends HTMLElement {
           this.pickHome();
           this.admin = !!(m && m.admin);
           this.err = null;
-          if (first) { first = false; ok(); return; }
+          if (first) { first = false; this._hid = list(this.all.hide).join(); ok(); return; }
           this._setup();
+          this._gone();
           this._toCache();
           this._render(true);
         }, { type: "ar_4c_dash/subscribe" })
         .then((u) => (this._unsub = u))
         .catch(() => { this.err = "AR 4C Dash isn't set up in Home Assistant yet: add it under Settings > Devices & services."; ok(); });
     });
+  }
+  // Timers and Scenes can be kept from some people (Setup > Who sees Timers & Scenes)
+  kept(k) { return list(this.all && this.all.hide).indexOf(k) >= 0; }
+  // the setup changed while this phone is open: leave a page that isn't this person's (or this room's) any more
+  _gone() {
+    const now = list(this.all && this.all.hide).join();
+    if (this._hid !== undefined && this._hid !== now && !this.noHome) { this.rt = {}; this.rtLoad(); }
+    this._hid = now;
+    if (["timers", "scenes", "utilities"].indexOf(this.page) >= 0 && this.cats().indexOf(this.page) < 0) { this.page = "home"; this.usec = null; }
+    if ((this.sheet === "r-timer" && this.kept("timers")) || (this.sheet === "r-scene" && this.kept("scenes"))) { this.sheet = null; this.tdraft = null; this.sdraft = null; }
   }
   _setup() {
     this._watch = null;
@@ -1389,7 +1406,7 @@ class Ar4cDash extends HTMLElement {
         cr.forEach((x) => { if (!x.whole) ROOM_KEYS.forEach((k) => list(x[k]).forEach((e) => { if (o[k].indexOf(e) < 0) o[k].push(e); })); });
         // lights stay in their rooms on the Lights page
         o.scenes = hs.slice();
-        o.groups = cr.filter((x) => !x.whole && list(x.lights).length).map((x) => ({ name: x.name || "Room", lights: list(x.lights) }));
+        o.groups = cr.map((x, xi) => ({ name: x.name || "Room", lights: x.whole ? [] : list(x.lights), r: xi })).filter((g) => g.lights.length);
         // curtains and blinds under their rooms too
         o.shadeGroups = cr.filter((x) => !x.whole && list(x.shades).length).map((x) => ({ name: x.name || "Room", shades: list(x.shades) }));
         return o;
@@ -1441,13 +1458,15 @@ class Ar4cDash extends HTMLElement {
     return m.length ? !(m.length === 1 && m[0] === "onoff") : s && s.attributes.brightness != null;
   }
   setOpt(e, o) { this.opt[e] = Object.assign({}, this.opt[e] || {}, o, { until: Date.now() + 4000 }); }
-  cats() {
-    const r = this.room(), li = this.li || {};
+  // the buttons for this room. any: also the ones that only show on Whole House (Settings > Icons)
+  cats(any) {
+    const r = this.room(), li = this.li || {}, whole = any || r.whole || !(this.rooms || []).some((x) => x.whole);
     return ORDER.filter((k) => {
+      if ((k === "scenes" || k === "timers") && this.kept(k)) return false;
       if (k === "music") return r.listen && (r.music.length || li.ma || li.spotify);
       if (k === "watch") return r.watch.length || r.sources.length;
-      if (k === "utilities") return this.house.utilities.length || !!this.solarCfg();
-      if (k === "garage") return this.house.garage.length && (r.whole || !(this.rooms || []).some((x) => x.whole)); // on the Whole House home
+      if (k === "utilities") return (whole || (this.conf && this.conf.utilRooms)) && (this.house.utilities.length || !!this.solarCfg()); // on Whole House, unless Setup says every room
+      if (k === "garage") return this.house.garage.length && whole; // on the Whole House home
       if (k === "scenes") return r.scenes.length || this.rtDevs().length; // the room's scenes, and the household's own
       if (k === "timers") return this.rtDevs().length;
       return (HOUSE_KEYS.indexOf(k) >= 0 ? this.house[k] : r[k]).length;
@@ -1527,6 +1546,7 @@ class Ar4cDash extends HTMLElement {
   }
   _render(soft) {
     if (!this.app) return;
+    if (this._mv) { this._later = true; return; } // a light is being moved: draw when it's let go
     const pg = this.app.querySelector(".pg");
     if (this.err) { pg.__h = null; pg.innerHTML = '<div class="empty">' + esc(this.err) + "</div>"; return; }
     if (!this.rooms) return;
@@ -1603,7 +1623,7 @@ class Ar4cDash extends HTMLElement {
       '<div class="hero"><div class="clock"><div class="t">' + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) + '</div><div class="d' + (ws ? ' wxl" data-act="wx' : "") + '">' + now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) + (wtxt ? "<i> \u00b7 " + wxPic(ws.state, 18) + esc(wtxt.slice(3)) + "</i>" : "") + "</div></div>" + this.statusHtml() + "</div>" + this.peopleHtml() +
       (this.empty ? '<div class="empty" style="margin-top:auto">' + (this.admin ? 'Nothing set up yet.<br><br><span class="pill" style="display:inline-flex" data-act="setup">' + line("rooms") + "Set up rooms</span>" : "Nothing set up yet. Ask the person who looks after Home Assistant to set up the 4C Dash.") + "</div>" : '<div class="grid">' + (g || '<div class="empty" style="grid-column:1/-1">Nothing set up for this room yet.</div>') + "</div>") +
       (this.houseScenes && this.houseScenes.length && !this.empty ? '<div class="chips hsc">' + this.houseScenes.map((e) => '<div class="chip dot sc" data-act="scene" data-e="' + esc(e) + '"><i></i>' + esc(this.name(e)) + "</div>").join("") + "</div>" : "") +
-      '<div class="bot">' + (hasLights ? '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>" : "<span></span>") + this.brandHtml() + "</div>"
+      '<div class="bot">' + (hasLights && !this.room().whole ? '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>" : "<span></span>") + this.brandHtml() + "</div>"
     );
   }
   head(title) {
@@ -1628,10 +1648,10 @@ class Ar4cDash extends HTMLElement {
       chips += '<div class="chip dot off" data-act="alloff"><i></i>All off</div>' + (es.length ? '<div class="chip" data-act="ren">' + line("pencil") + "Rename</div>" : "");
     }
     chips += "</div>";
-    const row = (e) => {
+    const row = (e, rr) => {
       if (ren) {
         const v = this.renDraft && e in this.renDraft ? this.renDraft[e] : (this.conf && this.conf.names && this.conf.names[e]) || "";
-        return '<div class="lt rn"><div class="nm"><input data-in="lname" data-e="' + esc(e) + '" value="' + esc(v) + '" placeholder="' + esc(this.haName(e)) + '" maxlength="40"><small>' + esc(this.haName(e)) + " \u00b7 " + esc(e) + "</small></div></div>";
+        return '<div class="lt rn" data-rl="' + esc(e) + '" data-rr="' + rr + '"><div class="grip" title="Move">' + MENU + '</div><div class="nm"><input data-in="lname" data-e="' + esc(e) + '" value="' + esc(v) + '" placeholder="' + esc(this.haName(e)) + '" maxlength="40"><small>' + esc(this.haName(e)) + " \u00b7 " + esc(e) + "</small></div></div>";
       }
       if (this.lightNa(e)) {
         // unavailable in Home Assistant: greyed out, can't be switched or dimmed
@@ -1648,12 +1668,98 @@ class Ar4cDash extends HTMLElement {
     if (groups) groups.forEach((g, gi) => {
       const n = g.lights.filter((e) => this.isOn(e)).length;
       rows += '<div class="lgh"><div><b>' + esc(g.name) + "</b><small>" + n + " of " + g.lights.length + " on</small></div>" + (ren ? "" : '<div class="sw' + (n ? " on" : "") + '" data-act="grp" data-v="' + gi + '"></div>') + "</div>";
-      g.lights.forEach((e) => (rows += row(e)));
+      this.lOrd(g.r, g.lights).forEach((e) => (rows += row(e, g.r)));
     });
-    else es.forEach((e) => (rows += row(e)));
+    else this.lOrd(this.ri, es).forEach((e) => (rows += row(e, this.ri)));
     const n = es.filter((e) => this.isOn(e)).length;
-    const hint = ren ? "Type a new name \u00b7 leave it empty to use the Home Assistant name \u00b7 every phone shows it" : "";
-    return chips + '<div class="scroll">' + (rows || '<div class="empty">No lights in this room.</div>') + '</div>' + (hint ? '<div class="hint">' + hint + "</div>" : "") + '<div class="bot"><div class="pill" data-act="roomoff">' + line("power") + 'Room Off</div><span class="lbl">' + n + " of " + es.length + " on</span></div>";
+    const hint = ren ? "Tap a light to rename it \u00b7 hold it and drag to move it \u00b7 Done saves it for every phone" : "";
+    return chips + '<div class="scroll">' + (rows || '<div class="empty">No lights in this room.</div>') + '</div>' + (hint ? '<div class="hint">' + hint + "</div>" : "") + '<div class="bot">' + (this.room().whole ? "<span></span>" : '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>") + '<span class="lbl">' + n + " of " + es.length + " on</span></div>";
+  }
+  // a room's lights in the order they were dragged to (while renaming), else as set up
+  lOrd(rr, base) {
+    const d = this.ren && this.ordDraft && this.ordDraft[rr];
+    return d ? d.filter((e) => base.indexOf(e) >= 0).concat(base.filter((e) => d.indexOf(e) < 0)) : base;
+  }
+  // Rename: hold a light (or its grip) and drag it up or down, within its room
+  _moveLights() {
+    const R = this.shadowRoot;
+    let p = null; // the finger: waiting for the hold, then moving
+    const drop = () => { if (!p) return; clearTimeout(p.t); p.row.classList.remove("arm"); cancelAnimationFrame(p.raf); p = null; };
+    const start = () => {
+      const c = p, sc = c.row.closest(".scroll"), rr = c.row.getAttribute("data-rr");
+      if (!sc || !this.ren) return drop();
+      const act = R.activeElement; if (act && act.blur) act.blur();
+      c.row.classList.remove("arm");
+      c.sc = sc; c.rr = rr; c.on = true;
+      c.rows = [...sc.querySelectorAll('.lt.rn[data-rr="' + rr + '"]')];
+      c.from = c.to = c.rows.indexOf(c.row);
+      c.tops = c.rows.map((x) => x.offsetTop); c.h = c.row.offsetHeight;
+      c.gap = c.rows.length > 1 ? c.tops[1] - c.tops[0] : c.h;
+      c.y = c.y1 - sc.getBoundingClientRect().top + sc.scrollTop;
+      c.rows.forEach((x) => x.classList.add(x === c.row ? "mv" : "shift"));
+      this._mv = true; this.dragging = true; this._dragAt = Date.now();
+      try { c.row.setPointerCapture(c.id); } catch (er) {}
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch (er) {}
+      const tick = () => {
+        if (p !== c) return;
+        // near the top or bottom of the list: it scrolls by itself
+        const b = sc.getBoundingClientRect(), up = b.top + 56 - c.y1, dn = c.y1 - (b.bottom - 56);
+        if (up > 0) sc.scrollTop -= Math.min(12, up / 4); else if (dn > 0) sc.scrollTop += Math.min(12, dn / 4);
+        place(); this._dragAt = Date.now();
+        c.raf = requestAnimationFrame(tick);
+      };
+      place(); c.raf = requestAnimationFrame(tick);
+    };
+    const place = () => {
+      const c = p, n = c.rows.length, y = c.y1 - c.sc.getBoundingClientRect().top + c.sc.scrollTop;
+      const dy = clamp(y - c.y, c.tops[0] - c.tops[c.from] - 14, c.tops[n - 1] - c.tops[c.from] + 14);
+      c.to = clamp(c.from + Math.round(dy / c.gap), 0, n - 1);
+      c.row.style.transform = "translateY(" + dy + "px) scale(1.02)";
+      c.rows.forEach((x, i) => {
+        if (i === c.from) return;
+        const s = i > c.from && i <= c.to ? -c.gap : i < c.from && i >= c.to ? c.gap : 0;
+        x.style.transform = s ? "translateY(" + s + "px)" : "";
+      });
+    };
+    const end = (keep) => {
+      if (!p) return;
+      const c = p, on = c.on; drop();
+      if (!on) return;
+      c.rows.forEach((x) => { x.classList.remove("mv", "shift"); x.style.transform = ""; });
+      this._mv = false; this.dragging = false; this._mvEnd = Date.now();
+      if (keep && this.ren && c.to !== c.from) {
+        const l = c.rows.map((x) => x.getAttribute("data-rl")); l.splice(c.to, 0, l.splice(c.from, 1)[0]);
+        (this.ordDraft = this.ordDraft || {})[c.rr] = l;
+        // the same tile moves in the page, so nothing typed is lost
+        const at = c.rows[c.to];
+        at.parentNode.insertBefore(c.row, c.to > c.from ? at.nextSibling : at);
+      }
+      this._render(true);
+    };
+    this._mvStop = () => end(false);
+    R.addEventListener("pointerdown", (ev) => {
+      const row = this.ren && ev.target.closest && ev.target.closest(".lt.rn[data-rl]");
+      if (!row || p || ev.button > 0 || ev.target.tagName === "INPUT") return;
+      p = { row, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, y1: ev.clientY };
+      if (ev.target.closest(".grip")) { ev.preventDefault(); start(); return; }
+      row.classList.add("arm");
+      p.t = setTimeout(() => p && start(), 350);
+    });
+    R.addEventListener("pointermove", (ev) => {
+      if (!p || ev.pointerId !== p.id) return;
+      p.y1 = ev.clientY;
+      if (!p.on && (Math.abs(ev.clientX - p.x0) > 8 || Math.abs(ev.clientY - p.y0) > 8)) drop(); // scrolling the list
+    });
+    // once a light is held, the finger moves it and not the page
+    R.addEventListener("touchmove", (ev) => { if (p && p.on && ev.cancelable) ev.preventDefault(); }, { passive: false });
+    R.addEventListener("pointerup", (ev) => { if (p && ev.pointerId === p.id) { p.y1 = ev.clientY; if (p.on) place(); end(true); } });
+    R.addEventListener("pointercancel", (ev) => { if (p && ev.pointerId === p.id) end(false); });
+    // a tap types its name
+    R.addEventListener("click", (ev) => {
+      const row = this.ren && ev.target.closest && ev.target.closest(".lt.rn[data-rl]");
+      if (!row || ev.target.tagName === "INPUT" || Date.now() - (this._mvEnd || 0) < 400) return;
+      const inp = row.querySelector("input"); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
   }
   lampRgb(e) {
     const co = this.opt[e + "#col"];
@@ -1692,6 +1798,7 @@ class Ar4cDash extends HTMLElement {
   _drag() {
     // lights: slide along a row to dim; a tap switches it. Sliders: shades, volume.
     const R = this.shadowRoot;
+    this._moveLights();
     let cur = null;
     // no redraw while a finger is down (a tap must land on the button it started on)
     // A lift the dash doesn't see (finger slid off it, phone locked or the app sent to
@@ -1709,7 +1816,7 @@ class Ar4cDash extends HTMLElement {
     R.addEventListener("pointercancel", lift, true);
     if (!this._liftWin) {
       this._liftWin = () => lift();
-      this._wake = () => { if (document.visibilityState === "visible") { this._down = false; this.dragging = false; this._later = false; this._seen = {}; this._render(true); } };
+      this._wake = () => { if (document.visibilityState === "visible") { if (this._mvStop) this._mvStop(); this._down = false; this.dragging = false; this._later = false; this._seen = {}; this._render(true); } };
     }
     window.addEventListener("pointerup", this._liftWin, true);
     window.addEventListener("pointercancel", this._liftWin, true);
@@ -1748,7 +1855,7 @@ class Ar4cDash extends HTMLElement {
       const row = ev.target.closest(".lt");
       const sl = ev.target.closest(".slider");
       if (!row && !sl) return;
-      if (row && row.classList.contains("na")) return;
+      if (row && (row.classList.contains("na") || row.classList.contains("rn"))) return; // renaming: never switches it
       cur = { row, sl, x0: ev.clientX, y0: ev.clientY, moved: false, id: ev.pointerId, last: 0 };
       // hold a light that can change colour: the colour sheet
       if (row && !this.ren) {
@@ -3428,7 +3535,7 @@ class Ar4cDash extends HTMLElement {
       // the Utilities 3D slider's sections come after the home buttons
       const usl = this.conf && this.conf.utilPage === "slider" ? this.uSecs() : [];
       const ug = {}; (usl.length > 1 ? usl : []).forEach((g) => (ug["u_" + g.k] = g));
-      ORDER.filter((k) => this.cats().indexOf(k) >= 0).concat(Object.keys(ug)).forEach((k) => {
+      this.cats(true).concat(Object.keys(ug)).forEach((k) => {
         const mine = this.conf && this.conf.icons && this.conf.icons[k];
         const sec = ug[k];
         h += '<div class="it' + (this.icOpen === k ? " open" : "") + '"><div class="ih" data-act="icopen" data-v="' + k + '"><span class="now">' + (sec ? this.uIcon(sec) : this.icon(k)) + "</span><b>" + (sec ? "Utilities: " + sec.title : TITLES[k]) + "</b><small>" + (mine ? "Changed" : "As set up") + "</small></div>";
@@ -3523,7 +3630,7 @@ class Ar4cDash extends HTMLElement {
   setupHtml() {
     if (!this.draft) this.draftStart();
     const d = this.draft;
-    let h = this.homesSetupHtml() + '<div class="lbl" style="padding:18px 4px 2px">Rooms' + (this.multiHome() ? " in " + esc(this.hm.name) : "") + "</div>";
+    let h = this.homesSetupHtml() + this.accessHtml() + '<div class="lbl" style="padding:18px 4px 2px">Rooms' + (this.multiHome() ? " in " + esc(this.hm.name) : "") + "</div>";
     d.rooms.forEach((rm, i) => {
       const n = SETUP_CATS.reduce((t, c) => t + ((rm[c[0]] || []).length), 0);
       h += '<div class="it' + (this.sOpen === i ? " open" : "") + '"><div class="ih" data-act="s-open" data-v="' + i + '"><span class="now">' + line(rm.whole ? "rooms" : "home") + "</span><b>" + esc(rm.name || "Room " + (i + 1)) + "</b><small>" + (rm.whole ? "All rooms" : n + (n === 1 ? " device" : " devices") + ((rm.sources || []).length ? " \u00b7 " + rm.sources.length + " to watch" : "")) + "</small></div>";
@@ -3565,6 +3672,9 @@ class Ar4cDash extends HTMLElement {
     h += '<div class="lbl" style="padding:18px 4px 2px">Whole home</div><div class="card" style="background:transparent;padding:12px">';
     HOUSE_CATS.forEach((c) => {
       h += '<div class="lbl">' + c[1] + "</div>" + this.chipsFor(d[c[0]], "h:" + c[0]);
+      if (c[0] === "utilities" && d.rooms.some((x) => x.whole)) {
+        h += '<div class="srow"><div><b style="font-weight:500">Show in every room</b><div class="hint" style="text-align:left;padding:0">' + (d.utilRooms ? "On: Utilities is a button in every room" : "Off: Utilities only shows on Whole House") + '</div></div><div class="sw' + (d.utilRooms ? " on" : "") + '" data-act="u-rooms"></div></div>';
+      }
       if (c[0] === "utilities" && (d.utilities || []).length) {
         const sl = d.utilPage === "slider", ug = d.utilGroups || {};
         h += '<div class="srow"><div><b style="font-weight:500">3D view</b><div class="hint" style="text-align:left;padding:0">' + (sl ? "On: Utilities opens on the 3D icons" : "Off: the plain list of switches") + '</div></div><div class="sw' + (sl ? " on" : "") + '" data-act="u-page" data-v="' + (sl ? "list" : "slider") + '"></div></div>';
@@ -3880,7 +3990,7 @@ class Ar4cDash extends HTMLElement {
       });
       if (el.wholeHouse) rooms.unshift({ whole: true, name: "Whole House" });
       const rtsp = (Array.isArray(el.rtsp) ? el.rtsp : []).filter((x) => x && typeof x.url === "string" && x.url).map((x, i) => ({ name: x.name || "Camera " + (i + 1), url: x.url }));
-      this.draft = { rooms, cameras: L(el.cameras), rtsp, security: L(el.security), utilities: el.utilitiesOn ? L(el.utilities) : [], utilGroups: el.utilitiesOn && el.utilGroups && typeof el.utilGroups === "object" ? el.utilGroups : undefined, utilPage: rs.utilPage === "slider" ? "slider" : undefined, lightTypes: rs.lightTypes || {}, lightTone: rs.lightTone, houseImage: rs.houseImage, weather: this.draft && this.draft.weather };
+      this.draft = { rooms, cameras: L(el.cameras), rtsp, security: L(el.security), utilities: el.utilitiesOn ? L(el.utilities) : [], utilGroups: el.utilitiesOn && el.utilGroups && typeof el.utilGroups === "object" ? el.utilGroups : undefined, utilPage: rs.utilPage === "slider" ? "slider" : undefined, utilRooms: this.draft && this.draft.utilRooms, lightTypes: rs.lightTypes || {}, lightTone: rs.lightTone, houseImage: rs.houseImage, weather: this.draft && this.draft.weather };
       this.dirty = true;
       this.sOpen = 0;
       this._toast("Copied " + rooms.length + (rooms.length === 1 ? " room" : " rooms") + ": check it, then Save");
@@ -4025,6 +4135,21 @@ class Ar4cDash extends HTMLElement {
     h += '<div class="chip" style="border-style:dashed;margin-top:10px;align-self:flex-start" data-act="r-hadd">' + line("plus") + "Add a home</div>";
     return h;
   }
+  // Setup: who sees Timers and Scenes (admins always do). Saves straight away.
+  accessHtml() {
+    const us = (this.haUsers || []).filter((u) => !u.admin), hf = (this.all && this.all.hideFrom) || {};
+    let h = '<div class="lbl" style="padding:18px 4px 2px">Who sees Timers &amp; Scenes</div><div class="hint" style="text-align:left;padding:2px 4px 6px">Tap to keep someone (the kids, a guest) out. The buttons are gone on their phone; everyone else still has them. Admins always see both. Saves straight away.</div>';
+    if (!this.haUsers) return h;
+    if (!us.length) return h + '<div class="hint" style="text-align:left;padding:0 4px">Everyone who logs in is an admin. Give each kid their own login that isn\u2019t an administrator (Home Assistant \u203a Settings \u203a People), then choose here.</div>';
+    h += '<div class="card" style="background:transparent;padding:4px 12px;gap:0">';
+    us.forEach((u) => {
+      h += '<div class="accp"><b>' + esc(u.name) + "</b>" + [["timers", "Timers"], ["scenes", "Scenes"]].map((k) => {
+        const no = list(hf[k[0]]).indexOf(u.id) >= 0;
+        return '<div class="chip' + (no ? " no" : " on") + '" data-act="r-acc" data-v="' + k[0] + '" data-e="' + esc(u.id) + '">' + line(no ? "x" : "check") + k[1] + "</div>";
+      }).join("") + "</div>";
+    });
+    return h + "</div>";
+  }
   homesOp(msg, done) {
     this._hass.callWS(Object.assign({ type: "ar_4c_dash/homes" }, msg)).then((res) => {
       if (res && res.config) { this.all = res.config; this.pickHome(); }
@@ -4046,6 +4171,7 @@ class Ar4cDash extends HTMLElement {
   rtLoad(kind) {
     const hid = this.homeId();
     (kind ? [kind] : ["timer", "scene"]).forEach((k) => {
+      if (this.kept(k + "s")) { (this.rt = this.rt || {})[k] = []; return; } // not for this person
       this._hass.callWS({ type: "ar_4c_dash/routines", op: "list", kind: k, home: hid }).then((items) => {
         if (this.homeId() !== hid) return;
         this.rt = this.rt || {};
@@ -4371,6 +4497,15 @@ class Ar4cDash extends HTMLElement {
         if (j >= 0) us.splice(j, 1); else us.push(e);
         this.homesOp({ op: "users", home: v, users: us }); return;
       }
+      case "r-acc": {
+        const no = list(((this.all && this.all.hideFrom) || {})[v]).indexOf(e) >= 0, u = (this.haUsers || []).filter((x) => x.id === e)[0];
+        this._hass.callWS({ type: "ar_4c_dash/set_access", user: e, what: v, show: no }).then((res) => {
+          if (res && res.config) { this.all = res.config; this.pickHome(); }
+          ok((u ? u.name : "They") + (no ? " sees " : " doesn\u2019t see ") + (v === "timers" ? "Timers" : "Scenes") + (no ? " again" : " any more"));
+          this._render(true);
+        }).catch(err);
+        return;
+      }
       case "r-hdel":
         if (this.hDel !== v) { this.hDel = v; break; }
         this.hDel = null;
@@ -4518,9 +4653,10 @@ class Ar4cDash extends HTMLElement {
     switch (act) {
       case "uback": this.usec = null; break;
       case "u-page": if (v === "slider") this.draft.utilPage = "slider"; else delete this.draft.utilPage; this.dirty = true; break;
+      case "u-rooms": if (this.draft.utilRooms) delete this.draft.utilRooms; else this.draft.utilRooms = true; this.dirty = true; break;
       case "u-sec": { const g = (this.draft.utilGroups = this.draft.utilGroups || {}); if (v === "more") delete g[e]; else g[e] = v; this.dirty = true; break; }
-      case "go": this.ren = false; this.renDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
-      case "back": this.ren = false; this.renDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
+      case "go": this.ren = false; this.renDraft = null; this.ordDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
+      case "back": this.ren = false; this.renDraft = null; this.ordDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
       case "rooms": this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
       case "stap": {
         // Icons and Setup stay hidden from guests: 12 quick taps just left of the close cross unlock them
@@ -4575,15 +4711,29 @@ class Ar4cDash extends HTMLElement {
         if (ok.length) this.call("homeassistant", on ? "turn_on" : "turn_off", { entity_id: ok });
         break;
       }
-      case "ren": this.ren = true; this.renDraft = {}; break;
-      case "ren-cancel": this.ren = false; this.renDraft = null; break;
+      case "ren": this.ren = true; this.renDraft = {}; this.ordDraft = null; break;
+      case "ren-cancel": this.ren = false; this.renDraft = null; this.ordDraft = null; break;
       case "ren-done": {
-        const d = this.renDraft || {}; this.ren = false; this.renDraft = null;
-        const ks = Object.keys(d); if (!ks.length) break;
-        const names = Object.assign({}, this.conf.names);
+        // names and places together: one save, every phone gets both at once
+        const d = this.renDraft || {}, cr = (this.conf && this.conf.rooms) || [], order = [];
+        Object.keys(this.ordDraft || {}).forEach((k) => {
+          const rm = cr[Number(k)]; if (!rm) return;
+          const l = this.lOrd(k, list(rm.lights));
+          if (l.join() !== list(rm.lights).join()) order.push({ room: Number(k), lights: l });
+        });
+        this.ren = false; this.renDraft = null; this.ordDraft = null;
+        const ks = Object.keys(d); if (!ks.length && !order.length) break;
+        const names = Object.assign({}, this.conf.names), was = order.map((o) => list(cr[o.room].lights));
         ks.forEach((k) => { const x = d[k].trim(); if (x) names[k] = x; else delete names[k]; });
         this.conf.names = names;
-        this._hass.callWS({ type: "ar_4c_dash/set_names", names: d }).then(() => this._toast("Names saved: every phone shows them")).catch((er) => this._toast(er && er.message ? er.message : "Couldn't save the names"));
+        order.forEach((o) => (cr[o.room].lights = o.lights));
+        if (order.length) this._setup();
+        const msg = { type: "ar_4c_dash/set_names", names: d };
+        if (order.length) { msg.order = order; msg.home = this.homeId(); }
+        this._hass.callWS(msg).then(() => this._toast("Saved: every phone shows it")).catch((er) => {
+          if (order.length) { order.forEach((o, i) => { if (cr[o.room].lights === o.lights) cr[o.room].lights = was[i]; }); this._setup(); this._render(true); }
+          this._toast(er && er.message ? er.message : "Couldn't save");
+        });
         break;
       }
       case "cl": this.cl = e; break;

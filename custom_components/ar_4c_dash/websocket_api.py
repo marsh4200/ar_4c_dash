@@ -6,7 +6,8 @@ ar_4c_dash/subscribe  any logged-in user: the setup now and after every change, 
 ar_4c_dash/save       admins: replace the setup (from the dash's Setup page)
 ar_4c_dash/set_icon   any logged-in user: one home button's icon, for every phone
 ar_4c_dash/set_look   any logged-in user: Rings or Icons only, and the Home Assistant menu button, for every phone
-ar_4c_dash/set_names  any logged-in user: the dash's own names for lights, for every phone
+ar_4c_dash/set_names  any logged-in user: the dash's own names for lights (and the order of a room's lights), for every phone
+ar_4c_dash/set_access admins: who sees Timers and Scenes (kept from the kids, say)
 ar_4c_dash/set_scene_pic  any logged-in user: a scene's picture on the Scenes page, for every phone
 ar_4c_dash/logo       upload, list and delete pictures: Watch logos (admins), icons, backgrounds and scene photos
 ar_4c_dash/stream     any logged-in user: live video of an RTSP camera (HLS address, the slow way)
@@ -65,7 +66,8 @@ SIGNAL = f"{DOMAIN}_changed"
 FIRST_HOME = "h1"
 MAX_HOMES = 10
 # shared by every home; everything else in a config belongs to one home
-GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand", "scenePics", "haMenu")
+GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand", "scenePics", "haMenu", "hideFrom")
+HIDEABLE = ("timers", "scenes")  # what can be kept from some people (admins always see both)
 _SCENE_KEY = re.compile(r"[a-z0-9_.]{1,120}")
 _HOME_ID = re.compile(r"h\d{1,3}")
 SNAP_URL = "/api/ar_4c_dash/snap/{index}"
@@ -176,6 +178,13 @@ def clean(cfg: Any) -> dict[str, Any]:
             out["utilGroups"] = groups
     if cfg.get("utilPage") == "slider":
         out["utilPage"] = "slider"
+    if cfg.get("utilRooms") is True:
+        out["utilRooms"] = True  # Utilities in every room, not only on Whole House
+    hf = cfg.get("hideFrom")
+    if isinstance(hf, dict):
+        hf = {k: _users(hf.get(k)) for k in HIDEABLE if _users(hf.get(k))}
+        if hf:
+            out["hideFrom"] = hf
     gs = cfg.get("garageSensors")
     if isinstance(gs, dict):
         out["garageSensors"] = {d: e for d, e in gs.items() if d in out.get("garage", []) and _ent(e)}
@@ -363,15 +372,33 @@ def _hide_rtsp(conf: dict[str, Any], admin: bool) -> dict[str, Any]:
     return {**conf, "rtsp": [{"name": c["name"]} for c in conf["rtsp"]]}
 
 
+def hidden(cfg: dict[str, Any], user: Any) -> list[str]:
+    """What's kept from this person: "timers" and / or "scenes". Never from an admin."""
+    if user is None or user.is_admin:
+        return []
+    return [k for k in HIDEABLE if user.id in cfg.get("hideFrom", {}).get(k, [])]
+
+
+def _hide_kept(conf: dict[str, Any], hide: list[str]) -> dict[str, Any]:
+    """No scenes for someone they're kept from; only admins get the list of people."""
+    conf = {k: v for k, v in conf.items() if k != "hideFrom"}
+    if "scenes" in hide:
+        conf["rooms"] = [{k: v for k, v in r.items() if k != "scenes"} for r in conf.get("rooms", [])]
+    return conf
+
+
 def for_user(cfg: dict[str, Any], user: Any) -> dict[str, Any]:
     """What a phone is sent: the shared keys, and the homes this user may use."""
     admin = bool(user and user.is_admin)
-    out: dict[str, Any] = {k: cfg[k] for k in GLOBAL_KEYS if k in cfg}
+    out: dict[str, Any] = {k: cfg[k] for k in GLOBAL_KEYS if k in cfg and (admin or k != "hideFrom")}
+    hide = hidden(cfg, user)
+    if hide:
+        out["hide"] = hide
     homes = []
     for h in all_homes(cfg):
         if not may_use(h, user):
             continue
-        one = {"id": h["id"], "name": h["name"], "conf": _hide_rtsp(h["conf"], admin)}
+        one = {"id": h["id"], "name": h["name"], "conf": _hide_kept(_hide_rtsp(h["conf"], admin), hide)}
         if admin:
             one["users"] = h["users"]
         homes.append(one)
@@ -480,6 +507,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_set_icon)
     websocket_api.async_register_command(hass, ws_set_names)
+    websocket_api.async_register_command(hass, ws_set_access)
     websocket_api.async_register_command(hass, ws_set_scene_pic)
     websocket_api.async_register_command(hass, ws_set_look)
     websocket_api.async_register_command(hass, ws_set_brand)
@@ -686,12 +714,64 @@ async def ws_set_brand(hass: HomeAssistant, connection: websocket_api.ActiveConn
     connection.send_result(msg["id"], {"brand": cfg.get("brand", {})})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/set_names", vol.Required("names"): dict})
+def _reorder(cfg: dict[str, Any], hid: str, order: list[dict[str, Any]]) -> bool:
+    """Put rooms' lights in a new order (the same lights, nothing added or removed). False if a room has changed."""
+    home = cfg if hid == FIRST_HOME else next((h for h in cfg.get("homes", []) if h["id"] == hid), None)
+    if home is None:
+        return False
+    rooms = [dict(r) for r in home.get("rooms", [])]
+    for o in order:
+        i, lights = o["room"], o["lights"]
+        if not 0 <= i < len(rooms) or sorted(lights) != sorted(rooms[i].get("lights", [])):
+            return False
+        rooms[i]["lights"] = list(lights)
+    if hid == FIRST_HOME:
+        cfg["rooms"] = rooms
+    else:
+        cfg["homes"] = [{**h, "rooms": rooms} if h["id"] == hid else h for h in cfg["homes"]]
+    return True
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): "ar_4c_dash/set_access",
+    vol.Required("user"): str,
+    vol.Required("what"): vol.In(HIDEABLE),
+    vol.Required("show"): bool,
+})
 @websocket_api.async_response
-async def ws_set_names(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Rename lights on the dash (an empty name goes back to Home Assistant's)."""
+async def ws_set_access(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Keep Timers or Scenes from someone, or let them see it again."""
     st = await async_store(hass)
     cfg = dict(st["config"])
+    hf = {k: list(v) for k, v in cfg.get("hideFrom", {}).items()}
+    who = [u for u in hf.get(msg["what"], []) if u != msg["user"]]
+    if not msg["show"]:
+        who.append(msg["user"])
+    hf[msg["what"]] = who
+    cfg["hideFrom"] = hf
+    cfg = await _store_and_tell(hass, clean_all(cfg))
+    connection.send_result(msg["id"], {"config": for_user(cfg, connection.user)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ar_4c_dash/set_names",
+    vol.Required("names"): dict,
+    vol.Optional("order"): [{vol.Required("room"): int, vol.Required("lights"): [str]}],
+    vol.Optional("home", default=FIRST_HOME): str,
+})
+@websocket_api.async_response
+async def ws_set_names(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Rename lights on the dash (an empty name goes back to Home Assistant's), and move them up or down in their room."""
+    st = await async_store(hass)
+    cfg = dict(st["config"])
+    if msg.get("order"):
+        if home_conf(cfg, msg["home"], connection.user) is None:
+            connection.send_error(msg["id"], "unauthorized", "You can't use that home")
+            return
+        if not _reorder(cfg, msg["home"], msg["order"]):
+            connection.send_error(msg["id"], "changed", "The lights in this room were just changed: try again")
+            return
     names = dict(cfg.get("names", {}))
     for e, n in list(msg["names"].items())[:200]:
         n = _text(n, 40)
@@ -711,6 +791,9 @@ async def ws_set_names(hass: HomeAssistant, connection: websocket_api.ActiveConn
 async def ws_set_scene_pic(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """A scene's picture on the Scenes page, for every phone (no value: back to the usual one)."""
     key = msg["key"]
+    if "scenes" in hidden((await async_store(hass))["config"], connection.user):
+        connection.send_error(msg["id"], "unauthorized", "Scenes aren't set up for you")
+        return
     if not _SCENE_KEY.fullmatch(key):
         connection.send_error(msg["id"], "invalid", "That isn't a scene")
         return

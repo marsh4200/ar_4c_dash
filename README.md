@@ -44,6 +44,8 @@ They are ordinary Home Assistant automations and scenes, so they also show in Se
 
 Coming from **Auto & Scenes**: its timers and scenes show in the first home here. Remove the Auto & Scenes integration (Settings › Devices & services) so there is one place; what it made keeps working.
 
+**Keeping them from the kids:** Gear › Setup › **Who sees Timers & Scenes** lists everyone who logs in and isn't an admin. Switch Timers and / or Scenes off for someone and they don't see them at all; everyone else still does. Each kid needs their own Home Assistant login that isn't an administrator.
+
 ## More than one home
 
 One Home Assistant can run several homes on one property, e.g. a main house and a cottage. Gear › Setup › **Homes**: **Add a home**, name it, and tick **who can use it** (none ticked: everyone; admins always can). Each home has its own rooms, Whole House, cameras, alarm, garage, utilities, weather, timers and scenes. Icons, look and names are shared.
@@ -57,8 +59,8 @@ One Home Assistant can run several homes on one property, e.g. a main house and 
 
 Open the Home Assistant app → sidebar → **4C Dash** (Settings → Profile can hide the other sidebar items, or make it the app's default page). The ☰ button top left opens Home Assistant's own menu.
 
-- **Home**: clock, date and weather, the room's buttons three across, Room Off. Tap the room name to switch rooms.
-- **Lights**: slide along a light to dim it, tap it for on/off; All on, the room's scenes and All off above. In Whole House the lights are under their rooms, each room with its own on/off switch. **Rename** gives lights the dash's own names (every phone; empty goes back to Home Assistant's name).
+- **Home**: clock, date and weather, the room's buttons three across, Room Off (not on Whole House). Tap the room name to switch rooms.
+- **Lights**: slide along a light to dim it, tap it for on/off; All on, the room's scenes and All off above. In Whole House the lights are under their rooms, each room with its own on/off switch. **Rename** gives lights the dash's own names (every phone; empty goes back to Home Assistant's name); hold a light there and drag it to move it up or down.
 - **Comfort**: a dial with − and +, modes and fan speeds.
 - **Listen**: works like the panels. Music Assistant: now playing, speakers (tap one to join or leave the group), Favourites, Playlists, Artists, Radio and Search; open a playlist to play it or one song. Spotify: your playlists, Liked songs, Search, and which speaker plays.
 - **Watch**: pick a source; the phone shows each step as it happens (turning on, switching input, opening the app), then the remote: arrows and OK, back, home, menu, play/skip, volume and mute, Change source, TV off.
@@ -73,6 +75,7 @@ Icons are the same on every phone. Look and background are saved with each perso
 
 ## Changes
 
+- **1.7.15**: **Move lights.** Lights › Rename: hold a light (or its grip) and drag it up or down, rename what you like, then Done. Every phone shows the new order; Whole House keeps each room's lights under its room. Outside Rename, holding a light still opens its colours. **Utilities only on Whole House**: the button is out of the rooms (Setup › Utilities › Show in every room puts it back; without a Whole House room it shows everywhere, as before). **No Room Off on Whole House.** **Who sees Timers & Scenes** (Setup, admins): keep Timers and / or Scenes from chosen people, e.g. the kids; the buttons and scene chips are gone on their phone and Home Assistant refuses them there too. Restart Home Assistant after updating.
 - **1.7.14**: **Broadlink remotes work on the Watch page.** With a Broadlink as a source's remote (IR / other), Setup now asks which learned device it controls and which learned code goes with each button (matched by name, change any that are wrong). If a button can't be sent, the phone says why.
 - **1.6.27**: When an RTSP camera's live video can't start, the message now says exactly why, and the picture refreshes about once a second meanwhile.
 - **1.6.26**: **RTSP cameras live again.** Opening an RTSP camera no longer asks for pictures while its live stream is starting, the stream gets several tries and up to 40 seconds to start (Hikvision can be slow), and if it still can't play the message now says why.
