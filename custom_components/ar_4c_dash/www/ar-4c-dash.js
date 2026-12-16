@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.7.19";
+const VERSION = "1.7.20";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -618,6 +618,17 @@ svg{flex:none}
 .pill svg{width:18px;height:18px}
 .scroll{flex:1;overflow-y:auto;padding:10px 16px 10px;display:flex;flex-direction:column;gap:10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .scroll::-webkit-scrollbar{display:none}
+.scroll,.shb,.dialw{overscroll-behavior-y:none}
+.ptr{position:absolute;left:50%;top:calc(var(--dash-top,0px) + 10px);width:44px;height:44px;z-index:7;border-radius:50%;background:rgba(16,14,18,.82);border:1px solid var(--line);opacity:0;transform:translate(-50%,-30px);pointer-events:none}
+.ptr svg{width:42px;height:42px;display:block;transform:rotate(-90deg)}.ptr.full{border-color:var(--acc)}.ptr.spin svg{animation:ptrs .8s linear infinite}@keyframes ptrs{to{transform:rotate(270deg)}}
+.lhd{display:flex;align-items:center;gap:8px;padding:14px 16px 4px;flex:none}
+.lall{flex:1;min-width:0;display:flex;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--glass);padding:3px}
+.lall div{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:19px;font-size:14px;white-space:nowrap;cursor:pointer;transition:background .2s}
+.lall div.on{background:rgba(255,255,255,.13)}.lall div:active{background:rgba(255,255,255,.2)}
+.lall i{width:16px;height:16px;border-radius:50%;flex:none;background:radial-gradient(circle at 40% 35%,#fff,#ffe2b4 55%,#c89350)}.lall .off i{background:radial-gradient(circle at 40% 35%,#9a9aa2,#4b4b52)}
+.lsb{height:44px;padding:0 15px 0 12px;border-radius:22px;border:1px solid var(--line);background:var(--glass);display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer;flex:none}.lsb svg{width:18px;height:18px;color:var(--acc)}.lsb:active{background:rgba(255,255,255,.2)}
+.lhd .ib{width:44px;height:44px;margin-left:auto}
+.sheet.lscs{top:auto;max-height:72%;z-index:9;padding-bottom:var(--dash-bot,0px)}.lscs .shb{padding-top:6px}.lscs .scn{height:118px;flex:none}
 .chips{display:flex;gap:8px;padding:14px 16px 2px;overflow-x:auto;scrollbar-width:none;flex:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:var(--glass);display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;cursor:pointer;flex:none;color:var(--fg)}
@@ -1117,6 +1128,7 @@ function logoCutout(src, opt) {
   return { canvas: out, info };
 }
 
+const LOCKS = new Set(); // the full-screen dashes on the page now
 class Ar4cDash extends HTMLElement {
   static getStubConfig() { return {}; }
   setConfig(c) { this._cfg = Object.assign({}, c || {}); if (this._ready) this._load(); if (this.isConnected) this._fullScreen(); }
@@ -1139,10 +1151,95 @@ class Ar4cDash extends HTMLElement {
     if (fs && !edit) {
       if (!st) {
         st = document.createElement("style"); st.id = "ar4c-fs";
-        st.textContent = ":host{--header-height:0px !important}.header,.toolbar{display:none !important}#view,hui-view-container{padding-top:0 !important;min-height:100dvh !important}";
+        st.textContent = ":host{--header-height:0px !important}.header,.toolbar{display:none !important}#view,hui-view-container{padding-top:0 !important;padding-bottom:0 !important;min-height:100dvh !important}";
         root.shadowRoot.appendChild(st);
       }
     } else if (st) st.remove();
+    this._lock(!!fs && !edit);
+  }
+  // full screen: the page itself never moves, only the lists inside it. Home Assistant
+  // adds the phone's bottom safe area under the dash, which left a page a little taller
+  // than the screen (the white bar), and an iPhone bounces the page even when it fits.
+  // The setup is also what the sidebar guard looks at: on another dashboard, or while
+  // this one is being edited, Home Assistant works as it always does.
+  _lock(on) {
+    if (on === this._locked) return;
+    this._locked = on;
+    if (on) LOCKS.add(this); else LOCKS.delete(this);
+    let st = document.getElementById("ar4c-lock");
+    if (LOCKS.size && !st) {
+      st = document.createElement("style"); st.id = "ar4c-lock";
+      st.textContent = "html,body{overflow:hidden !important;overscroll-behavior:none !important}";
+      document.head.appendChild(st);
+      window.scrollTo(0, 0);
+    } else if (!LOCKS.size && st) st.remove();
+    if (!this._guard) this._guard = (ev) => this._sidebarGuard(ev);
+    window[on ? "addEventListener" : "removeEventListener"]("hass-toggle-menu", this._guard, true);
+  }
+  // Home Assistant menu hidden: the phone app's own "swipe right: show sidebar" asks
+  // Home Assistant for the sidebar too, so it is stopped here, before it gets there.
+  // Holding the strip top left still opens it, and an open sidebar can always close.
+  _sidebarGuard(ev) {
+    if (ev.ar4c || !(this.conf && this.conf.haMenu === false)) return;
+    if (ev.detail && ev.detail.open === false) return;
+    const path = ev.composedPath();
+    if (path.some((n) => n.tagName === "HA-SIDEBAR")) return;
+    const main = path.filter((n) => n.tagName === "HOME-ASSISTANT-MAIN")[0];
+    const dr = main && main.shadowRoot && main.shadowRoot.querySelector("ha-drawer");
+    if (dr && dr.open) return;
+    ev.stopImmediatePropagation();
+  }
+  _haMenu() {
+    const ev = new Event("hass-toggle-menu", { bubbles: true, composed: true });
+    ev.ar4c = true;
+    this.dispatchEvent(ev);
+  }
+  // a finger that isn't scrolling a list moves nothing. On the home screen a long pull
+  // down still refreshes: a small ring shows, the page stays where it is.
+  _still() {
+    // on the element itself: a listener on the shadow root gets touches the browser no longer lets it stop
+    const R = this.app, FULL = 190;
+    const ring = document.createElement("div");
+    ring.className = "ptr";
+    ring.innerHTML = '<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="15" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="3"/><circle class="p" cx="22" cy="22" r="15" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.3" stroke-dashoffset="94.3"/></svg>';
+    this.app.appendChild(ring);
+    let f = null;
+    const show = (d) => {
+      const k = clamp((d - 60) / (FULL - 60), 0, 1);
+      ring.style.opacity = k ? 1 : 0;
+      ring.style.transform = "translate(-50%," + (-30 + 30 * k) + "px)";
+      ring.querySelector(".p").style.strokeDashoffset = 94.3 * (1 - k);
+      ring.classList.toggle("full", k >= 1);
+    };
+    R.addEventListener("touchstart", (ev) => {
+      if (!this._locked || ev.touches.length !== 1) { if (f) show(0); f = null; return; }
+      const t = ev.touches[0], boxes = [];
+      for (const n of ev.composedPath()) {
+        if (n === this.app) break;
+        if (n.nodeType !== 1 || (n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1)) continue;
+        const cs = getComputedStyle(n);
+        const y = /auto|scroll/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 1, x = /auto|scroll/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1;
+        if (x || y) boxes.push({ n, x, y });
+      }
+      f = { x: t.clientX, y: t.clientY, dy: 0, boxes, range: ev.composedPath()[0].tagName === "INPUT", pull: this.page === "home" && !this.sheet && !this.viewCam && !ev.target.closest("[data-hamenu]") };
+    }, { passive: true });
+    R.addEventListener("touchmove", (ev) => {
+      if (!f || !this._locked || ev.touches.length !== 1) return;
+      const t = ev.touches[0], dx = t.clientX - f.x, dy = t.clientY - f.y;
+      const side = Math.abs(dx) > Math.abs(dy);
+      // a list that can still go this way scrolls; everything else holds still
+      const go = side ? f.range || f.boxes.length : f.boxes.some((b) => b.y && (dy > 0 ? b.n.scrollTop > 0 : b.n.scrollTop + b.n.clientHeight < b.n.scrollHeight - 1));
+      if (!go && ev.cancelable) ev.preventDefault();
+      if (f.pull) { f.dy = go || Math.abs(dx) > 70 ? 0 : dy; show(f.dy); }
+    }, { passive: false });
+    R.addEventListener("touchend", () => {
+      const c = f; f = null;
+      if (!c || !c.pull) return;
+      if (c.dy >= FULL) { ring.classList.add("spin"); setTimeout(() => location.reload(), 250); } else show(0);
+    });
+    R.addEventListener("touchcancel", () => { if (f) show(0); f = null; });
+    // typing can push the page up to clear the keyboard: back to where it was afterwards
+    R.addEventListener("focusout", () => setTimeout(() => { if (this._locked && !this.typing()) window.scrollTo(0, 0); }, 80));
   }
   getCardSize() { return 12; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
@@ -1154,6 +1251,7 @@ class Ar4cDash extends HTMLElement {
   }
   disconnectedCallback() {
     this._fullScreen(true);
+    this._lock(false);
     clearInterval(this._clockT);
     clearInterval(this._camT);
     if (this._mvStop) this._mvStop();
@@ -1321,6 +1419,7 @@ class Ar4cDash extends HTMLElement {
       }
     });
     this._drag();
+    this._still();
     this._load();
   }
   _uid() { return (this._hass && this._hass.user && this._hass.user.id) || "u"; }
@@ -1652,14 +1751,9 @@ class Ar4cDash extends HTMLElement {
   // ---- lights ------------------------------------------------------------------
   pLights() {
     const es = this.room().lights, ren = !!this.ren;
-    let chips = '<div class="chips">';
+    let chips = ren ? '<div class="chips">' : this.lHead(es);
     if (ren) chips += '<div class="chip dot" data-act="ren-done" style="background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent">Done</div><div class="chip" data-act="ren-cancel">Cancel</div>';
-    else {
-      chips += '<div class="chip dot" data-act="allon"><i></i>All on</div>';
-      this.room().scenes.forEach((e) => (chips += '<div class="chip dot sc" data-act="scene" data-e="' + esc(e) + '"><i></i>' + esc(this.name(e)) + "</div>"));
-      chips += '<div class="chip dot off" data-act="alloff"><i></i>All off</div>' + (es.length ? '<div class="chip" data-act="ren">' + line("pencil") + "Rename</div>" : "");
-    }
-    chips += "</div>";
+    if (ren) chips += "</div>";
     const row = (e, rr) => {
       if (ren) {
         const v = this.renDraft && e in this.renDraft ? this.renDraft[e] : (this.conf && this.conf.names && this.conf.names[e]) || "";
@@ -1686,6 +1780,25 @@ class Ar4cDash extends HTMLElement {
     const n = es.filter((e) => this.isOn(e)).length;
     const hint = ren ? "Tap a light to rename it \u00b7 hold it and drag to move it \u00b7 Done saves it for every phone" : "";
     return chips + '<div class="scroll">' + (rows || '<div class="empty">No lights in this room.</div>') + '</div>' + (hint ? '<div class="hint">' + hint + "</div>" : "") + '<div class="bot">' + (this.room().whole ? "<span></span>" : '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>") + '<span class="lbl">' + n + " of " + es.length + " on</span></div>";
+  }
+  // top of Lights: all on / all off side by side, the scenes, rename
+  lHead(es) {
+    const ok = es.filter((e) => !this.lightNa(e)), n = ok.filter((e) => this.isOn(e)).length;
+    return '<div class="lhd">' + (ok.length ? '<div class="lall"><div class="' + (n && n === ok.length ? "on" : "") + '" data-act="allon"><i></i>All on</div><div class="' + (n ? "" : "on") + ' off" data-act="alloff"><i></i>All off</div></div>' : "") +
+      (this.hasScenes() ? '<div class="lsb" data-act="lscenes">' + line("sparkle") + "Scenes</div>" : "") +
+      (es.length ? '<div class="ib" data-act="ren" title="Rename and move">' + line("pencil") + "</div>" : "") + "</div>";
+  }
+  hasScenes() { return this.room().scenes.length > 0 || ((this.rt || {}).scene || []).length > 0; }
+  // the scenes over the lights: tap one and it closes, so the lights are seen changing
+  lScenes() {
+    const h = this.roomScenes(), o = this.ownScenes(false);
+    return '<div class="cshade" data-act="close"></div><div class="sheet lscs"><div class="shh"><b>Scenes</b><div class="ib" data-act="close">' + line("x") + '</div></div><div class="shb">' +
+      (h ? '<div class="sgrid">' + h + "</div>" : "") + (o ? (h ? '<div class="ghd">Your scenes</div>' : "") + '<div class="sgrid">' + o + "</div>" : "") + "</div></div>";
+  }
+  sceneDone() {
+    if (this.sheet !== "lscenes") return;
+    clearTimeout(this._lsT);
+    this._lsT = setTimeout(() => { if (this.sheet === "lscenes") { this.sheet = null; this._render(true); } }, 900);
   }
   // a room's lights in the order they were dragged to (while renaming), else as set up
   lOrd(rr, base) {
@@ -1763,7 +1876,7 @@ class Ar4cDash extends HTMLElement {
       if (!p.on && (Math.abs(ev.clientX - p.x0) > 8 || Math.abs(ev.clientY - p.y0) > 8)) drop(); // scrolling the list
     });
     // once a light is held, the finger moves it and not the page
-    R.addEventListener("touchmove", (ev) => { if (p && p.on && ev.cancelable) ev.preventDefault(); }, { passive: false });
+    this.app.addEventListener("touchmove", (ev) => { if (p && p.on && ev.cancelable) ev.preventDefault(); }, { passive: false });
     R.addEventListener("pointerup", (ev) => { if (p && ev.pointerId === p.id) { p.y1 = ev.clientY; if (p.on) place(); end(true); } });
     R.addEventListener("pointercancel", (ev) => { if (p && ev.pointerId === p.id) end(false); });
     // a tap types its name
@@ -1842,7 +1955,7 @@ class Ar4cDash extends HTMLElement {
       hmEnd();
       const r = R.querySelector(".hahold"), p = r && r.querySelector(".p");
       if (r && p) { r.style.display = "block"; p.style.transition = "none"; p.style.strokeDashoffset = "119.4"; requestAnimationFrame(() => requestAnimationFrame(() => { p.style.transition = "stroke-dashoffset 3s linear"; p.style.strokeDashoffset = "0"; })); }
-      hm = { t: setTimeout(() => { hmEnd(); this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); }, 3000) };
+      hm = { t: setTimeout(() => { hmEnd(); this._haMenu(); }, 3000) };
     });
     R.addEventListener("pointerup", hmEnd);
     R.addEventListener("pointercancel", hmEnd);
@@ -3529,6 +3642,7 @@ class Ar4cDash extends HTMLElement {
     if (this.sheet === "r-timer" && this.tdraft) return this.timerSheet();
     if (this.sheet === "r-scene" && this.sdraft) return this.sceneSheet();
     if (this.sheet === "rooms") return this.roomsSheet();
+    if (this.sheet === "lscenes") return this.lScenes();
     if (this.sheet === "rooms-old") {
       let h = "";
       this.rooms.forEach((r, i) => {
@@ -3576,7 +3690,7 @@ class Ar4cDash extends HTMLElement {
       {
         const mOn = !(this.conf && this.conf.haMenu === false);
         h += '<div class="setrow" style="flex-wrap:wrap"><span class="lbl">Home Assistant menu</span><div class="chip' + (mOn ? " on" : "") + '" data-act="hamenu" data-v="1">Show</div><div class="chip' + (mOn ? "" : " on") + '" data-act="hamenu" data-v="0">Hide</div>' +
-          '<div class="hint" style="text-align:left;padding:2px 0 0;width:100%">' + (mOn ? "The \u2630 button top left opens Home Assistant\u2019s sidebar." : "The \u2630 button is hidden. Press and hold the strip above the room name (top left) for 3 seconds to open Home Assistant\u2019s sidebar.") + "</div></div>";
+          '<div class="hint" style="text-align:left;padding:2px 0 0;width:100%">' + (mOn ? "The \u2630 button top left opens Home Assistant\u2019s sidebar." : "The \u2630 button is hidden and swiping doesn\u2019t open the sidebar. Press and hold the strip above the room name (top left) for 3 seconds to open Home Assistant\u2019s sidebar.") + "</div></div>";
       }
       const st = (this.conf && this.conf.status) || {};
       if (st.temp || st.sun || st.motion) {
@@ -4354,21 +4468,28 @@ class Ar4cDash extends HTMLElement {
     return '<div class="scn" data-act="' + o.act + '" data-e="' + esc(o.e || "") + '" style="--c:' + scenePicCol(o.pic) + ";background-image:url(&quot;" + esc(scenePicSrc(o.pic)) + '&quot;)"><span class="si">' + line(LINE[o.icon] ? o.icon : "sparkle") + '</span><div><span class="sct">' + esc(o.name) + "</span>" + (o.sub ? "<small>" + esc(o.sub) + "</small>" : "") + "</div>" +
       (o.edit != null ? '<b class="sed" data-act="r-sedit" data-v="' + o.edit + '">' + line("pencil") + "</b>" : "") + '<span class="sok">' + line("check") + "On</span></div>";
   }
-  pScenes() {
+  roomScenes() {
     let h = "";
     this.room().scenes.forEach((e) => {
       const n = this.name(e), g = SCENE_GUESS.filter((x) => x[0].test(n.toLowerCase()))[0];
       h += this.sceneTile({ act: "scene", e, name: n, icon: g ? g[1] : "sparkle", pic: this.scenePic(e, n) });
     });
-    const own = (this.rt || {}).scene;
-    if (!own) this.rtLoad("scene");
+    return h;
+  }
+  ownScenes(edit) {
     let o = "";
-    (own || []).forEach((x, i) => {
+    ((this.rt || {}).scene || []).forEach((x, i) => {
       const e = this.rtEntity("scene", x);
       const ic = String((x.config && x.config.icon) || "line:sparkle").replace(/^line:/, "");
       const n = Object.keys((x.config && x.config.entities) || {}).length;
-      o += this.sceneTile({ act: "r-srun", e, name: x.name || "Scene", sub: n ? n + (n === 1 ? " device" : " devices") : "", icon: ic, pic: this.scenePic(x.id, x.name, ic), edit: x.reason ? null : i });
+      o += this.sceneTile({ act: "r-srun", e, name: x.name || "Scene", sub: n ? n + (n === 1 ? " device" : " devices") : "", icon: ic, pic: this.scenePic(x.id, x.name, ic), edit: !edit || x.reason ? null : i });
     });
+    return o;
+  }
+  pScenes() {
+    if (!(this.rt || {}).scene) this.rtLoad("scene");
+    const h = this.roomScenes();
+    let o = this.ownScenes(true);
     const can = this.rtDevs().length;
     if (can) o += '<div class="scn add" data-act="r-snew">' + line("plus") + "<span>New scene</span></div>";
     return '<div class="scroll">' + (h ? '<div class="sgrid">' + h + "</div>" : "") + (o ? '<div class="ghd" style="padding:' + (h ? "14px" : "2px") + ' 4px 0">Your scenes</div><div class="sgrid">' + o + "</div>" : "") + (!h && !o ? '<div class="empty">No scenes in this room.</div>' : "") + "</div>";
@@ -4621,7 +4742,7 @@ class Ar4cDash extends HTMLElement {
         this._hass.callWS({ type: "ar_4c_dash/routines", op: "delete", kind: "timer", home: this.homeId(), item_id: this.tdraft.id }).then(() => { this.sheet = null; this.tdraft = null; ok("Timer deleted"); this.rtLoad("timer"); }).catch(err);
         return;
       // scenes
-      case "r-srun": if (!e) return; this.call("scene", "turn_on", { entity_id: e }); t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 2200); return;
+      case "r-srun": if (!e) return; this.call("scene", "turn_on", { entity_id: e }); t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 2200); this.sceneDone(); return;
       case "r-snew": { const o = {}; o[this.room().name || ""] = true; this.sdraft = { name: "", icon: "sparkle", pic: "pic:villa", rows: [], open: o }; this.sheet = "r-scene"; this._sheetIn = true; break; }
       case "r-sedit": {
         const x = ((this.rt || {}).scene || [])[Number(v)]; if (!x) return;
@@ -4729,6 +4850,7 @@ class Ar4cDash extends HTMLElement {
       case "go": this.ren = false; this.renDraft = null; this.ordDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
       case "back": this.ren = false; this.renDraft = null; this.ordDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
       case "rooms": this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
+      case "lscenes": clearTimeout(this._lsT); this.sheet = "lscenes"; this._sheetIn = true; break;
       case "stap": {
         // Icons and Setup stay hidden from guests: 12 quick taps just left of the close cross unlock them
         if (this.setOpen) return;
@@ -4760,6 +4882,7 @@ class Ar4cDash extends HTMLElement {
         const tile = t.classList.contains("scn"); // a picture on the Scenes page glows a little longer, with "On"
         t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), tile ? 2200 : 600);
         if (!tile) this._toast(this.name(e));
+        this.sceneDone();
         return;
       }
       case "toggle": ev.stopPropagation(); this.toggle(e); return;
@@ -4942,7 +5065,7 @@ class Ar4cDash extends HTMLElement {
         sc.remote = v && o ? { e: o.e || own, kind: "ir", dev: v, name: o.dl || o.d } : { e: own, kind: "ir", name: "Picked by hand" };
         this.pick = null; this.dirty = true; break;
       }
-      case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); return;
+      case "menu": this._haMenu(); return;
       case "setup": this._sopt = null; this.haUsers = null; this._usersAsked = false; this.sheet = "settings"; this._sheetIn = true; this.setOpen = true; this.setTab = "setup"; this.draftStart(); break;
       case "s-open": this.sOpen = this.sOpen === Number(v) ? null : Number(v); this.delArm = null; break;
       case "s-add": this.draft.rooms.push({ name: "Room " + (this.draft.rooms.length + 1), lights: [], climate: [], music: [], watch: [], shades: [], scenes: [] }); this.sOpen = this.draft.rooms.length - 1; this.dirty = true; break;
@@ -5110,6 +5233,7 @@ class Ar4cDashPanel extends Ar4cDash {
     this._safe();
     this.style.display = "block";
     super.connectedCallback();
+    this._lock(true);
   }
   set narrow(v) {}
   set route(v) {}
