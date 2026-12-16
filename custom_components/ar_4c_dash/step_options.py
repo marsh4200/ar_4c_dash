@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -216,22 +217,175 @@ def built_of(hass: HomeAssistant, e: str) -> str:
     return f"{BUILT}{entry}|{key}" if key and entry else ""
 
 
-def _built_opts(devs: list[dict[str, Any]]) -> list[dict[str, str]]:
-    def nice(c: str) -> str:
-        return c.replace("_", " ").capitalize() if c.islower() else c
+def nice(c: str) -> str:
+    """volume_up, volumeUp, VOLUME_UP -> Volume up. Names written by a person stay as they are."""
+    if re.fullmatch(r"[a-z0-9]+(_[a-z0-9]+)*|[A-Z0-9]+(_[A-Z0-9]+)*", c):
+        return c.replace("_", " ").lower().capitalize()
+    if re.fullmatch(r"[a-z]+([A-Z][a-z0-9]*)+", c):
+        return re.sub(r"([A-Z])", r" \1", c).lower().capitalize()
+    return c
 
-    return [{"v": f"{b['id']}|{c}", "l": f"{b['name']} · {nice(c)}", "d": b["id"], "c": c, "dl": b["name"], "cl": nice(c)} for b in devs for c in b["cmds"]]
+
+def _built_opts(devs: list[dict[str, Any]]) -> list[dict[str, str]]:
+    return [{"v": f"{b['id']}|{c}", "l": f"{b['name']} · {nice(c)}", "d": b["id"], "c": c, "dl": b["name"], "cl": nice(c), "g": "AR Smart IR Builder"} for b in devs for c in b["cmds"]]
+
+
+# ---- anything else in Home Assistant a dash button can use. An option's "c" says by
+# itself what to do, whichever device it is listed under:
+#   button.x / script.x ...          press / run it
+#   "mp:<media player>|<action>"     something a media player can do
+#   "sir:<media player>|<command>"   a code in a SmartIR-style code set
+HA_PRESS = ("button", "input_button", "script", "scene", "switch", "input_boolean")
+MP, SIR = "mp:", "sir:"
+#: media player action -> (name, the MediaPlayerEntityFeature bits it needs)
+MP_ACTIONS: dict[str, tuple[str, int]] = {
+    "play_pause": ("Play / pause", 16384 | 1), "stop": ("Stop", 4096), "next": ("Next", 32), "previous": ("Previous", 16),
+    "volume_up": ("Volume up", 1024 | 4), "volume_down": ("Volume down", 1024 | 4), "mute": ("Mute", 8),
+    "turn_on": ("Turn on", 128), "turn_off": ("Turn off", 256),
+}
+
+
+def code_player(hass: HomeAssistant, e: str) -> Any:
+    """A SmartIR-style media player (AR Smart IR, SmartIR and their relatives) with its
+    whole code set, or None. Home Assistant only offers its power, volume, channel and
+    sources; the set often has the arrows, OK and Menu too, and the entity can send them."""
+    comp = hass.data.get("entity_components", {}).get("media_player")
+    ent = comp.get_entity(e) if comp is not None else None
+    ok = ent is not None and isinstance(getattr(ent, "_commands", None), dict) and callable(getattr(ent, "send_command", None))
+    return ent if ok else None
+
+
+def _is_code(x: Any) -> bool:
+    return bool(x) and (isinstance(x, (str, list)) or (isinstance(x, dict) and bool({"code", "codes", "command", "commands", "value", "sequence", "steps"} & set(x))))
+
+
+def code_set(ent: Any) -> dict[str, tuple[str, Any]]:
+    """A SmartIR-style player's commands: {path: (name, code)}."""
+    out: dict[str, tuple[str, Any]] = {}
+    for k, x in ent._commands.items():  # noqa: SLF001
+        if _is_code(x):
+            out[str(k)] = (nice(str(k)), x)
+        elif isinstance(x, dict):  # "sources"
+            for k2, y in x.items():
+                if _is_code(y):
+                    out[f"{k}/{k2}"] = (nice(str(k2)), y)
+    return out
+
+
+def _code_players(hass: HomeAssistant) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    for st in hass.states.async_all("media_player"):
+        e = st.entity_id
+        ent = code_player(hass, e)
+        for path, (label, _code) in code_set(ent).items() if ent is not None else ():
+            out.append({"d": SIR + e, "c": f"{SIR}{e}|{path}", "dl": st.attributes.get("friendly_name") or e, "cl": label, "g": "Pre-built IR codes", "e": e})
+    return out
+
+
+def _player_acts(hass: HomeAssistant, e: str) -> list[tuple[str, str]]:
+    st = hass.states.get(e)
+    if st is None:
+        return []
+    try:
+        feats = int(st.attributes.get("supported_features") or 0)
+    except (TypeError, ValueError):
+        feats = 0
+    out = [(f"{MP}{e}|{a}", n) for a, (n, bits) in MP_ACTIONS.items() if feats & bits]
+    if feats & 2048:
+        out += [(f"{MP}{e}|source:{s}", "Source " + s) for s in (st.attributes.get("source_list") or [])[:60] if isinstance(s, str)]
+    return out
+
+
+def _short(labels: list[str], dev: str) -> list[str]:
+    """Button names without the device's name or the words they all start with:
+    "DSTV Up", "DSTV OK" -> "Up", "OK"."""
+    out = [x[len(dev):].strip(" -_:·") or x if dev and x.lower().startswith(dev.lower() + " ") else x for x in labels]
+    words = [x.split() for x in out]
+    while len(words) > 1 and all(len(w) > 1 for w in words) and len({w[0].lower() for w in words}) == 1:
+        words = [w[1:] for w in words]
+    return [" ".join(w) for w in words]
+
+
+def _ha_devices(hass: HomeAssistant) -> list[dict[str, str]]:
+    """Every Home Assistant device with buttons, whatever integration made it, and the
+    scripts and buttons that belong to no device."""
+    reg, devs = er.async_get(hass), dr.async_get(hass)
+    groups: dict[str, dict[str, Any]] = {}
+    players: dict[str, list[str]] = {}
+    for ent in list(reg.entities.values()):
+        if ent.disabled_by or ent.hidden_by or ent.entity_category or ent.platform == BUILDER:
+            continue
+        if ent.domain == "media_player" and ent.device_id:
+            players.setdefault(ent.device_id, []).append(ent.entity_id)
+            continue
+        if ent.domain not in ("button", "switch", "script", "input_button") or (ent.device_class or ent.original_device_class) in ("restart", "update", "identify"):
+            continue
+        dev = devs.async_get(ent.device_id) if ent.device_id else None
+        if dev is not None:
+            gid, name = "dev:" + dev.id, dev.name_by_user or dev.name or "Device"
+        elif ent.domain == "switch":
+            continue
+        elif ent.domain in ("script", "input_button"):
+            gid, name = "own:" + ent.domain, "My scripts" if ent.domain == "script" else "My buttons"
+        else:
+            gid, name = "own:" + ent.platform, "Buttons from " + nice(ent.platform)
+        st = hass.states.get(ent.entity_id)
+        label = ent.name or (st.attributes.get("friendly_name") if st else None) or ent.original_name or ent.entity_id.split(".", 1)[1]
+        g = groups.setdefault(gid, {"name": name, "items": [], "btn": False})
+        g["items"].append((ent.entity_id, str(label)))
+        g["btn"] = g["btn"] or ent.domain != "switch"
+    # scripts and helpers written in YAML aren't in the registry
+    known = {e for g in groups.values() for e, _l in g["items"]}
+    for dom, name in (("script", "My scripts"), ("input_button", "My buttons")):
+        for st in hass.states.async_all(dom):
+            if st.entity_id not in known and reg.async_get(st.entity_id) is None:
+                g = groups.setdefault("own:" + dom, {"name": name, "items": [], "btn": True})
+                g["items"].append((st.entity_id, st.attributes.get("friendly_name") or st.entity_id.split(".", 1)[1]))
+    out: list[dict[str, str]] = []
+    for gid, g in sorted(groups.items(), key=lambda x: (x[0].startswith("own:"), x[1]["name"].lower())):
+        if not g["btn"]:
+            continue  # only switches: a plug, not a remote
+        own = gid.startswith("own:")
+        labels = [x[1] for x in g["items"]]
+        items = sorted(zip([x[0] for x in g["items"]], labels if own else _short(labels, g["name"])), key=lambda x: x[1].lower())
+        first = next(i[0] for i in items if not i[0].startswith("switch."))
+        for p in players.get(gid[4:], []) if not own else []:
+            items += _player_acts(hass, p)
+        out += [{"d": gid, "c": c, "dl": g["name"], "cl": label, "g": "Buttons and scripts" if own else "Devices with buttons", "e": first} for c, label in items]
+    return out
 
 
 async def ir_codes(hass: HomeAssistant, e: str) -> tuple[list[dict[str, str]], str]:
-    """Everything an IR remote's buttons can send: the IR Builder's devices, then the
-    codes learned on the remote itself. And the device that's meant when none is chosen."""
+    """Everything the dash's remote buttons can send: the IR Builder's devices, codes
+    learned on the remote itself, pre-built code sets, any device with buttons, and what
+    the picked media player can do. And the device that's meant when none is chosen."""
+    reg = er.async_get(hass)
     mine, all_built = built_of(hass, e), built(hass)
     all_built.sort(key=lambda b: (b["id"] != mine, b["remote"] != e, b["name"].lower()))
+    opts = _built_opts(all_built)
+    for o in opts:
+        entry, key = o["d"][len(BUILT):].split("|", 1)
+        o["e"] = reg.async_get_entity_id("media_player", BUILDER, f"{entry}_{key}_media_player") or ""
     own = await learned_codes(hass, e) if e.startswith("remote.") else []
+    for o in own:
+        o["g"] = "Learned on the remote"
+    sets, devs = _code_players(hass), _ha_devices(hass)
+    acts: list[dict[str, str]] = []
+    if e.startswith("media_player.") and not mine and not any(o["e"] == e for o in sets):
+        st = hass.states.get(e)
+        acts = [{"d": MP + e, "c": c, "dl": (st.attributes.get("friendly_name") if st else None) or e, "cl": label, "g": "Media player", "e": e} for c, label in _player_acts(hass, e)]
     ids = [b["id"] for b in all_built] or list(dict.fromkeys(c["d"] for c in own))
-    auto = mine if mine in ids else ids[0] if len(ids) == 1 else ""
-    return _built_opts(all_built) + own, auto
+    ent = reg.async_get(e)
+    here = "dev:" + ent.device_id if ent is not None and ent.device_id and any(o["d"] == "dev:" + ent.device_id for o in devs) else ""
+    if mine in ids:
+        auto = mine
+    elif e.startswith("remote."):
+        auto = ids[0] if len(ids) == 1 else "" if ids else here
+    elif e.startswith("media_player."):
+        auto = SIR + e if any(o["e"] == e for o in sets) else here or (MP + e if acts else "")
+    else:
+        auto = ""
+    return opts + own + sets + acts + devs, auto
 
 
 async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
@@ -249,6 +403,8 @@ async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
     mine = built_of(hass, e)
     if mine and kind == "cmd":
         return {"opts": _built_opts([b for b in built(hass) if b["id"] == mine]), "note": "Buttons learned in AR Smart IR Builder", "live": True}
+    if kind == "cmd" and d == "media_player" and code_player(hass, e) is not None:
+        return {"opts": [{"v": o["c"], "l": o["cl"]} for o in _code_players(hass) if o["e"] == e][:MAX_OPTS], "note": "Codes in " + name + "'s code set", "live": True}
 
     codes = await learned_codes(hass, e) if d == "remote" and plat not in REMOTE_KEYS else []
     if d == "remote":

@@ -93,6 +93,9 @@ async def _send(hass: Any, e: str, v: str) -> None:
         dev, cmd = v.rsplit("|", 1)
         await _built_send(hass, dev, cmd)
         return
+    if v.startswith((step_options.MP, step_options.SIR)):
+        await _direct_send(hass, v)
+        return
     if _dom(e) == "media_player":
         await _call(hass, "androidtv", "adb_command", {"entity_id": e, "command": v})
         return
@@ -147,13 +150,14 @@ IR_NAMES: dict[str, tuple[str, ...]] = {
     "up": ("up",), "down": ("down",), "left": ("left",), "right": ("right",),
     "ok": ("ok", "enter", "select", "okenter", "enterok", "okselect", "selectok", "center", "centre", "confirm"),
     "back": ("back", "return", "goback"), "home": ("home", "smarthub"), "menu": ("menu", "mainmenu"),
-    "rew": ("rewind", "rew", "fastrewind", "reverse"), "play": ("playpause", "pauseplay", "play"),
-    "ff": ("fastforward", "ff", "forward", "fwd", "fastfwd"),
+    "rew": ("rewind", "rew", "fastrewind", "reverse", "skipback", "skipbackward", "previous"), "play": ("playpause", "pauseplay", "play"),
+    "ff": ("fastforward", "ff", "forward", "fwd", "fastfwd", "skipforward", "next"),
 }
 
 
-def _ir_match(cmds: list[str], k: str) -> str | None:
-    """The learned code that goes with a key, by name (irMatch in ar-4c-dash.js)."""
+def _ir_match(cmds: list[tuple[str, str]], k: str) -> str | None:
+    """The command that goes with a key, by its name (irMatch in ar-4c-dash.js).
+    cmds: (command, name)."""
 
     def flat(x: str) -> str:
         return re.sub(r"[^a-z0-9]", "", x.lower())
@@ -164,16 +168,61 @@ def _ir_match(cmds: list[str], k: str) -> str | None:
 
     for f in (flat, bare):
         for n in IR_NAMES[k]:
-            for c in cmds:
-                if f(c) == n:
+            for c, name in cmds:
+                if f(name) == n:
                     return c
     return None
 
 
+def _direct(hass: Any, cmd: Any) -> bool:
+    """A command that says by itself what to do: a button, a script, a media player's action."""
+    if not isinstance(cmd, str):
+        return False
+    if cmd.startswith((step_options.MP, step_options.SIR)):
+        return True
+    return bool(re.fullmatch(r"(%s)\.[a-z0-9_]+" % "|".join(step_options.HA_PRESS), cmd))
+
+
+async def _direct_send(hass: Any, cmd: str) -> None:
+    if cmd.startswith((step_options.MP, step_options.SIR)):
+        e, act = cmd.split(":", 1)[1].split("|", 1)
+    else:
+        e, act = cmd, ""
+    st = hass.states.get(e)
+    if st is None:
+        raise ValueError(_name(hass, e) + " isn't in Home Assistant any more. Pick another button in Setup.")
+    if st.state == "unavailable":
+        raise ValueError(_name(hass, e) + " is offline in Home Assistant")
+    if cmd.startswith(step_options.SIR):
+        ent = step_options.code_player(hass, e)
+        hit = step_options.code_set(ent).get(act) if ent is not None else None
+        if hit is None:
+            raise ValueError(_name(hass, e) + " has no code for that any more. Pick another in Setup.")
+        blaster = getattr(ent, "_controller_data", None)
+        if isinstance(blaster, str) and blaster.startswith("remote.") and hass.states.get(blaster) is not None:
+            await _blaster_ready(hass, blaster)
+        await asyncio.wait_for(ent.send_command(hit[1]), STEP_TIMEOUT)
+    elif cmd.startswith(step_options.MP):
+        data: dict[str, Any] = {"entity_id": e}
+        if act.startswith("source:"):
+            await _call(hass, "media_player", "select_source", {**data, "source": act[7:]})
+        elif act == "mute":
+            await _call(hass, "media_player", "volume_mute", {**data, "is_volume_muted": not bool(st.attributes.get("is_volume_muted"))})
+        elif act in step_options.MP_ACTIONS:
+            svc = {"play_pause": "media_play_pause", "stop": "media_stop", "next": "media_next_track", "previous": "media_previous_track"}.get(act, act)
+            await _call(hass, "media_player", svc, data)
+    elif _dom(e) in ("button", "input_button"):
+        await _press(hass, e)
+    elif _dom(e) in ("script", "scene"):
+        await _call(hass, _dom(e), "turn_on", {"entity_id": e})
+    else:
+        await _call(hass, "homeassistant", "toggle", {"entity_id": e})
+
+
 async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
-    """A button on an IR remote. Learned codes are kept per learned device, so the
-    device ("dev") goes with the command chosen for the button. What wasn't chosen
-    in Setup is worked out: the picked / only learned device, the code by its name."""
+    """A button on the Watch page's remote. Learned codes are kept per learned device,
+    so the device ("dev") goes with the command chosen for the button. What wasn't
+    chosen in Setup is worked out: the picked / only device, the command by its name."""
     if k not in KEY_NAMES:
         return
     keys = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
@@ -182,25 +231,33 @@ async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
         await _code_send(hass, e, cmd)
         return
     if not dev or not cmd:
-        codes, auto = await step_options.ir_codes(hass, e)
-        if not dev and codes:
-            if not auto:
+        # a held arrow repeats a few times a second: the lists are read once, then kept a moment
+        seen = hass.data.setdefault(f"{DOMAIN}_ir_codes", {})
+        if e not in seen or time.monotonic() - seen[e][0] > 10:
+            seen[e] = (time.monotonic(), await step_options.ir_codes(hass, e))
+        codes, auto = seen[e][1]
+        own = any(c["g"] == "Learned on the remote" for c in codes)
+        dev = dev or auto
+        cmd = cmd or _ir_match([(c["c"], c.get("cl") or c["c"]) for c in codes if c["d"] == dev], k)
+        if not dev:
+            if _dom(e) != "remote":
+                raise ValueError(f"Nothing chosen for {KEY_NAMES[k]}. Pick it in Setup › Watch sources › Remote")
+            if own or (codes and any(c["g"] == "AR Smart IR Builder" for c in codes)):
                 raise ValueError("Choose the learned device in Setup › Watch sources › Remote")
-            dev = auto
-        cmd = cmd or _ir_match([c["c"] for c in codes if c["d"] == dev], k)
-        if not cmd and not codes:
-            if step_options.learns(hass, e):
-                if not dev:
-                    raise ValueError("No learned codes found for " + _name(hass, e) + ". Type them in Setup › Watch sources › Remote")
-            else:
+            if not cmd:
+                if step_options.learns(hass, e):
+                    raise ValueError("No learned codes found for " + _name(hass, e) + ". Choose what each button does in Setup › Watch sources › Remote")
                 cmd = KEYS["ir"][k]  # an IR remote with fixed names: up, down, ok...
     if not cmd:
         raise ValueError(f"No code chosen for {KEY_NAMES[k]}. Pick one in Setup.")
+    if _direct(hass, cmd):
+        await _direct_send(hass, cmd)
+        return
     if dev and dev.startswith(step_options.BUILT):
         await _built_send(hass, dev, cmd)
         return
     if _dom(e) != "remote":
-        raise ValueError(_name(hass, e) + " can't send IR codes itself. Choose your IR device in Setup › Watch sources › Remote")
+        raise ValueError(f"Nothing chosen for {KEY_NAMES[k]}. Pick it in Setup › Watch sources › Remote")
     await _code_send(hass, e, cmd, dev)
 
 
@@ -717,12 +774,19 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         re_ = _ent(rem.get("e"))
         plat = _platform(hass, re_) if re_ else ""
         kind = REMOTE_PLATFORM_KIND.get(plat, "")
-        on_built = plat == step_options.BUILDER or (rem.get("kind") == "ir" and str(rem.get("dev") or "").startswith(step_options.BUILT))
-        if re_ and (on_built or (_dom(re_) == "remote" and not kind and (rem.get("kind") == "ir" or step_options.learns(hass, re_)))):
+        chosen = (rem.get("keys") or {}).get(k) if isinstance(rem.get("keys"), dict) and isinstance(k, str) else None
+        if _direct(hass, chosen):
+            await _direct_send(hass, chosen)
+            return
+        other = str(rem.get("dev") or "").startswith((step_options.BUILT, step_options.SIR, step_options.MP, "dev:", "own:"))
+        if re_ and (
+            (rem.get("kind") == "ir" and other)
+            or (_dom(re_) == "remote" and not kind and (rem.get("kind") == "ir" or step_options.learns(hass, re_)))
+            or (_dom(re_) == "media_player" and plat != "androidtv")
+            or _dom(re_) not in ("remote", "media_player")
+        ):
             await _ir_key(hass, re_, rem, k)
             return
-        if _dom(re_) == "media_player" and plat and plat != "androidtv":
-            raise ValueError(_name(hass, re_) + " is a media player: it can't send remote buttons. Pick a remote in Setup › Watch sources › Remote")
         kind = kind or str(rem.get("kind") or "appletv")
         cmd = KEYS.get(kind, KEYS["appletv"]).get(k) if isinstance(k, str) else None
         custom = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
