@@ -186,6 +186,54 @@ async def learned_codes(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
     return out[:MAX_OPTS]
 
 
+# ---- AR Smart IR Builder: devices built from learned buttons (a DSTV, a TV...).
+# It keeps them in its config entries and sends a button by device and command name.
+BUILDER = "ar_smart_ir_builder"
+BUILT = "arir:"  # a built device's id here: "arir:<entry id>|<device key>"
+
+
+def built(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Every device made in the IR Builder that has learned buttons (not aircons and fans)."""
+    out = []
+    for entry in hass.config_entries.async_entries(BUILDER):
+        devs = entry.data.get("devices", entry.options.get("devices"))
+        for key, d in devs.items() if isinstance(devs, dict) else ():
+            if not isinstance(d, dict) or not isinstance(d.get("commands"), dict) or d.get("device_type") in ("climate", "fan", "universal_fan"):
+                continue
+            cmds = sorted(c for c, code in d["commands"].items() if isinstance(code, str) and code)
+            if cmds:
+                out.append({"id": f"{BUILT}{entry.entry_id}|{key}", "name": d.get("name") or key, "cmds": cmds,
+                            "remote": entry.data.get("remote_entity") or entry.options.get("remote_entity")})
+    return out
+
+
+def built_of(hass: HomeAssistant, e: str) -> str:
+    """The built device behind one of the IR Builder's own entities."""
+    if platform(hass, e) != BUILDER:
+        return ""
+    st = hass.states.get(e)
+    key, entry = (st.attributes.get("device_key"), st.attributes.get("entry_id")) if st else (None, None)
+    return f"{BUILT}{entry}|{key}" if key and entry else ""
+
+
+def _built_opts(devs: list[dict[str, Any]]) -> list[dict[str, str]]:
+    def nice(c: str) -> str:
+        return c.replace("_", " ").capitalize() if c.islower() else c
+
+    return [{"v": f"{b['id']}|{c}", "l": f"{b['name']} · {nice(c)}", "d": b["id"], "c": c, "dl": b["name"], "cl": nice(c)} for b in devs for c in b["cmds"]]
+
+
+async def ir_codes(hass: HomeAssistant, e: str) -> tuple[list[dict[str, str]], str]:
+    """Everything an IR remote's buttons can send: the IR Builder's devices, then the
+    codes learned on the remote itself. And the device that's meant when none is chosen."""
+    mine, all_built = built_of(hass, e), built(hass)
+    all_built.sort(key=lambda b: (b["id"] != mine, b["remote"] != e, b["name"].lower()))
+    own = await learned_codes(hass, e) if e.startswith("remote.") else []
+    ids = [b["id"] for b in all_built] or list(dict.fromkeys(c["d"] for c in own))
+    auto = mine if mine in ids else ids[0] if len(ids) == 1 else ""
+    return _built_opts(all_built) + own, auto
+
+
 async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
     """{"opts": [{"v", "l", "via"?}], "note": str, "live": bool} for one step."""
     st = hass.states.get(e)
@@ -194,7 +242,17 @@ async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
     plat = platform(hass, e)
     name = (attrs.get("friendly_name") if st else None) or e
 
+    if kind == "ir":
+        codes, auto = await ir_codes(hass, e)
+        return {"opts": codes, "auto": auto, "note": "", "live": True}
+
+    mine = built_of(hass, e)
+    if mine and kind == "cmd":
+        return {"opts": _built_opts([b for b in built(hass) if b["id"] == mine]), "note": "Buttons learned in AR Smart IR Builder", "live": True}
+
     codes = await learned_codes(hass, e) if d == "remote" and plat not in REMOTE_KEYS else []
+    if d == "remote":
+        codes = _built_opts([b for b in built(hass) if b["remote"] == e]) + codes
     if codes or learns(hass, e):
         # every step type: an input or app on an IR TV is one of its learned codes
         return {"opts": codes, "note": "Codes learned on " + name if codes else "No learned codes found for " + name + ": learn them first, or type one.", "live": True}

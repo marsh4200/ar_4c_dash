@@ -933,7 +933,7 @@ async def ws_listen(hass: HomeAssistant, connection: websocket_api.ActiveConnect
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/step_options", vol.Required("entity_id"): str, vol.Required("kind"): vol.In(("input", "app", "cmd"))})
+@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/step_options", vol.Required("entity_id"): str, vol.Required("kind"): vol.In(("input", "app", "cmd", "ir"))})
 @websocket_api.async_response
 async def ws_step_options(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Setup: what a Watch step can pick for this device (inputs, apps, keys)."""

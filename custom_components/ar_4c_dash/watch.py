@@ -89,6 +89,10 @@ def _dom(e: str | None) -> str:
 async def _send(hass: Any, e: str, v: str) -> None:
     """A command picked for a device: ADB shell command for an ADB media player,
     device/command for a learned IR code, otherwise remote.send_command."""
+    if v.startswith(step_options.BUILT) and v.count("|") >= 2:
+        dev, cmd = v.rsplit("|", 1)
+        await _built_send(hass, dev, cmd)
+        return
     if _dom(e) == "media_player":
         await _call(hass, "androidtv", "adb_command", {"entity_id": e, "command": v})
         return
@@ -104,15 +108,34 @@ async def _send(hass: Any, e: str, v: str) -> None:
     await _code_send(hass, e, v)
 
 
+async def _built_send(hass: Any, dev: str, cmd: str) -> None:
+    """A button of a device made in AR Smart IR Builder. The builder sends it itself,
+    with its own repeats, over whichever blaster it was learned on."""
+    if not hass.services.has_service(step_options.BUILDER, "test_command"):
+        raise ValueError("AR Smart IR Builder isn't running in Home Assistant")
+    b = next((x for x in step_options.built(hass) if x["id"] == dev), None)
+    if b is None:
+        raise ValueError("That device isn't in AR Smart IR Builder any more. Choose it again in Setup.")
+    if b["remote"]:
+        await _blaster_ready(hass, b["remote"])
+    entry, key = dev[len(step_options.BUILT):].split("|", 1)
+    await _call(hass, step_options.BUILDER, "test_command", {"entry_id": entry, "device_key": key, "command_name": cmd})
+
+
+async def _blaster_ready(hass: Any, e: str) -> None:
+    """Home Assistant silently drops a learned code while the blaster's remote entity
+    is off or offline, so it is switched on first, or we say why."""
+    st = hass.states.get(e)
+    if st is None or st.state == "unavailable":
+        raise ValueError(_name(hass, e) + " is offline in Home Assistant")
+    if st.state == "off":
+        await _call(hass, "remote", "turn_on", {"entity_id": e})
+
+
 async def _code_send(hass: Any, e: str, cmd: str, dev: str | None = None) -> None:
-    """remote.send_command. Home Assistant silently drops a learned code while the
-    blaster's remote entity is off or offline, so it is switched on first, or we say why."""
+    """remote.send_command, once the blaster is ready."""
     if step_options.learns(hass, e):
-        st = hass.states.get(e)
-        if st is None or st.state == "unavailable":
-            raise ValueError(_name(hass, e) + " is offline in Home Assistant")
-        if st.state == "off":
-            await _call(hass, "remote", "turn_on", {"entity_id": e})
+        await _blaster_ready(hass, e)
     data = {"entity_id": e, "command": cmd}
     if dev:
         data["device"] = dev
@@ -150,7 +173,7 @@ def _ir_match(cmds: list[str], k: str) -> str | None:
 async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
     """A button on an IR remote. Learned codes are kept per learned device, so the
     device ("dev") goes with the command chosen for the button. What wasn't chosen
-    in Setup is worked out: the only learned device, the code by its name."""
+    in Setup is worked out: the picked / only learned device, the code by its name."""
     if k not in KEY_NAMES:
         return
     keys = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
@@ -159,12 +182,11 @@ async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
         await _code_send(hass, e, cmd)
         return
     if not dev or not cmd:
-        codes = await step_options.learned_codes(hass, e)
+        codes, auto = await step_options.ir_codes(hass, e)
         if not dev and codes:
-            devs = {c["d"] for c in codes}
-            if len(devs) > 1:
+            if not auto:
                 raise ValueError("Choose the learned device in Setup › Watch sources › Remote")
-            dev = devs.pop()
+            dev = auto
         cmd = cmd or _ir_match([c["c"] for c in codes if c["d"] == dev], k)
         if not cmd and not codes:
             if step_options.learns(hass, e):
@@ -174,6 +196,11 @@ async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
                 cmd = KEYS["ir"][k]  # an IR remote with fixed names: up, down, ok...
     if not cmd:
         raise ValueError(f"No code chosen for {KEY_NAMES[k]}. Pick one in Setup.")
+    if dev and dev.startswith(step_options.BUILT):
+        await _built_send(hass, dev, cmd)
+        return
+    if _dom(e) != "remote":
+        raise ValueError(_name(hass, e) + " can't send IR codes itself. Choose your IR device in Setup › Watch sources › Remote")
     await _code_send(hass, e, cmd, dev)
 
 
@@ -690,7 +717,8 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         re_ = _ent(rem.get("e"))
         plat = _platform(hass, re_) if re_ else ""
         kind = REMOTE_PLATFORM_KIND.get(plat, "")
-        if _dom(re_) == "remote" and not kind and (rem.get("kind") == "ir" or step_options.learns(hass, re_)):
+        on_built = plat == step_options.BUILDER or (rem.get("kind") == "ir" and str(rem.get("dev") or "").startswith(step_options.BUILT))
+        if re_ and (on_built or (_dom(re_) == "remote" and not kind and (rem.get("kind") == "ir" or step_options.learns(hass, re_)))):
             await _ir_key(hass, re_, rem, k)
             return
         if _dom(re_) == "media_player" and plat and plat != "androidtv":
