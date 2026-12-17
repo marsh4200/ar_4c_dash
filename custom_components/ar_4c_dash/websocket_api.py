@@ -277,6 +277,20 @@ def _ent(v: Any) -> str | None:
     return v if isinstance(v, str) and "." in v and len(v) < 255 else None
 
 
+def _remote(rem: Any, names: Any) -> dict[str, Any] | None:
+    """A source's remote, or its IR volume buttons."""
+    if not isinstance(rem, dict) or not _ent(rem.get("e")):
+        return None
+    out: dict[str, Any] = {"e": rem["e"], "kind": rem.get("kind") if rem.get("kind") in watch.KEYS else "appletv"}
+    if isinstance(rem.get("keys"), dict):
+        out["keys"] = {k: _text(v, 4000) for k, v in rem["keys"].items() if k in names and _text(v, 4000)}  # a raw IR code is long
+    if _text(rem.get("name"), 60):
+        out["name"] = _text(rem.get("name"), 60)  # the device picked for it
+    if _text(rem.get("dev"), 200):
+        out["dev"] = _text(rem.get("dev"), 200)  # an IR remote: the learned device its keys are for
+    return out
+
+
 def _source(s: dict[str, Any]) -> dict[str, Any] | None:
     """One Watch source (the same format as AR NSPanel Pro's)."""
     sid = _text(s.get("id"), 60)
@@ -291,15 +305,13 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
     out["steps"] = _steps(s.get("steps"))
     if _steps(s.get("exit")):
         out["exit"] = _steps(s.get("exit"))  # run when leaving the source (another source, TV off)
-    rem = s.get("remote")
-    if isinstance(rem, dict) and _ent(rem.get("e")):
-        out["remote"] = {"e": rem["e"], "kind": rem.get("kind") if rem.get("kind") in watch.KEYS else "appletv"}
-        if isinstance(rem.get("keys"), dict):
-            out["remote"]["keys"] = {k: _text(v, 4000) for k, v in rem["keys"].items() if k in watch.ADB_KEYS and _text(v, 4000)}  # a raw IR code is long
-        if _text(rem.get("name"), 60):
-            out["remote"]["name"] = _text(rem.get("name"), 60)  # the device picked for it
-        if _text(rem.get("dev"), 200):
-            out["remote"]["dev"] = _text(rem.get("dev"), 200)  # an IR remote: the learned device its keys are for
+    if _remote(s.get("remote"), watch.ADB_KEYS):
+        out["remote"] = _remote(s.get("remote"), watch.ADB_KEYS)
+    # volume: the device's own command, or IR buttons (unset: worked out, watch.py)
+    if s.get("volBy") in ("ir", "device"):
+        out["volBy"] = s["volBy"]
+    if _remote(s.get("volir"), watch.VOL_KEYS):
+        out["volir"] = _remote(s.get("volir"), watch.VOL_KEYS)
     for k in ("player", "volume"):
         if _ent(s.get(k)):
             out[k] = s[k]

@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.7.22";
+const VERSION = "1.7.23";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -29,13 +29,15 @@ const wxPic = (c, px) => '<svg viewBox="0 0 24 24" width="' + (px || 24) + '" he
 const wxName = (c) => (WXC[c] ? WXC[c][1] : String(c || "").replace(/-/g, " "));
 // a Broadlink's remote keys: [key, name, the usual names of its learned code]
 const IR_KEYS = [["up", "Up", ["up"]], ["down", "Down", ["down"]], ["left", "Left", ["left"]], ["right", "Right", ["right"]], ["ok", "OK", ["ok", "enter", "select", "okenter", "enterok", "okselect", "selectok", "center", "centre", "confirm"]], ["back", "Back", ["back", "return", "goback"]], ["home", "Home", ["home", "smarthub"]], ["menu", "Menu", ["menu", "mainmenu"]], ["rew", "Rewind", ["rewind", "rew", "fastrewind", "reverse", "skipback", "skipbackward", "previous"]], ["play", "Play / pause", ["playpause", "pauseplay", "play"]], ["ff", "Fast forward", ["fastforward", "ff", "forward", "fwd", "fastfwd", "skipforward", "next"]]];
+// the volume buttons of an IR / RF device
+const VOL_KEYS = [["vup", "Volume up", ["volumeup", "volup", "volumeplus"]], ["vdn", "Volume down", ["volumedown", "voldown", "voldn", "volumeminus"]], ["mute", "Mute", ["mute", "volumemute"]]];
 // the learned codes that go with the remote's keys, by name: "Cursor Up", "KEY_UP" and "up" are all Up
 // (cmds: [command, name])
-const irMatch = (cmds) => {
+const irMatch = (cmds, list) => {
   const flat = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, "");
   const bare = (x) => flat(x).replace(/^(key|btn|button|cursor|arrow|dpad|nav)+(?=.)/, "").replace(/(.)(key|btn|button|arrow)$/, "$1");
   const out = {};
-  IR_KEYS.forEach((k) => {
+  (list || IR_KEYS).forEach((k) => {
     for (const f of [flat, bare]) for (const n of k[2]) {
       const hit = cmds.filter((c) => f(c[1]) === n)[0];
       if (hit) { out[k[0]] = hit[0]; return; }
@@ -1365,11 +1367,12 @@ class Ar4cDash extends HTMLElement {
       } else if (this.draft && (k === "sname" || k === "stv" || k === "sts" || k === "stt" || k === "rkind" || k === "irdev" || k === "irkey" || k === "stm" || k === "stn")) {
         const key = t.getAttribute("data-v").split(":");
         const sc = this.srcAt(key[0] + ":" + key[1]);
+        const forVol = key[2] === "v", remote = () => (forVol ? (sc.volir = this.volRem(sc)) : sc.remote);
         if (k === "sname") sc.name = t.value;
         else if (k === "rkind") { if (sc.remote) sc.remote.kind = t.value; this.dirty = true; this._render(true); return; }
         else if (k === "irdev") {
           // the learned device: its codes are matched to the keys by name
-          const rem = sc.remote; if (!rem) return;
+          const rem = remote(); if (!rem) return;
           rem.kind = "ir";
           if (t.tagName === "INPUT") { if (t.value.trim()) rem.dev = t.value.trim(); else delete rem.dev; this.setupDirty(); return; }
           delete rem.dev; delete rem.keys;
@@ -1382,9 +1385,9 @@ class Ar4cDash extends HTMLElement {
           }
           this.dirty = true; this._render(true); return;
         } else if (k === "irkey") {
-          const rem = sc.remote, rk = t.getAttribute("data-k"); if (!rem) return;
+          const rem = remote(), rk = t.getAttribute("data-k"); if (!rem) return;
           rem.kind = "ir";
-          if (t.value === "__pick") { t.blur(); this.pick = "w:" + key.join(":") + ":k" + rk; this.pickQ = ""; this._render(true); return; }
+          if (t.value === "__pick") { t.blur(); this.pick = "w:" + key.slice(0, 2).join(":") + ":k" + rk; this.pickQ = ""; this._render(true); return; }
           rem.keys = rem.keys || {};
           if (t.value.trim()) rem.keys[rk] = t.value.trim(); else delete rem.keys[rk];
         }
@@ -2796,7 +2799,7 @@ class Ar4cDash extends HTMLElement {
     return '<div class="scroll">' + h + "</div>";
   }
   watchRemote(s) {
-    const hasRemote = !!(s.remote && s.remote.e), hasPlayer = !!s.player, volE = s.volume || s.player;
+    const hasRemote = !!(s.remote && s.remote.e), hasPlayer = !!s.player, volIr = this.volBy(s) === "ir", volE = volIr ? this.volRem(s).e : s.volume || s.player;
     let h = '<div class="card"><div class="nowc"><div class="lg">' + this.logo(s) + "</div><div><b>" + esc(s.name) + "</b><small>" + esc((s._rn || this.room().name) + (s.player ? " · " + this.name(s.player) : "")) + '</small></div></div><div class="two"><div class="chip" data-act="wchange">' + line("watch") + 'Change source</div><div class="chip" data-act="woff">' + line("power") + "TV off</div></div></div>";
     if (hasRemote || hasPlayer) {
       h += '<div class="card">';
@@ -2804,7 +2807,7 @@ class Ar4cDash extends HTMLElement {
       const keys = hasRemote ? [["back", line("chevl")], ["home", line("home")], ["menu", MENU], ["rew", line("prev")], ["play", PLAY], ["ff", line("next")]] : [["rew", line("prev")], ["play", PLAY], ["ff", line("next")]];
       h += '<div class="keys">' + keys.map((k) => '<div class="ib' + (k[0] === "play" ? " big" : "") + '" data-act="wkey" data-v="' + k[0] + '">' + k[1] + "</div>").join("") + "</div></div>";
     }
-    if (volE) h += '<div class="card"><div class="wvol"><div class="ib" data-hold="vol" data-v="-1">' + line("minus") + '</div><div class="n"><span class="lbl">Volume</span><b>' + esc(this.name(volE)) + '</b></div><div class="ib" data-hold="vol" data-v="1">' + line("plus") + '</div><div class="ib" data-act="wmute">' + line("mute") + "</div></div></div>";
+    if (volE) h += '<div class="card"><div class="wvol"><div class="ib" data-hold="vol" data-v="-1">' + line("minus") + '</div><div class="n"><span class="lbl">Volume</span><b>' + esc((volIr && this.volRem(s).name) || this.name(volE)) + '</b></div><div class="ib" data-hold="vol" data-v="1">' + line("plus") + '</div><div class="ib" data-act="wmute">' + line("mute") + "</div></div></div>";
     return '<div class="scroll">' + h + "</div>";
   }
   watchCmd(kind, v) {
@@ -2813,7 +2816,7 @@ class Ar4cDash extends HTMLElement {
       // say why a button wasn't sent (no code chosen, not learned, offline)
       this._toast((er && er.message) || "That didn't work");
     });
-    else if (kind === "vol") this._hass.callWS({ type: "ar_4c_dash/watch", action: "vol", room, src, d: Number(v), home: this.homeId() }).catch(() => {});
+    else if (kind === "vol") this._hass.callWS({ type: "ar_4c_dash/watch", action: "vol", room, src, d: Number(v), home: this.homeId() }).catch((er) => this._toast((er && er.message) || "That didn't work"));
   }
   pSecurity() {
     let h = "";
@@ -3900,7 +3903,9 @@ class Ar4cDash extends HTMLElement {
         h += one("Remote", "remote", re, re && !(this.irKind(re) && domain(re) !== "remote") ? '<select class="inp sel" data-in="rkind" data-v="' + key + '">' + [["appletv", "Apple TV"], ["androidtv", "Android TV"], ["roku", "Roku"], ["ir", "IR / other"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === kind ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" : "");
         if (re && kind === "ir") h += this.irHtml(sc.remote, key);
         h += one("Player (play / pause)", "player", sc.player);
-        h += one("Volume", "volume", sc.volume);
+        const vb = this.volBy(sc);
+        h += '<div class="lbl">Volume</div><div class="wrapc" style="justify-content:flex-start">' + [["device", "Smart device"], ["ir", "IR buttons"]].map((o) => '<div class="chip' + (vb === o[0] ? " on" : "") + '" data-act="w-volby" data-v="' + key + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div>";
+        h += vb === "ir" ? this.irHtml(this.volRem(sc), key + ":v", VOL_KEYS) : one("Volume device", "volume", sc.volume);
         h += '<div class="wrapc" style="justify-content:flex-start;margin-top:6px"><div class="chip" data-act="w-del" data-v="' + key + '" style="color:#ff9a8a">' + (this.wDelArm === key ? "Tap again to delete" : "Delete source") + "</div></div></div>";
       }
       h += "</div>";
@@ -3926,7 +3931,24 @@ class Ar4cDash extends HTMLElement {
   // code sets, any Home Assistant device with buttons, or any button / script / scene.
   // What isn't chosen is worked out by name when a button is pressed (watch.py), and
   // shown here as Automatic.
-  irHtml(rem, key) {
+  // IR or the device's own volume: chosen in Setup, else IR when the remote is IR and
+  // nothing picked for this source can change its volume
+  volBy(s) {
+    if (s.volBy) return s.volBy;
+    const re = s.remote && s.remote.e, d = s.volume || s.player, st = d && this.st(d);
+    const ir = !!re && (s.remote.kind === "ir" || this.irKind(re));
+    return ir && !(st && Number(st.attributes.supported_features) & (4 | 1024)) ? "ir" : "device";
+  }
+  // the IR device for volume: its own, else the same one as the remote
+  volRem(s) {
+    if (s.volir) return s.volir;
+    const r = s.remote, out = { e: (r && r.e) || "manual." + String(s.id).toLowerCase().replace(/[^a-z0-9_]/g, "_"), kind: "ir" };
+    if (r && r.dev) out.dev = r.dev;
+    if (r && r.name) out.name = r.name;
+    if (!r) out.name = "Picked by hand";
+    return out;
+  }
+  irHtml(rem, key, list) {
     const hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>", nm = esc(rem.name || this.name(rem.e));
     const r = this.stepOpts(rem.e, "ir"), opts = r.opts.filter((o) => o.d && o.c), T = this._irType || (this._irType = {}), keys = rem.keys || {};
     if (r.loading) return hint("Reading your devices and learned buttons…");
@@ -3942,11 +3964,11 @@ class Ar4cDash extends HTMLElement {
       groups.map((g) => '<optgroup label="' + esc(g) + '">' + devs.filter((x) => x.group === g).map((x) => opt(x.d, x.name + " · " + x.n + (x.n === 1 ? " button" : " buttons"), cur)).join("") + "</optgroup>").join("") + "</select>";
     h += '</div><div class="wrapc" style="justify-content:flex-start"><div class="chip" data-act="ir-again" data-v="' + esc(rem.e) + '">Read again</div>' +
       (domain(rem.e) === "remote" ? '<div class="chip" data-act="ir-type" data-v="' + key + '">' + (typing ? "Back to the lists" : "Type names instead") + "</div>" : "") + "</div>";
-    const mine = opts.filter((o) => o.d === dev), auto = irMatch(mine.map((o) => [o.c, o.cl || o.c]));
+    const mine = opts.filter((o) => o.d === dev), auto = irMatch(mine.map((o) => [o.c, o.cl || o.c]), list);
     const cl = (c) => { const o = mine.filter((x) => x.c === c)[0] || opts.filter((x) => x.c === c && /[.:]/.test(c))[0]; return o ? o.cl || o.c : this.isEnt(c) ? this.name(c) : c; };
     h += '<div class="lbl">What each button sends</div>' + (typing ? "" : hint("Choose from the device’s buttons, or take any button, script, scene or switch in Home Assistant."));
-    IR_KEYS.forEach((k) => {
-      const c = keys[k[0]] || "", w = "w:" + key + ":k" + k[0], lab = ' data-k="' + k[0] + '"';
+    (list || IR_KEYS).forEach((k) => {
+      const c = keys[k[0]] || "", w = "w:" + key.split(":").slice(0, 2).join(":") + ":k" + k[0], lab = ' data-k="' + k[0] + '"';
       h += '<div class="stp">' + rowL(k[1]);
       if (typing) h += '<input class="inp"' + at("irkey", k[1], lab) + ' value="' + esc(c) + '" placeholder="Command name" autocapitalize="off" autocomplete="off" spellcheck="false">';
       else if (mine.length) h += '<select class="inp sel opts"' + at("irkey", k[1], lab) + ">" + opt("", auto[k[0]] ? "Automatic: " + cl(auto[k[0]]) : "Choose…", c) +
@@ -5101,11 +5123,12 @@ class Ar4cDash extends HTMLElement {
       case "wchange": this.wv.view = "pick"; break;
       case "woff": { const s0 = this.srcOf(this.wv.src); this._hass.callWS({ type: "ar_4c_dash/watch", action: "off", room: this.wTarget(this.wv.src).room, home: this.homeId() }).catch(() => {}); this.wv.view = null; this.wv.src = null; this._toast(((s0 && s0.name) || "TV") + " off"); this.page = "home"; break; }
       case "wkey": this.watchCmd("key", v); return;
-      case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, home: this.homeId() }).catch(() => {}); this._toast("Mute"); return;
+      case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, src: this.wTarget(this.wv && this.wv.src).src || undefined, home: this.homeId() }).then(() => this._toast("Mute")).catch((er) => this._toast((er && er.message) || "That didn't work")); return;
       case "stab": this.setTab = v; if (v === "setup") { this._sopt = null; this.haUsers = null; this._usersAsked = false; this.draftStart(); } break;
       case "ir-again": if (this._sopt) { delete this._sopt["ir|" + v]; delete this._sopt["cmd|" + v]; } break;
       case "ir-type": { const T = this._irType || (this._irType = {}); T[v] = !T[v]; break; }
-      case "ir-clr": { const rm = this.srcAt(v).remote; if (rm && rm.keys) delete rm.keys[t.getAttribute("data-k")]; this.dirty = true; break; }
+      case "w-volby": this.srcAt(v).volBy = t.getAttribute("data-k"); this.dirty = true; break;
+      case "ir-clr": { const s1 = this.srcAt(v), rm = v.split(":")[2] === "v" ? s1.volir : s1.remote; if (rm && rm.keys) delete rm.keys[t.getAttribute("data-k")]; this.dirty = true; break; }
       case "p-dev": {
         // the remote is a device (or "": every button picked by hand)
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), o = this.stepOpts("manual.all", "ir").opts.filter((x) => x.d === v)[0];
@@ -5126,7 +5149,7 @@ class Ar4cDash extends HTMLElement {
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), f = w[3];
         if (f === "remote") sc.remote = { e, kind: this.irKind(e) ? "ir" : (sc.remote && sc.remote.kind) || "appletv" };
         else if (f === "player" || f === "volume") sc[f] = e;
-        else if (f.charAt(0) === "k") { const rm = sc.remote; if (rm) { (rm.keys = rm.keys || {})[f.slice(1)] = e; rm.kind = "ir"; } }
+        else if (f.charAt(0) === "k") { const rm = VOL_KEYS.some((x) => x[0] === f.slice(1)) ? (sc.volir = this.volRem(sc)) : sc.remote; if (rm) { (rm.keys = rm.keys || {})[f.slice(1)] = e; rm.kind = "ir"; } }
         else if (/^c\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.chk = e; }
         else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { delete st.v; delete st.via; delete st.label; delete st._typed; } st.e = e; }
         this.pick = null; this.dirty = true; break;

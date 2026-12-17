@@ -52,15 +52,18 @@ KEYS: dict[str, dict[str, str]] = {
     "appletv": {"up": "up", "down": "down", "left": "left", "right": "right", "ok": "select", "back": "menu", "home": "home", "menu": "top_menu", "rew": "skip_backward", "ff": "skip_forward", "play": "play_pause"},
     "androidtv": {"up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT", "ok": "DPAD_CENTER", "back": "BACK", "home": "HOME", "menu": "MENU", "rew": "MEDIA_REWIND", "ff": "MEDIA_FAST_FORWARD", "play": "MEDIA_PLAY_PAUSE"},
     "roku": {"up": "up", "down": "down", "left": "left", "right": "right", "ok": "select", "back": "back", "home": "home", "menu": "info", "rew": "reverse", "ff": "forward", "play": "play"},
-    "ir": {"up": "up", "down": "down", "left": "left", "right": "right", "ok": "ok", "back": "back", "home": "home", "menu": "menu", "rew": "rewind", "ff": "fast_forward", "play": "play_pause"},
+    "ir": {"up": "up", "down": "down", "left": "left", "right": "right", "ok": "ok", "back": "back", "home": "home", "menu": "menu", "rew": "rewind", "ff": "fast_forward", "play": "play_pause", "vup": "volume_up", "vdn": "volume_down", "mute": "mute"},
 }
+
+#: the volume buttons of an IR / RF device (VOL_KEYS in ar-4c-dash.js)
+VOL_KEYS = ("vup", "vdn", "mute")
 
 #: the remote's own integration decides its key names (a remote picked with the
 #: type left on the Apple TV default must still get Android keys, etc.)
 REMOTE_PLATFORM_KIND: dict[str, str] = {"androidtv_remote": "androidtv", "apple_tv": "appletv", "roku": "roku"}
 
 #: what a key is called on the phone, for "no code chosen"
-KEY_NAMES: dict[str, str] = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "ok": "OK", "back": "Back", "home": "Home", "menu": "Menu", "rew": "Rewind", "ff": "Fast forward", "play": "Play / pause"}
+KEY_NAMES: dict[str, str] = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "ok": "OK", "back": "Back", "home": "Home", "menu": "Menu", "rew": "Rewind", "ff": "Fast forward", "play": "Play / pause", "vup": "Volume up", "vdn": "Volume down", "mute": "Mute"}
 
 #: ADB (the Android Debug Bridge integration, media_player.* of platform
 #: androidtv) has no remote entity: keys go through androidtv.adb_command as
@@ -152,6 +155,7 @@ IR_NAMES: dict[str, tuple[str, ...]] = {
     "back": ("back", "return", "goback"), "home": ("home", "smarthub"), "menu": ("menu", "mainmenu"),
     "rew": ("rewind", "rew", "fastrewind", "reverse", "skipback", "skipbackward", "previous"), "play": ("playpause", "pauseplay", "play"),
     "ff": ("fastforward", "ff", "forward", "fwd", "fastfwd", "skipforward", "next"),
+    "vup": ("volumeup", "volup", "volumeplus"), "vdn": ("volumedown", "voldown", "voldn", "volumeminus"), "mute": ("mute", "volumemute"),
 }
 
 
@@ -172,6 +176,45 @@ def _ir_match(cmds: list[tuple[str, str]], k: str) -> str | None:
                 if f(name) == n:
                     return c
     return None
+
+
+def _ir_volume(hass: Any, src: dict[str, Any]) -> dict[str, Any] | None:
+    """The IR device that does this source's volume, or None for the normal volume
+    commands (volBy and volRem in ar-4c-dash.js). Chosen in Setup; else IR when the
+    remote is IR and no player / volume device picked can change its volume."""
+    rem = src.get("remote") if isinstance(src.get("remote"), dict) else {}
+    re_ = _ent(rem.get("e"))
+    by = src.get("volBy")
+    if not by:
+        d = _ent(src.get("volume")) or _ent(src.get("player"))
+        st = hass.states.get(d) if d else None
+        try:
+            can = bool(int(st.attributes.get("supported_features") or 0) & (4 | 1024)) if st else False
+        except (TypeError, ValueError):
+            can = False
+        plat = _platform(hass, re_) if re_ else ""
+        ir = bool(re_) and (
+            rem.get("kind") == "ir"
+            or plat == step_options.BUILDER
+            or (_dom(re_) == "remote" and step_options.learns(hass, re_))
+            or (_dom(re_) == "media_player" and plat != "androidtv")
+            or _dom(re_) not in ("remote", "media_player")
+        )
+        by = "ir" if ir and not can else "device"
+    if by != "ir":
+        return None
+    if isinstance(src.get("volir"), dict) and _ent(src["volir"].get("e")):
+        return src["volir"]
+    own = "manual." + re.sub(r"[^a-z0-9_]", "_", str(src.get("id")).lower())
+    return {**{k: rem[k] for k in ("dev", "name") if rem.get(k)}, "e": re_ or own, "kind": "ir"}
+
+
+async def _vol_key(hass: Any, vol: dict[str, Any], k: str) -> None:
+    keys = vol.get("keys") if isinstance(vol.get("keys"), dict) else {}
+    if _direct(hass, keys.get(k)):
+        await _direct_send(hass, keys[k])
+        return
+    await _ir_key(hass, vol["e"], vol, k)
 
 
 def _direct(hass: Any, cmd: Any) -> bool:
@@ -803,10 +846,18 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         elif player and k in ("rew", "ff"):
             await _call(hass, "media_player", "media_previous_track" if k == "rew" else "media_next_track", {"entity_id": player})
     elif action == "vol":
+        ir = _ir_volume(hass, src)
+        if ir:
+            await _vol_key(hass, ir, "vup" if (v.get("d") or 1) > 0 else "vdn")
+            return
         e = _ent(src.get("volume")) or _ent(src.get("player"))
         if e:
             await _call(hass, "media_player", "volume_up" if (v.get("d") or 1) > 0 else "volume_down", {"entity_id": e})
     elif action == "mute":
+        ir = _ir_volume(hass, src)
+        if ir:
+            await _vol_key(hass, ir, "mute")
+            return
         e = _ent(src.get("volume")) or _ent(src.get("player"))
         st = hass.states.get(e) if e else None
         if e:
