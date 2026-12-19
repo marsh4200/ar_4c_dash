@@ -1761,10 +1761,16 @@ class Ar4cDash extends HTMLElement {
       '<div class="bot">' + (hasLights && !this.room().whole ? '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>" : "<span></span>") + this.brandHtml() + "</div>"
     );
   }
+  // true while the New / Edit timer or scene sheet is open
+  editing() { return (this.sheet === "r-timer" && !!this.tdraft) || (this.sheet === "r-scene" && !!this.sdraft); }
   head(title) {
     const house = HOUSE_KEYS.indexOf(this.page) >= 0;
     const sub = this.page === "timers" ? (this.multiHome() ? "<small>" + esc(this.hm.name) + "</small>" : "") : house ? (this.multiHome() ? "<small>" + esc(this.hm.name) + "</small>" : "") : "<small>" + this.roomName() + line("down") + "</small>";
-    return '<div class="top"><div class="ib" data-act="back">' + line("chevl") + '</div><div class="room"' + (house || this.page === "timers" ? "" : ' data-act="rooms"') + ">" + title + sub + '</div><div class="sp"></div><div class="ib" data-act="back" data-v="home">' + line("home") + "</div></div>";
+    // a new / edited timer or scene is open: the sheet's own X is the only way out, so the
+    // page's Back and Home buttons (and the room switcher) are hidden behind it
+    const editing = this.editing();
+    const gone = ' style="visibility:hidden;pointer-events:none" aria-hidden="true"';
+    return '<div class="top"><div class="ib" ' + (editing ? gone : 'data-act="back"') + ">" + line("chevl") + '</div><div class="room"' + (house || this.page === "timers" || editing ? "" : ' data-act="rooms"') + ">" + title + sub + '</div><div class="sp"></div><div class="ib" ' + (editing ? gone : 'data-act="back" data-v="home"') + ">" + line("home") + "</div></div>";
   }
   inner() {
     const k = this.page;
@@ -4917,8 +4923,8 @@ class Ar4cDash extends HTMLElement {
       case "u-rooms": if (this.draft.utilRooms) delete this.draft.utilRooms; else this.draft.utilRooms = true; this.dirty = true; break;
       case "u-sec": { const g = (this.draft.utilGroups = this.draft.utilGroups || {}); if (v === "more") delete g[e]; else g[e] = v; this.dirty = true; break; }
       case "go": this.ren = false; this.renDraft = null; this.ordDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
-      case "back": this.ren = false; this.renDraft = null; this.ordDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
-      case "rooms": this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
+      case "back": if (this.editing()) break; this.ren = false; this.renDraft = null; this.ordDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
+      case "rooms": if (this.editing()) break; this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
       case "lscenes": clearTimeout(this._lsT); this.sheet = "lscenes"; this._sheetIn = true; break;
       case "stap": {
         // Icons and Setup stay hidden from guests: 12 quick taps just left of the close cross unlock them

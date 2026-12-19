@@ -20,12 +20,13 @@ from typing import Any
 from homeassistant.components.frontend import add_extra_js_url, async_register_built_in_panel, async_remove_panel
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
-from . import websocket_api
+from . import pro_sync, websocket_api
 from .const import DOMAIN, PANEL_ELEMENT, PANEL_JS, PANEL_URL, STATIC_URL, UPLOADS
 
 _LOGGER = logging.getLogger(__name__)
@@ -100,6 +101,14 @@ async def _ensure_dashboard(hass: HomeAssistant) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await websocket_api.async_store(hass)
+
+    # AR NSPanel Pro (optional): when it's installed, a Watch source started on a panel
+    # shows here, and one started here shows on the panels. Nothing happens without it.
+    @callback
+    def _pro_watch(device_id: str | None = None) -> None:
+        pro_sync.pro_changed(hass, device_id)
+
+    entry.async_on_unload(async_dispatcher_connect(hass, pro_sync.PRO_SIGNAL, _pro_watch))
     if not hass.data.get(f"{DOMAIN}_static"):
         # pictures uploaded on the dash (logos, icons, backgrounds) live in the
         # config folder, so updates keep them

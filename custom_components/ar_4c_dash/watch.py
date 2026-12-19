@@ -32,7 +32,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from . import step_options
+from . import pro_sync, step_options
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -704,6 +704,7 @@ def state(hass: HomeAssistant) -> dict[str, Any]:
 @callback
 def _tell(hass: HomeAssistant) -> None:
     async_dispatcher_send(hass, SIGNAL_WATCH)
+    pro_sync.dash_changed(hass)  # AR NSPanel Pro, if it's installed, shows the same source
 
 
 def _source(cfg: dict[str, Any], room: Any, sid: Any) -> dict[str, Any] | None:
