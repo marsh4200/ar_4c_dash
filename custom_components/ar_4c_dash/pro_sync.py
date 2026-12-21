@@ -60,7 +60,7 @@ def _homes(hass: HomeAssistant) -> list[tuple[str, dict[str, Any]]]:
     return [(h["id"], h["conf"]) for h in websocket_api.all_homes(st["config"])]
 
 
-def _dash_rooms(hass: HomeAssistant) -> list[tuple[str, str, list[str]]]:
+def _dash_rooms(hass: HomeAssistant) -> list[tuple[str, str, list[dict[str, str]]]]:
     """[(watch key, room name, source ids)] for every dash room that can have sources."""
     out = []
     for hid, conf in _homes(hass):
@@ -68,9 +68,24 @@ def _dash_rooms(hass: HomeAssistant) -> list[tuple[str, str, list[str]]]:
             if not isinstance(r, dict) or r.get("whole"):
                 continue
             key = str(i) if hid == "h1" else f"{hid}:{i}"
-            ids = [s["id"] for s in r.get("sources") or [] if isinstance(s, dict) and isinstance(s.get("id"), str)]
+            ids = [{"id": s["id"], "name": str(s.get("name") or "")} for s in r.get("sources") or [] if isinstance(s, dict) and isinstance(s.get("id"), str)]
             out.append((key, str(r.get("name") or ""), ids))
     return out
+
+
+def _find(sources: list[dict[str, str]], sid: str, name: str) -> str | None:
+    """The id this room's list uses for the same source: the same id, else the same name."""
+    for s in sources:
+        if s["id"] == sid:
+            return s["id"]
+    for s in sources:
+        if name and _norm(s["name"]) == _norm(name):
+            return s["id"]
+    return None
+
+
+def _name_of(sources: list[dict[str, str]], sid: str) -> str:
+    return next((s["name"] for s in sources if s["id"] == sid), "")
 
 
 # ---- dash -> panels ------------------------------------------------------------------
@@ -90,8 +105,8 @@ def dash_changed(hass: HomeAssistant) -> None:
     if not changed:
         return
     seen["dash"] = now
-    names = {key: name for key, name, _ in _dash_rooms(hass)}
-    todo = [(names[k], now.get(k), copy.deepcopy(w.used.get(k, []))) for k in changed if k in names]
+    rooms = {key: (name, srcs) for key, name, srcs in _dash_rooms(hass)}
+    todo = [(rooms[k][0], now.get(k), copy.deepcopy(w.used.get(k, [])), _name_of(rooms[k][1], now.get(k) or "")) for k in changed if k in rooms]
     if todo:
         hass.async_create_task(_to_panels(hass, todo))
 
@@ -101,18 +116,23 @@ async def _to_panels(hass: HomeAssistant, todo: list[tuple[str, str | None, list
     if api is None:
         return
     seen = _seen(hass)
-    for name, sid, used in todo:
+    for name, sid0, used, sname in todo:
+        matched = False
         for panel in api["panels"]():
             if panel["device_id"] == skip:
                 continue
             for room in panel["rooms"]:
                 if _norm(room["name"]) != _norm(name):
                     continue
+                matched = True
                 key = str(room["i"])
-                if sid is not None and sid not in room["sources"]:
-                    continue  # that room has no such source on the panel
+                sid = None if sid0 is None else _find(room["sources"], sid0, sname)
+                if sid0 is not None and sid is None:
+                    _LOGGER.warning("4C Dash: room %r on panel %s has no Watch source %r (id %s), so it isn't shown there", name, panel["device_id"], sname, sid0)
+                    continue
                 if panel["active"].get(key) == sid:
                     continue
+                _LOGGER.info("4C Dash: Watch in %r -> %s on panel %s", name, sid, panel["device_id"])
                 # remember it first, so the panel's own change signal isn't passed back
                 mine = seen["pro"].setdefault(panel["device_id"], {})
                 if sid is None:
@@ -123,6 +143,8 @@ async def _to_panels(hass: HomeAssistant, todo: list[tuple[str, str | None, list
                     await api["set"](panel["device_id"], room["i"], sid, used)
                 except Exception:  # noqa: BLE001 - the panel not answering must not break the phone
                     _LOGGER.warning("4C Dash: couldn't show the Watch source on panel %s", panel["device_id"], exc_info=True)
+        if not matched and api["panels"]():
+            _LOGGER.warning("4C Dash: no room named %r on any NSPanel Pro panel, so its Watch source isn't shown there (room names must match)", name)
 
 
 # ---- panels -> dash ------------------------------------------------------------------
@@ -142,8 +164,8 @@ def pro_changed(hass: HomeAssistant, device_id: str | None = None) -> None:
         if not changed:
             continue
         seen["pro"][device_id] = now
-        names = {str(r["i"]): r["name"] for r in panel["rooms"]}
-        todo = [(names[k], now.get(k), copy.deepcopy(panel["used"].get(k, []))) for k in changed if k in names]
+        rooms = {str(r["i"]): r for r in panel["rooms"]}
+        todo = [(rooms[k]["name"], now.get(k), copy.deepcopy(panel["used"].get(k, [])), _name_of(rooms[k]["sources"], now.get(k) or "")) for k in changed if k in rooms]
         if not todo:
             continue
         _to_dash(hass, todo)
@@ -158,9 +180,15 @@ def _to_dash(hass: HomeAssistant, todo: list[tuple[str, str | None, list[Any]]])
     w = watch._w(hass)
     rooms = _dash_rooms(hass)
     touched = False
-    for name, sid, used in todo:
-        for key, rname, ids in rooms:
+    for name, sid0, used, sname in todo:
+        hit = False
+        for key, rname, srcs in rooms:
             if _norm(rname) != _norm(name):
+                continue
+            hit = True
+            sid = None if sid0 is None else _find(srcs, sid0, sname)
+            if sid0 is not None and sid is None:
+                _LOGGER.warning("4C Dash: room %r has no Watch source %r (id %s) on the dash, so the panel's isn't shown", name, sname, sid0)
                 continue
             if sid is None:
                 if key in w.active or key in w.cur:
@@ -172,7 +200,8 @@ def _to_dash(hass: HomeAssistant, todo: list[tuple[str, str | None, list[Any]]])
                     if w.run and w.run.get("key") == key:
                         w.run = None
                     touched = True
-            elif sid in ids and w.active.get(key) != sid:
+            elif w.active.get(key) != sid:
+                _LOGGER.info("4C Dash: Watch in %r -> %s from a panel", name, sid)
                 w.active[key] = sid
                 w.cur[key] = sid
                 w.used[key] = copy.deepcopy(used)
@@ -180,6 +209,8 @@ def _to_dash(hass: HomeAssistant, todo: list[tuple[str, str | None, list[Any]]])
                 if w.run and w.run.get("key") == key:
                     w.run = None
                 touched = True
+        if not hit:
+            _LOGGER.warning("4C Dash: no room named %r on the dash, so the panel's Watch source isn't shown (room names must match)", name)
     if touched:
         _seen(hass)["dash"] = dict(w.active)
         watch._tell(hass)
