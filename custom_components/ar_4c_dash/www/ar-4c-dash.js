@@ -2005,12 +2005,19 @@ class Ar4cDash extends HTMLElement {
     R.addEventListener("pointerup", cdEnd);
     R.addEventListener("pointercancel", cdEnd);
     R.addEventListener("contextmenu", (ev) => { if (ev.target.closest(".lt,.csh")) ev.preventDefault(); });
+    // a finger put down on a list that is still gliding is there to stop it, not to switch what's under it
+    R.addEventListener("scroll", (ev) => { if (ev.target.classList && ev.target.classList.contains("scroll")) this._glideAt = Date.now(); }, { capture: true, passive: true });
+    R.addEventListener("pointerdown", (ev) => { this._caught = ev.pointerType !== "mouse" && Date.now() - (this._glideAt || 0) < 150; }, true);
+    // once a slide is dimming, the list stays put under it
+    this.app.addEventListener("touchmove", (ev) => { if (cur && cur.row && cur.moved && ev.cancelable) ev.preventDefault(); }, { passive: false });
+    const TAP = 10; // px a finger may wander and still be a tap
     R.addEventListener("pointerdown", (ev) => {
       if (ev.target.closest("[data-act]")) return;
       const row = ev.target.closest(".lt");
       const sl = ev.target.closest(".slider");
       if (!row && !sl) return;
       if (row && (row.classList.contains("na") || row.classList.contains("rn"))) return; // renaming: never switches it
+      if (row && this._caught) return;
       cur = { row, sl, x0: ev.clientX, y0: ev.clientY, moved: false, id: ev.pointerId, last: 0 };
       // hold a light that can change colour: the colour sheet
       if (row && !this.ren) {
@@ -2030,8 +2037,14 @@ class Ar4cDash extends HTMLElement {
       if (cur.held) return;
       if (cur.row) {
         const e = cur.row.getAttribute("data-lt");
-        if (!this.dimmable(e)) return;
-        if (!cur.moved && Math.abs(ev.clientX - cur.x0) < 8) return;
+        // the first few px settle what this touch is, until it lifts: clearly sideways
+        // dims, anything else is a scroll (also when the list has no further to go)
+        if (!cur.way) {
+          const dx = Math.abs(ev.clientX - cur.x0), dy = Math.abs(ev.clientY - cur.y0);
+          if (Math.max(dx, dy) < TAP) return;
+          cur.way = dx > dy * 1.5 ? "side" : "list";
+        }
+        if (cur.way !== "side" || !this.dimmable(e)) return;
         cur.moved = true;
         this.dragging = true; this._dragAt = Date.now();
         cur.row.classList.add("drag");
@@ -2059,7 +2072,7 @@ class Ar4cDash extends HTMLElement {
       if (c.row) {
         const e = c.row.getAttribute("data-lt");
         if (c.moved && c.v != null) this.call("light", "turn_on", { entity_id: e, brightness_pct: c.v });
-        else if (!c.moved && ev.type === "pointerup") this.toggle(e);
+        else if (!c.way && ev.type === "pointerup" && Math.max(Math.abs(ev.clientX - c.x0), Math.abs(ev.clientY - c.y0)) < TAP) this.toggle(e);
       } else this._slide(c, ev, true);
       this._render(true);
     };
@@ -4960,7 +4973,7 @@ class Ar4cDash extends HTMLElement {
         this.sceneDone();
         return;
       }
-      case "toggle": ev.stopPropagation(); this.toggle(e); return;
+      case "toggle": ev.stopPropagation(); if (this._caught) return; this.toggle(e); return;
       case "c-x": if (this._cshGuard) return; this.csh = null; break;
       case "c-tab": this.cshTab = v; break;
       case "c-sw": {
@@ -4973,6 +4986,7 @@ class Ar4cDash extends HTMLElement {
       }
       case "grp": {
         ev.stopPropagation();
+        if (this._caught) return;
         const g = room.groups && room.groups[Number(v)]; if (!g) return;
         const on = !g.lights.some((x) => this.isOn(x));
         const ok = g.lights.filter((x) => !this.lightNa(x));
