@@ -13,8 +13,8 @@ ar_4c_dash/logo       upload, list and delete pictures: Watch logos (admins), ic
 ar_4c_dash/stream     any logged-in user: live video of an RTSP camera (HLS address, the slow way)
 ar_4c_dash/live       any logged-in user: the path of an RTSP camera's go2rtc WebSocket (WebRTC / MSE),
                       or an error when there's no go2rtc (then the dash uses ar_4c_dash/stream)
-ar_4c_dash/watch      any logged-in user: start a Watch source, remote keys, volume, TV off
-ar_4c_dash/watch_subscribe  which source is on in each room and the steps of the last start
+ar_4c_dash/watch      any logged-in user: start a Watch source, remote keys, volume, "No picture?", TV off
+ar_4c_dash/watch_subscribe  which source is on in each room, whether its TV is on, and the steps of the last start
 ar_4c_dash/listen     any logged-in user: what Listen can use; Music Assistant library and
                       search; a Spotify token
 ar_4c_dash/set_brand  admins: the installer's logo bottom right of the home screen (on / off, picture, size, white)
@@ -113,6 +113,18 @@ def clean(cfg: Any) -> dict[str, Any]:
         srcs = [_source(x) for x in (r.get("sources") or [])[:16] if isinstance(x, dict)]
         if any(srcs):
             room["sources"] = [x for x in srcs if x]
+        if r.get("tvSense") == "none" or _ent(r.get("tvSense")):
+            room["tvSense"] = r["tvSense"]  # what says whether the TV is on (tv.py); left out: worked out
+        pw = _steps([{**r["tvPower"], "t": "on"}]) if isinstance(r.get("tvPower"), dict) else []
+        if pw and pw[0].get("e"):  # the button that switches the room's TV on (and off), for every source
+            room["tvPower"] = {k: pw[0][k] for k in ("t", "e", "v", "label", "offE", "offV") if k in pw[0]}
+        for k, lo, hi in (("tvWarm", 0, 30), ("tvWatts", 1, 200)):
+            if isinstance(r.get(k), (int, float)) and not isinstance(r[k], bool):
+                room[k] = max(lo, min(hi, r[k]))
+        if r.get("tvOffline") is False:
+            room["tvOffline"] = False
+        if r.get("tvDiscrete") is True:
+            room["tvDiscrete"] = True
         if _power(r.get("watchPower")):
             room["watchPower"] = _power(r.get("watchPower"))
         if _text(r.get("image"), 500):
@@ -302,6 +314,8 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
         out["logo"] = {"src": _text(logo.get("src"), 500)}
     if s.get("hideName"):
         out["hideName"] = True
+    if s.get("noTv") is True:
+        out["noTv"] = True  # doesn't need the TV (music, radio)
     out["steps"] = _steps(s.get("steps"))
     if _steps(s.get("exit")):
         out["exit"] = _steps(s.get("exit"))  # run when leaving the source (another source, TV off)
@@ -350,6 +364,8 @@ def _steps(lst: Any) -> list[dict[str, Any]]:
             x["s"] = max(0, min(30, float(st["s"])))
         if st.get("off") is False:
             x["off"] = False
+        if isinstance(st.get("tv"), bool):
+            x["tv"] = st["tv"]  # a power button: the TV's, or another device's (left out: worked out)
         # "Send on" switches (From TV off / Change source) for starting and leaving steps
         w = st.get("when")
         if isinstance(w, dict):
@@ -903,7 +919,7 @@ async def ws_live(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     connection.send_result(msg["id"], {"path": f"/api/ar_4c_dash/live/{msg['index']}?home={msg['home']}", "mjpeg": f"/api/ar_4c_dash/mjpeg/{msg['index']}?home={msg['home']}", "name": live.stream_name(url)})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/watch", vol.Required("action"): vol.In(("start", "key", "vol", "mute", "off")), vol.Required("room"): int, vol.Optional("src"): str, vol.Optional("k"): str, vol.Optional("d"): int, vol.Optional("home", default=FIRST_HOME): str})
+@websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/watch", vol.Required("action"): vol.In(("start", "key", "vol", "mute", "fix", "off")), vol.Required("room"): int, vol.Optional("src"): str, vol.Optional("k"): str, vol.Optional("d"): int, vol.Optional("home", default=FIRST_HOME): str})
 @websocket_api.async_response
 async def ws_watch(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     st = await async_store(hass)

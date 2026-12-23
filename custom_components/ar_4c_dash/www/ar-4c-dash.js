@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "1.7.23";
+const VERSION = "8.0.0";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -152,6 +152,15 @@ const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12
 const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>';
 const list = (v) => (Array.isArray(v) ? v : typeof v === "string" && v ? [v] : []).filter((e) => typeof e === "string" && e && e.indexOf("rtsp:") !== 0);
 const domain = (e) => e.split(".")[0];
+// whose power button is it? the same words as tv.py
+const wordSet = (x) => new Set(x.split(" "));
+const TV_WORDS = wordSet("tv tvs telly television screen display projector");
+const NOT_TV = wordSet("dstv appletv androidtv firetv googletv iptv catv cctv");
+const BOX_WORDS = new Set([...NOT_TV, ...wordSet("explora decoder openview amp amplifier receiver avr soundbar matrix splitter switcher box apple android fire firestick chromecast roku xbox playstation ps4 ps5 bluray dvd pc sonos denon yamaha marantz onkyo speaker speakers stb nvr dvr hifi subwoofer cable satellite sky")]);
+const POWER_WORDS = wordSet("pwr onoff standby on off");
+const IR_PLATFORMS = ["ar_smart_ir", "ar_smart_ir_builder", "smartir"]; // media players that only send IR
+const BOX_PLATFORMS = ["androidtv", "androidtv_remote", "apple_tv", "cast"];
+const isBtn = (e) => /^(input_)?button\./.test(e || "");
 
 function kelvinRgb(k) {
   const t = k / 100;
@@ -905,14 +914,40 @@ svg{flex:none}
 .dk.u{top:4px;left:75px}.dk.d{bottom:4px;left:75px}.dk.l{left:4px;top:75px}.dk.r{right:4px;top:75px}
 .okk{position:absolute;left:56px;top:56px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;font-size:17px;letter-spacing:.08em;cursor:pointer}
 .okk:active{background:rgba(var(--accrgb),.35)}
-.keys{display:flex;justify-content:space-between;padding:0 4px}
-.keys .ib{width:46px;height:46px}
-.keys .ib.big{background:var(--fg);color:#17161a;border-color:transparent}
+.wkeys{display:flex;justify-content:space-between;padding:0 4px}
+.wkeys .ib{width:46px;height:46px}
+.wkeys .ib.big{background:var(--fg);color:#17161a;border-color:transparent}
 .wvol{display:flex;align-items:center;gap:10px}
 .wvol .ib{width:52px;height:52px}
 .wvol .ib.down{background:rgba(255,255,255,.14)}
 .wvol .ib svg{width:22px;height:22px}
 .wvol .n{flex:1;text-align:center;font-size:13px;color:var(--muted);min-width:0}
+.wvol .n i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.14);margin:7px 6px 0;overflow:hidden}.wvol .n i u{display:block;height:100%;background:var(--acc);border-radius:2px;transition:width .2s}
+.wvol .ib.on{color:#2a2116;background:var(--acc);border-color:transparent}
+.wst{display:inline-flex;align-items:center;gap:7px;min-width:0}.wst::before{content:"";width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.35);flex:none}
+.wrapc>.wst{font-size:13.5px}.wst.on::before{background:#5fd3a0;box-shadow:0 0 8px rgba(95,211,160,.8)}.wst.off::before{background:#ffb45e}.wst.go::before{background:none;border:1.5px solid var(--acc);border-top-color:transparent;width:11px;height:11px;animation:spin .8s linear infinite}
+.wtv{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;font-size:14px;color:rgba(241,237,230,.82);margin:-4px 0 8px}
+.wnow .nowc .lg{width:76px;height:52px}.wnow .nowc b{font-size:20px}.wnow .nowc .ib.pw{flex:none}.wnow .nowc small{display:block;font-size:13.5px;color:rgba(241,237,230,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib.pw{width:48px;height:48px;color:#ff9a8a;border-color:rgba(255,138,122,.45)}.ib.pw:active{background:rgba(255,138,122,.25)}.ib.pw svg{width:22px;height:22px}
+.wseg{cursor:pointer;display:flex;flex-direction:column;gap:8px;font-size:13.5px}.wseg>div:first-child{display:flex;gap:4px}
+.wseg i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.16)}.wseg i.done,.wseg i.skip{background:#7fd6a0}.wseg i.fail{background:#ff8a7a}.wseg i.go{background:var(--acc);animation:gblink 1s ease-in-out infinite}
+.wseg>div:last-child{display:flex;justify-content:space-between;gap:10px;color:rgba(241,237,230,.85)}.wseg em{font-style:normal;color:var(--muted);flex:none}
+.wsteps{display:flex;flex-direction:column;gap:6px}.wsteps .st{padding:7px 10px;font-size:14px;background:rgba(255,255,255,.04)}
+.wsrc{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px;flex:none}.wsrc::-webkit-scrollbar{display:none}
+.wsrc div[data-act]{flex:1 0 76px;max-width:150px;height:62px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(16,14,18,.62);padding:7px 5px;cursor:pointer;display:grid;place-items:center;font-size:12.5px;text-align:center;overflow:hidden}
+.wsrc div.on{border-color:var(--acc);background:rgba(var(--accrgb),.14)}.wsrc .lg{height:26px;border-radius:0}.wsrc .lg svg{width:22px;height:22px}.wsrc .bare .lg{height:44px}.wsrc span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wwarn{border-color:rgba(255,180,94,.5);background:rgba(52,36,14,.82)}.wwarn b{font-weight:500;font-size:16px}.wwarn small{display:block;font-size:13.5px;color:rgba(241,237,230,.82);margin-top:2px;line-height:1.4}
+.whelp{text-align:center;font-size:14px;color:rgba(241,237,230,.75);padding:8px;cursor:pointer;flex:none}
+.wfix{display:flex;align-items:center;gap:12px;padding:11px 2px;border-top:1px solid rgba(255,255,255,.1);cursor:pointer}.wfix:first-of-type{border-top:0}.wfix>div{flex:1;min-width:0}.wfix b{display:block;font-weight:400;font-size:15.5px}.wfix small{font-size:13px;color:var(--muted)}.wfix svg{width:18px;height:18px;color:var(--muted)}
+.wbar{display:flex;align-items:center;gap:8px;margin:12px 16px 0;padding:8px 8px 8px 12px;border-radius:22px;border:1px solid rgba(255,255,255,.16);background:rgba(16,14,18,.74);flex:none}
+.wbar .t{flex:1;min-width:0;display:flex;align-items:center;gap:12px;cursor:pointer}.wbar .lg{width:50px;height:36px;flex:none;border-radius:0}.wbar .t>div:last-child{min-width:0}.wbar b{display:block;font-weight:400;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wbar small{font-size:12.5px;color:rgba(241,237,230,.75);max-width:100%}.wbar small>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wbar .ib{width:42px;height:42px}.wbar .ib.down{background:rgba(255,255,255,.2)}
+.wrh .ib{width:40px;height:40px}.wrh .r{display:flex;align-items:center;gap:12px;min-width:0}.wrh .r .wst{font-size:14px;color:rgba(241,237,230,.8)}
+.flow{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,.03)}.flow .seg{align-self:stretch;margin-bottom:6px}.flow .seg div{flex:1;justify-content:center;padding:0 6px}
+.flr{display:flex;align-items:baseline;gap:10px;padding:6px 2px;font-size:14px}.flr i{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-style:normal;font-size:11.5px;background:#7fd6a0;color:#10301c;align-self:flex-start}.flr.no i{background:none;border:1.5px solid rgba(255,255,255,.28);color:var(--muted)}.flr>span{flex:1;min-width:0}.flr.no>span{color:var(--muted)}.flr small{color:var(--muted);font-size:12.5px;text-align:right;max-width:48%}
+.warnt{font-size:13px;line-height:1.45;color:#ffc27a;text-align:left}
+.tvc{border:1px solid rgba(var(--accrgb),.45);border-radius:18px;background:rgba(var(--accrgb),.05);padding:12px;display:flex;flex-direction:column;gap:10px;margin:8px 0}.tvc .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}.tvc .r>span:first-child:not(.wst){flex:0 0 100px;color:var(--muted);font-size:13px}.tvc .r.w>span:first-child{flex:1 0 100%}.tvc .r b{font-weight:500}.tvc select,.tvc input{flex:1;min-width:150px}.tvc .seg{flex:1;min-width:0}.tvc .seg div{flex:1;justify-content:center;height:30px;padding:0 6px;font-size:12.5px;white-space:nowrap}.tvc .wst{font-size:13.5px}
+.pwb{display:flex;flex-direction:column;gap:8px;padding:2px 0 12px 10px;margin:0 0 4px 4px;border-left:2px solid rgba(var(--accrgb),.35);font-size:13px}.pwb .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pwb .r>span:first-child{color:var(--muted);flex:0 0 108px}.pwb .seg div{height:28px;padding:0 12px;font-size:12.5px}.pwb select{flex:1;min-width:140px}
 .wvol .n b{display:block;font-weight:400;font-size:15px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .inp{width:100%;height:42px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--fg);font:inherit;font-size:16px;padding:0 12px;outline:none}
 .inp:focus{border-color:var(--acc)}
@@ -1282,7 +1317,7 @@ class Ar4cDash extends HTMLElement {
     this._hass.connection
       .subscribeMessage((m) => {
         this.wst = m || {};
-        if (this.page === "watch" || this.page === "home") this._render(true); // home: the Watch button lights for this room
+        if (this.page === "watch" || this.page === "home") this._render(true); // home: the Watch button and the bar with what is on
       }, { type: "ar_4c_dash/watch_subscribe" })
       .then((u) => (this._wunsub = u))
       .catch(() => {});
@@ -1364,7 +1399,7 @@ class Ar4cDash extends HTMLElement {
       } else if ((k === "rname" || k === "rurl") && this.draft && this.draft.rtsp) {
         const c = this.draft.rtsp[Number(t.getAttribute("data-v"))];
         if (c) { c[k === "rname" ? "name" : "url"] = t.value; this.dirty = true; const sv = this.shadowRoot.querySelector('[data-act="s-save"]'); if (sv) { sv.textContent = "Save for everyone"; sv.style.cssText = "justify-content:center;background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent"; } }
-      } else if (this.draft && (k === "sname" || k === "stv" || k === "sts" || k === "stt" || k === "rkind" || k === "irdev" || k === "irkey" || k === "stm" || k === "stn")) {
+      } else if (this.draft && (k === "tvwarm" || k === "tvwatts" || k === "sname" || k === "stoff" || k === "stv" || k === "sts" || k === "stt" || k === "rkind" || k === "irdev" || k === "irkey" || k === "stm" || k === "stn")) {
         const key = t.getAttribute("data-v").split(":");
         const sc = this.srcAt(key[0] + ":" + key[1]);
         const forVol = key[2] === "v", remote = () => (forVol ? (sc.volir = this.volRem(sc)) : sc.remote);
@@ -1391,16 +1426,25 @@ class Ar4cDash extends HTMLElement {
           rem.keys = rem.keys || {};
           if (t.value.trim()) rem.keys[rk] = t.value.trim(); else delete rem.keys[rk];
         }
+        else if (k === "tvwarm" || k === "tvwatts") { this.draft.rooms[Number(key[0])][k === "tvwarm" ? "tvWarm" : "tvWatts"] = Number(t.value); this.dirty = true; this._render(true); return; }
+        else if (k === "stoff") {
+          // a power button: what switches the device off again
+          const st = this.stepAt(key.join(":")), f = isBtn(st.e) ? "offE" : "offV";
+          if (t.value === "__pick") { t.blur(); this.pick = "w:" + key.slice(0, 2).join(":") + ":o" + key[2]; this.pickQ = ""; this._render(true); return; }
+          if (t.value) st[f] = t.value; else delete st[f];
+          this.dirty = true; this._render(true); return;
+        }
         else {
           const st = this.stepAt(key.join(":"));
           if (k === "stv" && t.tagName === "SELECT") {
             if (t.value === "__type") { st._typed = true; this.dirty = true; this._render(true); return; }
-            const kind = st.t === "cmd" ? "cmd" : st.t === "app" ? "app" : "input";
+            const kind = st.t === "cmd" || st.t === "on" ? "cmd" : st.t === "app" ? "app" : "input";
             const o = ((this._sopt || {})[kind + "|" + st.e] || { opts: [] }).opts.filter((x) => x.v === t.value)[0];
+            if (key[1] === "tv" && (!st.offV || st.offV === st.v)) st.offV = t.value; // most remotes have one power button
             st.v = t.value;
             if (o && o.via) st.via = o.via; else delete st.via;
             if (o && o.l && o.l !== o.v) st.label = o.l; else delete st.label;
-          } else if (k === "stv") { st.v = t.value; delete st.via; delete st.label; }
+          } else if (k === "stv") { if (key[1] === "tv" && (!st.offV || st.offV === st.v)) st.offV = t.value; st.v = t.value; delete st.via; delete st.label; }
           else if (k === "sts") st.s = Math.max(0, Math.min(30, Number(t.value) || 0));
           else if (k === "stn") st.n = Math.max(0, Math.min(100, Number(t.value) || 0));
           else if (k === "stm") {
@@ -1412,7 +1456,7 @@ class Ar4cDash extends HTMLElement {
           }
           else {
             st.t = t.value;
-            delete st.v; delete st.via; delete st.label; delete st._typed;
+            ["v", "via", "label", "_typed", "offE", "offV", "tv"].forEach((x) => delete st[x]);
             if (st.t === "vol") { st.m = "set"; st.n = 30; if (st.e && st.e.indexOf("media_player.") !== 0) delete st.e; }
             else { delete st.m; delete st.n; }
             if (st.t === "wait") { st.s = st.s || 2; delete st.e; }
@@ -1547,6 +1591,7 @@ class Ar4cDash extends HTMLElement {
         return o;
       }
       const o = { name: r.name || "Room " + (i + 1), image: r.image, sources: Array.isArray(r.sources) ? r.sources : [] };
+      ["tvPower", "tvSense", "tvDiscrete"].forEach((k) => { if (r[k] != null) o[k] = r[k]; });
       // Listen in this room: as set in Setup; until then, rooms with speakers
       o.listen = typeof r.listen === "boolean" ? r.listen : list(r.music).length > 0;
       o.spotify = r.spotify; // this room's Spotify speaker: chosen in Setup, "none", or found by name
@@ -1644,6 +1689,7 @@ class Ar4cDash extends HTMLElement {
     if (this._watch) return this._watch;
     const w = [];
     (this.rooms || []).forEach((r) => ROOM_KEYS.forEach((k) => (r[k] || []).forEach((e) => w.push(e))));
+    (this.rooms || []).forEach((r) => (r.sources || []).forEach((x) => { if (x.volume || x.player) w.push(x.volume || x.player); })); // the volume on the Watch page
     const hs = this.house || {};
     HOUSE_KEYS.forEach((k) => (hs[k] || []).forEach((e) => w.push(e)));
     Object.keys((this.conf && this.conf.garageSensors) || {}).forEach((k) => w.push(this.conf.garageSensors[k]));
@@ -1740,7 +1786,7 @@ class Ar4cDash extends HTMLElement {
       const es = this.ents(k);
       if (k === "lights") { const n = es.filter((e) => this.isOn(e)).length; lit = n > 0; if (n) badge = '<i class="badge">' + n + "</i>"; }
       else if (k === "climate") lit = es.some((e) => { const s = this.st(e); if (domain(e) !== "climate") return this.isOn(e); return s && s.state !== "off" && s.state !== "unavailable"; });
-      else if (k === "watch" && this.room().sources.length) { const actv = (this.wst || {}).active || {}; lit = this.room().whole ? this.rooms.some((x, i) => !x.whole && actv[this.wkey(i)]) : !!actv[this.wkey(this.ri)]; }
+      else if (k === "watch" && this.room().sources.length) { const on = (i) => !!this.wOn(i) && this.wTv(i) !== false; lit = this.room().whole ? this.rooms.some((x, i) => !x.whole && on(i)) : on(this.ri); }
       else if (k === "music" || k === "watch") lit = es.some((e) => { const s = this.st(e); return s && s.state === "playing"; });
       else if (k === "security") lit = es.some((e) => { const s = this.st(e); return s && s.state.indexOf("armed") === 0; });
       else if (k === "garage") lit = es.some((e) => { const s = this.st(e); return s && (s.state === "open" || s.state === "opening" || s.state === "unlocked"); });
@@ -1758,6 +1804,7 @@ class Ar4cDash extends HTMLElement {
       '<div class="hero"><div class="clock"><div class="t">' + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) + '</div><div class="d' + (ws ? ' wxl" data-act="wx' : "") + '">' + now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) + (wtxt ? "<i> \u00b7 " + wxPic(ws.state, 18) + esc(wtxt.slice(3)) + "</i>" : "") + "</div></div>" + this.statusHtml() + "</div>" + this.peopleHtml() +
       (this.empty ? '<div class="empty" style="margin-top:auto">' + (this.admin ? 'Nothing set up yet.<br><br><span class="pill" style="display:inline-flex" data-act="setup">' + line("rooms") + "Set up rooms</span>" : "Nothing set up yet. Ask the person who looks after Home Assistant to set up the 4C Dash.") + "</div>" : '<div class="grid">' + (g || '<div class="empty" style="grid-column:1/-1">Nothing set up for this room yet.</div>') + "</div>") +
       (this.houseScenes && this.houseScenes.length && !this.empty ? '<div class="chips hsc">' + this.houseScenes.map((e) => '<div class="chip dot sc" data-act="scene" data-e="' + esc(e) + '"><i></i>' + esc(this.name(e)) + "</div>").join("") + "</div>" : "") +
+      this.watchBar() +
       '<div class="bot">' + (hasLights && !this.room().whole ? '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>" : "<span></span>") + this.brandHtml() + "</div>"
     );
   }
@@ -2715,38 +2762,72 @@ class Ar4cDash extends HTMLElement {
   }
 
   // ===== Watch: sources (as on the panels), or the room's TVs =====
+  // Tap a source: its remote opens at once and the devices come up behind it (as Control4
+  // and Savant do). Whether the TV is really on comes from Home Assistant (tv.py).
+  // the source a room is on, from the moment it's picked
+  wOn(i) { const w = this.wst || {}; return (w.cur || w.active || {})[this.wkey(i)] || null; }
+  // is the room's TV on? true, false, or null: nothing can say
+  wTv(i) { const t = ((this.wst || {}).tv || {})[this.wkey(i)]; return t && typeof t.on === "boolean" ? t.on : null; }
+  // its power button was just sent, and its sensor hasn't shown it yet
+  wTvWait(i) { const t = ((this.wst || {}).tv || {})[this.wkey(i)]; return !!(t && t.wait && t.on); }
+  // the source that was on when this room's TV was switched off by hand
+  wLeft(i) { return ((this.wst || {}).left || {})[this.wkey(i)] || null; }
+  // what this phone shows, kept in step with the room: another phone, a panel or the TV's
+  // own remote can change it
+  wSync() {
+    const room = this.ri, r = this.room(), home = this.homeId();
+    let wv = this.wv;
+    if (!wv || wv.room !== room || wv.home !== home) wv = this.wv = { room, home };
+    const at = wv.src ? this.wTarget(wv.src).room : room, on = r.whole && !wv.src ? null : this.wOn(at);
+    const id = !on ? null : r.whole ? (r.sources.filter((s) => s._r === at && s._id === on)[0] || {}).id || null : on;
+    if (wv.wait && id === wv.src) wv.wait = false; // Home Assistant has it
+    if (!wv.view) { wv.view = id ? "remote" : "pick"; wv.src = id; }
+    else if (wv.view === "remote" && !wv.wait && wv.src !== id) { wv.src = id; wv.help = wv.open = false; if (!id) wv.view = "pick"; }
+    return wv;
+  }
+  wDot(cls, text) { return '<span class="wst ' + cls + '">' + text + "</span>"; }
+  // home screen: what's on in this room, with its volume and off, one tap from the remote
+  watchBar() {
+    const r = this.room();
+    if (r.whole || !r.sources.length || !this.wOn(this.ri)) return "";
+    const wv = this.wSync();
+    if (wv.view !== "remote") { wv.view = null; this.wSync(); }
+    const s = this.srcOf(this.wv.src); if (!s) return "";
+    const run = this.myRun(), go = run && !run.done, tv = this.wTv(this.ri);
+    const st = go ? this.wDot("go", esc((run.steps[run.i] || ["Getting ready"])[0])) : tv === false ? this.wDot("off", "TV is off") : this.wDot("on", tv ? "TV is on" : "Watching");
+    const vol = this.volOf(s) ? '<div class="ib" data-hold="vol" data-v="-1" aria-label="Volume down">' + line("minus") + '</div><div class="ib" data-hold="vol" data-v="1" aria-label="Volume up">' + line("plus") + "</div>" : "";
+    return '<div class="wbar"><div class="t" data-act="go" data-k="watch"><div class="lg">' + this.logo(s) + "</div><div><b>" + esc(s.name) + "</b><small>" + st + "</small></div></div>" + vol + '<div class="ib pw" data-act="woff" data-v="' + this.ri + '" aria-label="TV off">' + line("power") + "</div></div>";
+  }
   pWatch() {
     const r = this.room();
     if (!r.sources.length) return this.pMedia();
-    const room = this.ri, actv = (this.wst || {}).active || {};
-    // only this room's own source opens its remote; Whole House always asks (what's on is marked)
-    const act = r.whole ? null : actv[this.wkey(room)];
-    const wv = this.wv || (this.wv = {});
-    if (wv.room !== room) { wv.room = room; wv.view = null; }
-    if (!wv.view) { wv.view = act ? "remote" : "pick"; wv.src = act; }
-    if (wv.view === "start") return this.watchStart();
-    if (wv.view === "remote" && this.srcOf(wv.src || act)) return this.watchRemote(this.srcOf(wv.src || act));
+    const wv = this.wSync(), room = this.ri;
+    if (wv.view === "remote" && this.srcOf(wv.src)) return this.watchRemote(this.srcOf(wv.src));
     wv.view = "pick";
-    let h = '<div class="ask">What would you like to watch?</div><div class="srcs">';
-    const last = (this.wLast || {})[room];
+    let h = '<div class="ask">What would you like to watch?</div>';
+    const last = this.wLeft(room) || (this.wLast || {})[room];
     const inUse = this.wInUse(room);
     const tile = (s) => {
-      const on = r.whole && actv[this.wkey(s._r)] === s._id, other = !r.whole && inUse(s);
+      const on = this.wOn(r.whole ? s._r : room) === (r.whole ? s._id : s.id), other = !r.whole && !on && inUse(s);
       return '<div class="src' + (on ? " on" : s.id === last ? " last" : "") + (s.hideName ? " bare" : "") + '" data-act="wgo" data-v="' + esc(s.id) + '"><div class="lg">' + this.logo(s) + "</div>" + (s.hideName ? "" : "<span>" + esc(s.name) + "</span>") + (other ? '<em class="inuse">On in ' + esc(other) + "</em>" : "") + "</div>";
     };
     if (r.whole) {
-      // Whole House: the sources under their rooms
-      h = '<div class="ask">What would you like to watch?</div>';
+      // Whole House: the sources under their rooms, with what's on there and its off button
       let rn = null;
       r.sources.forEach((s) => {
-        if (s._rn !== rn) {
-          const a = r.sources.filter((x) => x._r === s._r && x._id === actv[this.wkey(s._r)])[0];
-          h += (rn === null ? "" : "</div></div>") + '<div class="wrm"><div class="wrh"><b>' + esc(s._rn) + "</b>" + (a ? "<small><i></i>" + esc(a.name) + "</small>" : "") + '</div><div class="srcs">'; rn = s._rn;
+        if (s._r !== rn) {
+          const a = r.sources.filter((x) => x._r === s._r && x._id === this.wOn(s._r))[0], tv = this.wTv(s._r);
+          const st = a ? this.wDot(tv === false ? "off" : "on", esc(a.name)) : tv === null ? "" : this.wDot(tv ? "on" : "", tv ? "TV is on" : "TV is off");
+          h += (rn === null ? "" : "</div></div>") + '<div class="wrm"><div class="wrh"><b>' + esc(s._rn) + '</b><div class="r">' + st + (a ? '<div class="ib pw" data-act="woff" data-v="' + s._r + '" aria-label="' + esc(s._rn) + ' TV off">' + line("power") + "</div>" : "") + '</div></div><div class="srcs">'; rn = s._r;
         }
         h += tile(s);
       });
       return '<div class="scroll">' + h + "</div></div></div>";
     }
+    const tv = this.wTv(room);
+    if (this.wLeft(room)) h += '<div class="wtv">' + this.wDot("", "The TV was switched off by hand") + '<div class="chip" data-act="woff" data-v="' + room + '">' + line("power") + "Switch off the rest</div></div>";
+    else if (tv !== null) h += '<div class="wtv">' + this.wDot(tv ? "on" : "", tv ? "TV is on" : "TV is off") + "</div>";
+    h += '<div class="srcs">';
     r.sources.forEach((s) => (h += tile(s)));
     return '<div class="scroll">' + h + "</div></div>";
   }
@@ -2762,10 +2843,10 @@ class Ar4cDash extends HTMLElement {
   // (source) -> the name of another room whose source is on now and shares a device with it
   // (one DSTV decoder, one amp), or "": a hint only, this room is never taken over
   wInUse(room) {
-    const actv = (this.wst || {}).active || {}, busy = [];
+    const busy = [];
     (this.rooms || []).forEach((x, i) => {
       if (i === room || x.whole) return;
-      const sid = actv[this.wkey(i)], s = sid && (x.sources || []).filter((y) => y.id === sid)[0];
+      const sid = this.wTv(i) !== false && this.wOn(i), s = sid && (x.sources || []).filter((y) => y.id === sid)[0];
       if (s) busy.push([x.name, this.wDevs(s)]);
     });
     return (s) => { const d = this.wDevs(s), b = busy.filter((x) => x[1].some((e) => d.indexOf(e) >= 0))[0]; return b ? b[0] : ""; };
@@ -2781,8 +2862,22 @@ class Ar4cDash extends HTMLElement {
     if (src && src.indexOf("lib:") !== 0 && src.indexOf("media:") !== 0) return '<img alt="" src="' + esc(src) + '">';
     return line("watch");
   }
+  // a learned button's [device, command]: "TV/Power" -> ["TV", "Power"]
+  irName(st) {
+    const v = typeof st.v === "string" && st.v.indexOf("b64:") !== 0 ? st.v : "", l = st.label || "";
+    if (l.indexOf(" \u00b7 ") > 0) return [l.split(" \u00b7 ")[0], l.split(" \u00b7 ").slice(1).join(" ")];
+    if (v.indexOf("arir:") === 0) return ["", v.split("|").pop()];
+    return v.indexOf("/") > 0 ? [v.split("/")[0], v.split("/").slice(1).join("/")] : ["", l || v];
+  }
   stepText(st) {
     const n = st.e ? this.name(st.e) : "", v = st.v ? String(st.v) : "", btn = /^(input_)?button\./.test(st.e || "");
+    if (domain(st.e || "") === "remote" && v && ["on", "input", "source", "app", "cmd"].indexOf(st.t) >= 0) {
+      // through an IR remote: say what it does, not which blaster sends it
+      const [d, c] = this.irName(st);
+      if (st.t === "on") return [d ? "Turning on " + d : "Sending " + c, ""];
+      if (st.t === "cmd") return ["Sending " + (d ? d + " " : "") + c, ""];
+      return [(st.t === "app" ? "Opening " : "Switching to ") + c, d];
+    }
     if (st.t === "on") return [(btn ? "Pressing " : "Turning on ") + n, ""];
     if (st.t === "press") return ["Pressing " + n, ""];
     if (st.t === "input") return ["Switching to " + (st.label || v || n), v ? n : ""];
@@ -2790,43 +2885,65 @@ class Ar4cDash extends HTMLElement {
     if (st.t === "app") return ["Opening " + (st.label || v || n), v ? n : ""];
     if (st.t === "scene") return ["Running " + n, ""];
     if (st.t === "wait") return ["Waiting " + (st.s || 0) + " s", ""];
-    if (st.t === "cmd") return ["Sending " + v, n];
+    if (st.t === "cmd") return ["Sending " + (st.label || v || "?"), n];
+    if (st.t === "vol") { const m = st.m || "set", k = st.n; return [m === "set" ? "Volume to " + (k == null ? 30 : k) + "%" : m === "up" || m === "down" ? "Volume " + m + " " + (k == null ? 1 : k) : m === "mute" ? "Muting" : "Unmuting", n]; }
     return [st.label || v || "Action", n];
   }
   myRun() {
     const wv = this.wv, tg = this.wTarget(wv.src), run = this.wRun(tg.room);
     return run && run.id !== wv.prevRun && run.room === tg.room && (run.home || "h1") === this.homeId() && wv.src && run.src === tg.src ? run : null;
   }
-  watchStart() {
-    const wv = this.wv, s = this.srcOf(wv.src);
-    if (!s) { wv.view = "pick"; return this.pWatch(); }
-    const run = this.myRun();
-    const steps = run ? run.steps : (s.steps || []).map((x) => this.stepText(x));
-    const state = run ? run.state : steps.map((x, i) => (i === 0 ? "go" : "wait"));
-    let h = '<div class="start"><div class="lg big">' + this.logo(s) + '</div><div class="chk"><h3>Getting ' + esc(s.name) + " ready</h3>";
-    steps.forEach((x, i) => {
-      const st = state[i] || "wait";
-      h += '<div class="st ' + st + '"><i>' + (st === "done" || st === "skip" ? "✓" : st === "fail" ? "!" : "") + "</i><span>" + esc(x[0]) + "</span><small>" + esc(st === "skip" ? "already" : st === "fail" ? "didn't answer" : x[1] || "") + "</small></div>";
-    });
-    if (!steps.length) h += '<div class="st done"><i>✓</i><span>Nothing to switch on</span></div>';
-    if (!run && Date.now() - wv.t0 > 8500) h += '<div class="hint">Home Assistant didn\'t answer.</div><div class="chip on" style="align-self:center" data-act="wgo" data-v="' + esc(s.id) + '">Try again</div>';
-    h += "</div></div>";
-    if (run && run.done && !wv.doneT) {
-      if (run.fails) this._toast(run.fails === 1 ? "One step didn't answer" : run.fails + " steps didn't answer");
-      wv.doneT = setTimeout(() => { wv.doneT = null; if (wv.view === "start") { wv.view = "remote"; this._render(true); } }, 500);
+  // the volume shown on the remote: {e, ir, name}, or null when the source has none
+  volOf(s) {
+    const ir = this.volBy(s) === "ir", e = ir ? this.volRem(s).e : s.volume || s.player;
+    if (!e) return null;
+    const st = ir ? null : this.st(e), v = st && st.attributes.volume_level;
+    return { e, ir, name: (ir && this.volRem(s).name) || this.name(e), pct: typeof v === "number" ? Math.round(v * 100) : null, mute: !!(st && st.attributes.is_volume_muted) };
+  }
+  // why a step wasn't needed
+  whyText(w) { return { tv: "TV is on", chk: "already on", box: "already on", sent: "already on", when: "not needed now" }[w] || "already"; }
+  // the devices coming up: one bar per step; tap for the list
+  watchSteps(s, run) {
+    const wv = this.wv, tg0 = this.wTarget(s.id), slow = wv.wait && Date.now() - wv.t0 > 8500;
+    if (slow) return '<div class="card wwarn"><div><b>Home Assistant didn\u2019t answer</b></div><div class="two"><div class="chip on" data-act="wretry">Try again</div></div></div>';
+    if (!wv.wait && !run) return "";
+    if (run && !run.done) wv.prog = run.id;
+    if (run && run.done && !run.fails) {
+      if (wv.prog !== run.id) return ""; // finished before this page was opened
+      if (!wv.doneT) wv.doneT = setTimeout(() => { wv.doneT = wv.prog = null; this._render(true); }, 1400);
     }
-    return '<div class="scroll">' + h + "</div>";
+    const steps = run ? run.steps : this.startSteps(s, this.rooms[tg0.room]).map((x) => this.stepText(x)), state = run ? run.state : steps.map((x, i) => (i ? "wait" : "go")), why = (run && run.why) || [];
+    if (!steps.length) return "";
+    const bad = steps.filter((x, i) => state[i] === "fail"), cur = run ? run.i : 0;
+    const text = run && run.done ? (bad.length ? (bad.length === 1 ? bad[0][0] + ": " + (why[state.indexOf("fail")] === "still off" ? "the TV didn\u2019t react" : "no answer") : bad.length + " steps didn\u2019t answer") : "Ready") : steps[cur][0];
+    let h = '<div class="wseg" data-act="wopen"><div>' + steps.map((x, i) => '<i class="' + (state[i] || "wait") + '"></i>').join("") + "</div><div><span>" + esc(text) + "</span><em>" + (run && run.done ? (wv.open ? "Hide" : "Show steps") : cur + 1 + " of " + steps.length) + "</em></div></div>";
+    if (wv.open) h += '<div class="wsteps">' + steps.map((x, i) => { const st = state[i] || "wait"; return '<div class="st ' + st + '"><i>' + (st === "done" || st === "skip" ? "\u2713" : st === "fail" ? "!" : "") + "</i><span>" + esc(x[0]) + "</span><small>" + esc(st === "skip" ? this.whyText(why[i]) : st === "fail" ? why[i] || "no answer" : x[1] || "") + "</small></div>"; }).join("") + "</div>";
+    if (run && run.done && bad.length && this.wTv(tg0.room) !== false) h += '<div class="two"><div class="chip" data-act="wretry">Try again</div></div>';
+    return h;
   }
   watchRemote(s) {
-    const hasRemote = !!(s.remote && s.remote.e), hasPlayer = !!s.player, volIr = this.volBy(s) === "ir", volE = volIr ? this.volRem(s).e : s.volume || s.player;
-    let h = '<div class="card"><div class="nowc"><div class="lg">' + this.logo(s) + "</div><div><b>" + esc(s.name) + "</b><small>" + esc((s._rn || this.room().name) + (s.player ? " · " + this.name(s.player) : "")) + '</small></div></div><div class="two"><div class="chip" data-act="wchange">' + line("watch") + 'Change source</div><div class="chip" data-act="woff">' + line("power") + "TV off</div></div></div>";
+    const wv = this.wv, tg = this.wTarget(s.id), run = this.myRun(), going = wv.wait || (run && !run.done), tv = this.wTv(tg.room);
+    const hasRemote = !!(s.remote && s.remote.e), hasPlayer = !!s.player, vol = this.volOf(s), room = s._rn || this.room().name;
+    let st = going ? this.wDot("go", "Getting ready") : tv === false ? this.wDot("off", "TV is off") : this.wDot("on", (tv ? "TV is on" : "Watching") + " \u00b7 " + esc(room));
+    if (!going && this.wTvWait(tg.room)) st = this.wDot("go", "TV is switching on");
+    const steps = this.watchSteps(s, run), warn = steps.indexOf('<div class="card') === 0;
+    let h = '<div class="card wnow"><div class="nowc"><div class="lg">' + this.logo(s) + "</div><div><b>" + esc(s.name) + "</b><small>" + st + '</small></div><div class="ib pw" data-act="woff" aria-label="TV off">' + line("power") + "</div></div>" + (warn ? "" : steps) + "</div>" + (warn ? steps : "");
+    if (tv === false && !going) h += '<div class="card wwarn"><div><b>The TV is off</b><small>It didn\u2019t switch on, or someone switched it off.</small></div><div class="two"><div class="chip on" data-act="wfix" data-v="power">Switch it on</div><div class="chip" data-act="woff" data-k="isoff">Leave it off</div></div></div>';
+    // the room's other sources, one tap away
+    const mine = this.room().whole ? this.room().sources.filter((x) => x._r === tg.room) : this.room().sources;
+    if (mine.length > 1) h += '<div class="wsrc">' + mine.map((x) => '<div data-act="wgo" data-v="' + esc(x.id) + '" class="' + (x.id === s.id ? "on" : "") + (x.hideName ? " bare" : "") + '" aria-label="' + esc(x.name) + '"><div class="lg">' + this.logo(x) + "</div>" + (x.hideName ? "" : "<span>" + esc(x.name) + "</span>") + "</div>").join("") + "</div>";
     if (hasRemote || hasPlayer) {
       h += '<div class="card">';
       if (hasRemote) h += '<div class="dpad"><div class="dk u" data-hold="key" data-v="up">' + line("up") + '</div><div class="dk l" data-hold="key" data-v="left">' + line("chevl") + '</div><div class="dk r" data-hold="key" data-v="right">' + line("chevr") + '</div><div class="dk d" data-hold="key" data-v="down">' + line("down") + '</div><div class="okk" data-act="wkey" data-v="ok">OK</div></div>';
       const keys = hasRemote ? [["back", line("chevl")], ["home", line("home")], ["menu", MENU], ["rew", line("prev")], ["play", PLAY], ["ff", line("next")]] : [["rew", line("prev")], ["play", PLAY], ["ff", line("next")]];
-      h += '<div class="keys">' + keys.map((k) => '<div class="ib' + (k[0] === "play" ? " big" : "") + '" data-act="wkey" data-v="' + k[0] + '">' + k[1] + "</div>").join("") + "</div></div>";
+      h += '<div class="wkeys">' + keys.map((k) => '<div class="ib' + (k[0] === "play" ? " big" : "") + '" data-act="wkey" data-v="' + k[0] + '">' + k[1] + "</div>").join("") + "</div></div>";
     }
-    if (volE) h += '<div class="card"><div class="wvol"><div class="ib" data-hold="vol" data-v="-1">' + line("minus") + '</div><div class="n"><span class="lbl">Volume</span><b>' + esc((volIr && this.volRem(s).name) || this.name(volE)) + '</b></div><div class="ib" data-hold="vol" data-v="1">' + line("plus") + '</div><div class="ib" data-act="wmute">' + line("mute") + "</div></div></div>";
+    if (vol) h += '<div class="card"><div class="wvol"><div class="ib" data-hold="vol" data-v="-1">' + line("minus") + '</div><div class="n">' + (vol.pct === null ? "Volume" : vol.mute ? "Muted" : vol.pct + "%") + "<b>" + esc(vol.name) + "</b>" + (vol.pct === null ? "" : '<i><u style="width:' + vol.pct + '%"></u></i>') + '</div><div class="ib" data-hold="vol" data-v="1">' + line("plus") + '</div><div class="ib' + (vol.mute ? " on" : "") + '" data-act="wmute">' + line("mute") + "</div></div></div>";
+    const fx = (act, v, b, sm) => '<div class="wfix" data-act="' + act + '" data-' + (act === "woff" ? "k" : "v") + '="' + v + '"><div><b>' + b + "</b><small>" + sm + "</small></div>" + line("chev") + "</div>";
+    if (!going && (s.steps || []).length) h += wv.help
+      ? '<div class="card" style="gap:0">' + (tv === true ? "" : fx("wfix", "power", "The TV didn\u2019t switch on", "Sends its power button again, then the input")) + fx("wfix", "input", "It\u2019s on the wrong input", "Sends the input again") + (tv === true ? "" : fx("woff", "isoff", "The TV is already off", "Switches off the rest, and leaves the TV alone")) + "</div>"
+      : '<div class="whelp" data-act="whelp">No picture?</div>';
+    if (this.room().whole) h += '<div class="whelp" data-act="wchange">All rooms</div>';
     return '<div class="scroll">' + h + "</div>";
   }
   watchCmd(kind, v) {
@@ -3903,6 +4020,7 @@ class Ar4cDash extends HTMLElement {
   // ---- Watch sources (the same format as the panels') ----
   sourcesHtml(rm, i) {
     let h = '<div class="lbl" style="margin-top:6px">Watch sources</div><div class="hint" style="text-align:left;padding:0">"What would you like to watch?": each source switches on what it needs, step by step, then shows its remote.</div>';
+    if ((rm.sources || []).length) h += this.senseHtml(rm, i);
     (rm.sources || []).forEach((sc, j) => {
       const key = i + ":" + j, open = this.wsOpen === key;
       h += '<div class="it' + (open ? " open" : "") + '" style="margin-top:4px"><div class="ih" data-act="w-open" data-v="' + key + '"><span class="now lgs">' + this.logo(sc) + "</span><b>" + esc(sc.name || "Source") + "</b><small>" + (sc.steps || []).length + " steps</small></div>";
@@ -3910,9 +4028,11 @@ class Ar4cDash extends HTMLElement {
         h += '<div class="sbody"><input class="inp" data-in="sname" data-v="' + key + '" value="' + esc(sc.name || "") + '" placeholder="Name, e.g. Netflix" maxlength="40">';
         h += '<div class="wrapc" style="justify-content:flex-start"><div class="chip" data-act="s-logo" data-v="' + key + '">' + line("icons") + "Choose logo</div></div>";
         h += '<div class="lbl">On the Watch page</div><div class="wrapc" style="justify-content:flex-start"><div class="chip' + (sc.hideName ? "" : " on") + '" data-act="s-hname" data-v="' + key + '" data-h="0">Name under logo</div><div class="chip' + (sc.hideName ? " on" : "") + '" data-act="s-hname" data-v="' + key + '" data-h="1">Logo only</div></div>';
+        h += '<div class="lbl">Uses the TV</div><div class="wrapc" style="justify-content:flex-start"><div class="chip' + (sc.noTv ? "" : " on") + '" data-act="s-notv" data-v="' + key + '" data-h="0">Yes</div><div class="chip' + (sc.noTv ? " on" : "") + '" data-act="s-notv" data-v="' + key + '" data-h="1">No, sound only</div></div>';
         h += '<div class="lbl">Steps</div>';
-        (sc.steps || []).forEach((st, k) => (h += this.stepHtml(st, key + ":" + k) + (this.startPow(st) || st.t === "cmd" ? this.startWhenHtml(st, key + ":" + k) : "")));
+        (sc.steps || []).forEach((st, k) => (h += this.stepHtml(st, key + ":" + k) + (this.powerBtn(st) ? this.powerBtnHtml(rm, sc, k, key + ":" + k) : this.startPow(st) || st.t === "cmd" || st.when ? this.startWhenHtml(st, key + ":" + k) : "")));
         h += '<div class="chip" style="border-style:dashed;align-self:flex-start" data-act="st-add" data-v="' + key + '">' + line("plus") + "Add step</div>";
+        h += this.flowHtml(rm, sc, key);
         h += this.powerHtml(this.draft.rooms[i], sc, key);
         h += '<div class="lbl">When leaving ' + esc(sc.name || "this source") + ' (optional steps)</div><div class="hint" style="text-align:left;padding:0">Run before anything goes off, when another source is picked or the TV goes off, e.g. a scene that puts the lights back. A Press button step has its own switches: by default it\u2019s sent on TV off only.</div>';
         (sc.exit || []).forEach((st, k) => (h += this.stepHtml(st, key + ":x" + k) + (st.t === "press" ? this.exitWhenHtml(st, key + ":x" + k) : "")));
@@ -4013,9 +4133,9 @@ class Ar4cDash extends HTMLElement {
       else if (m === "up" || m === "down") { const P = []; for (let n = 1; n <= 10; n++) P.push([n, n + (n === 1 ? " step" : " steps")]); h += sel("stn", P, st.n == null ? 1 : Math.min(10, Math.max(1, st.n)), " opts"); }
       return h + this.stepTail(key);
     }
-    if (st.t === "input" || st.t === "app" || st.t === "source" || st.t === "cmd") {
-      const kind = st.t === "cmd" ? "cmd" : st.t === "app" ? "app" : "input";
-      const what = kind === "cmd" ? "command" : kind === "app" ? "app" : "input";
+    if (st.t === "input" || st.t === "app" || st.t === "source" || st.t === "cmd" || (st.t === "on" && this.learns(st.e))) {
+      const kind = st.t === "cmd" || st.t === "on" ? "cmd" : st.t === "app" ? "app" : "input";
+      const what = st.t === "on" ? "power button" : kind === "cmd" ? "command" : kind === "app" ? "app" : "input";
       const r = st.e ? this.stepOpts(st.e, kind) : null;
       const opts = (r && r.opts) || [];
       if (!st.e) h += '<div class="hint" style="flex:1;text-align:left;padding:0 4px">Pick the device first</div>';
@@ -4038,18 +4158,256 @@ class Ar4cDash extends HTMLElement {
   // button like Power would switch the TV off when only the source changes.
   // a starting step that sends a power toggle (a button, an IR / RF power command):
   // sent from TV off only by default, since while the TV is on it switches it off
-  startPow(st) { const d = domain(st.e || ""); return st.t === "press" || (st.t === "on" && d === "remote" && !!st.v) || (["on", "input", "source", "app"].indexOf(st.t) >= 0 && (d === "button" || d === "input_button")); }
+  startPow(st) {
+    if (st.t === "press") { const w = this.stepWords(st); return this.powery(w) || !w.some((x) => /^(hdmi|input|source|aux|optical|av)\d*$/.test(x)); }
+    return st.t === "on" && this.powerBtn(st);
+  }
   startOn(st, k) { return st.when && typeof st.when[k] === "boolean" ? st.when[k] : !this.startPow(st) || k === "tv"; }
   startWhenHtml(st, key) {
     let h = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:2px 0 10px 4px;font-size:12.5px"><span style="color:var(--muted)">Send on</span>';
     [["tv", "From TV off"], ["sw", "Change source"]].forEach((o) => (h += '<span style="display:inline-flex;align-items:center;gap:8px"><div class="sw' + (this.startOn(st, o[0]) ? " on" : "") + '" data-act="st-when" data-v="' + key + '" data-k="' + o[0] + '"></div>' + o[1] + "</span>"));
-    if (this.startPow(st)) {
+    if (this.startPow(st) || st.chk) {
       const ck = "w:" + key.replace(/:(\d+)$/, ":c$1");
       h += '<div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span style="color:var(--muted)">Check first (optional): skip if this says the TV is on</span>' +
         (st.chk ? '<div class="chip" data-act="s-pick" data-w="' + ck + '">' + esc(this.name(st.chk)) + '</div><div class="chip" data-act="st-chk-clr" data-v="' + key + '">' + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="' + ck + '">' + line("plus") + "TV, plug or sensor</div>") + "</div>";
       if (st.chk) h += '<div class="hint" style="flex-basis:100%;text-align:left;padding:0">Checks first: sent only if the TV is off, whichever way you came in. A power sensor counts as on above 15 W.</div>';
       else if (this.startOn(st, "sw")) h += '<div class="hint" style="flex-basis:100%;text-align:left;padding:0;color:#f0b35a">A power toggle sent on a source change switches the TV off. Leave Change source off, or pick a Check first.</div>';
     }
+    return h + "</div>";
+  }
+  // ---- is the TV on, and whose power button is it (the same rules as tv.py) ----
+  // a media player made by AR Smart IR, its Builder or SmartIR: its on / off is only what was last sent
+  irPlayer(e) {
+    if (domain(e || "") !== "media_player") return false;
+    const a = (this.st(e) || {}).attributes || {};
+    return "stored_commands" in a || "commands_encoding" in a || IR_PLATFORMS.indexOf(this.plat(e)) >= 0;
+  }
+  irSensor(e) { return ((this.wst || {}).sensors || {})[e] || null; }
+  ownSteps(sc) {
+    const out = [], on = {};
+    (sc.steps || []).forEach((st) => {
+      if (["input", "source", "app"].indexOf(st.t) >= 0 && !on[st.e] && this.irPlayer(st.e)) { out.push({ t: "on", e: st.e }); on[st.e] = 1; }
+      if (st.t === "on") on[st.e] = 1;
+      out.push(st);
+    });
+    return out;
+  }
+  isTv(e) { const x = this.st(e); return !!x && !this.irPlayer(e) && x.attributes.device_class === "tv" && BOX_PLATFORMS.indexOf(this.plat(e)) < 0; }
+  // the room's smart TV(s): media players that are the TV itself
+  tvScreens(rm, sense) {
+    const out = sense && domain(sense) === "media_player" ? [sense] : [];
+    (rm.sources || []).forEach((sc) => (sc.steps || []).map((x) => x.e).concat([sc.player, sc.volume]).forEach((e) => { if (e && out.indexOf(e) < 0 && domain(e) === "media_player" && this.isTv(e)) out.push(e); }));
+    return out;
+  }
+  asPower(st) { const o = { t: "on", tv: true }; ["e", "v", "label", "offE", "offV"].forEach((k) => { if (st[k]) o[k] = st[k]; }); return o; }
+  // [the step that switches the room's TV on by its button, was it set for the room]
+  roomPower(rm, sense) {
+    if (rm.tvPower && this.powerBtn(Object.assign({}, rm.tvPower, { t: "on" }))) return [this.asPower(rm.tvPower), true];
+    const f = {};
+    (rm.sources || []).forEach((sc) => {
+      const own = this.ownSteps(sc), r = this.tvRoles(sc, own, sense);
+      own.forEach((st, i) => {
+        if (r[i] !== "tv" || st.t !== "on" || this.stepWords(st).indexOf("projector") >= 0) return;
+        const k = st.e + "|" + (st.v || "");
+        if (!f[k] || !(f[k].offE || f[k].offV)) f[k] = this.asPower(st);
+      });
+    });
+    const k = Object.keys(f);
+    return [k.length === 1 ? f[k[0]] : null, false];
+  }
+  // everything a source does when it's picked: its own steps, with the TV switched on by the
+  // room's button, once, and never over the network as well (starts in tv.py)
+  startSteps(sc, rm) {
+    const own = this.ownSteps(sc);
+    if (!rm) return own;
+    const sense = this.tvSense(rm)[0], who = this.tvRoles(sc, own, sense), mine = own.map((x, i) => i).filter((i) => who[i] === "tv"), tvs = this.tvScreens(rm, sense);
+    let [power, fixed] = this.roomPower(rm, sense);
+    if (sc.noTv || mine.some((i) => this.stepWords(own[i]).indexOf("projector") >= 0)) power = null;
+    else if (power && !fixed) {
+      const uses = own.some((st, i) => ["input", "source", "app"].indexOf(st.t) >= 0 && !who[i] && (tvs.indexOf(st.e) >= 0 || ((isBtn(st.e) || domain(st.e || "") === "remote") && this.namedTv(this.stepWords(st)))));
+      if (mine.length || !uses) power = null;
+    }
+    if (!power && !mine.length) return own;
+    const drop = own.map((x, i) => i).filter((i) => (own[i].t === "on" && tvs.indexOf(own[i].e) >= 0) || (power && who[i] === "tv")), at = drop.length ? drop[0] : 0, out = [];
+    own.forEach((st, i) => { if (power && i === at) out.push(power); if (drop.indexOf(i) < 0) out.push(st); });
+    return out.length ? out : power ? [power] : [];
+  }
+  namedTv(w) { return w.some((x) => TV_WORDS.has(x) || (/tv$/.test(x) && !NOT_TV.has(x))); }
+  stepWords(st) {
+    let v = typeof st.v === "string" && st.v.indexOf("b64:") !== 0 ? st.v : "";
+    if (v.indexOf("arir:") === 0 && v.indexOf("|") > 0) v = v.slice(v.indexOf("|") + 1);
+    const p = [st.label || "", v];
+    const ir = this.irPlayer(st.e), a = (this.st(st.e || "") || {}).attributes || {};
+    if (isBtn(st.e) || ir) p.push(a.friendly_name || "", st.e.split(".")[1]);
+    if (ir) p.push(a.profile_type || "", a.device_class || "");
+    return p.join(" ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  }
+  powery(w) { return w.some((x) => x.indexOf("power") === 0 || POWER_WORDS.has(x)); }
+  powerBtn(st) {
+    if (st.t === "on") return isBtn(st.e) || (domain(st.e || "") === "remote" && !!st.v) || this.irPlayer(st.e);
+    return (st.t === "press" || st.t === "cmd") && this.powery(this.stepWords(st));
+  }
+  // [the entity that says whether the room's TV is on, how it was found]
+  tvSense(rm) {
+    if (rm.tvSense === "none") return [null, "none"];
+    if (rm.tvSense) { const e = this.irPlayer(rm.tvSense) ? this.irSensor(rm.tvSense) : rm.tvSense; return [e, e ? "set" : ""]; }
+    const chk = [], tvs = [], add = (l, e) => { if (e && l.indexOf(e) < 0) l.push(e); }, mp = (e) => domain(e || "") === "media_player";
+    (rm.sources || []).forEach((sc) => {
+      (sc.steps || []).forEach((st) => {
+        if (st.tv !== false && !this.stepWords(st).some((x) => BOX_WORDS.has(x))) add(chk, st.chk);
+        if (["on", "input", "source", "app"].indexOf(st.t) >= 0 && mp(st.e)) {
+          const ps = this.irPlayer(st.e) && !this.stepWords({ e: st.e }).some((x) => BOX_WORDS.has(x)) && this.irSensor(st.e);
+          if (ps) add(chk, ps); else add(tvs, st.e);
+        }
+      });
+      add(tvs, sc.player);
+    });
+    if (chk.length === 1) return [chk[0], "chk"];
+    list(rm.watch).forEach((e) => mp(e) && add(tvs, e));
+    const t = tvs.filter((e) => this.isTv(e));
+    return t.length === 1 ? [t[0], "auto"] : [null, ""];
+  }
+  // is it on? null: it can't say
+  senseOn(e, rm) {
+    if (e && this.irPlayer(e)) e = this.irSensor(e);
+    const x = e && this.st(e);
+    if (rm && rm.tvOffline !== false && x && x.state === "unavailable" && domain(e) === "media_player") return Date.now() - new Date(x.last_changed || 0) >= 60000 ? false : null;
+    if (!x || ["unavailable", "unknown", ""].indexOf(x.state) >= 0) return null;
+    if (domain(e) === "sensor") return isNaN(Number(x.state)) ? ["off", "standby", "idle"].indexOf(x.state.toLowerCase()) < 0 : Number(x.state) > ((rm && rm.tvWatts) || 15);
+    return ["off", "standby"].indexOf(x.state) < 0;
+  }
+  // {step number: "tv" or "box"} for a source's step list
+  tvRoles(sc, lst, sense) {
+    const out = {}, rest = [];
+    lst.forEach((st, i) => {
+      if (!this.powerBtn(st)) return;
+      const w = this.stepWords(st);
+      if (typeof st.tv === "boolean") out[i] = st.tv ? "tv" : "box";
+      else if (sense && st.chk === sense) out[i] = "tv";
+      else if (st.chk || w.some((x) => BOX_WORDS.has(x))) out[i] = "box";
+      else if (this.namedTv(w)) out[i] = "tv";
+      else rest.push(i);
+    });
+    const direct = !!sense && (sc.steps || []).some((st) => st.t === "on" && st.e === sense);
+    if (rest.length && (direct || Object.keys(out).some((k) => out[k] === "tv"))) rest.forEach((i) => (out[i] = "box"));
+    else if (rest.length === 1) out[rest[0]] = "tv";
+    else rest.forEach((i) => { if (this.irPlayer(lst[i].e)) out[i] = "box"; });
+    return out;
+  }
+  // [is this starting step sent, why]. on: the TV; when: "tv" from off, "sw" changing source;
+  // sent: the dash already switched this device on; chk: what its own "check first" says
+  tvVerdict(st, role, on, when, sent, chk, safe) {
+    if (st.chk && (this.startPow(st) || isBtn(st.e)) && chk !== null) return [!chk, "chk"];
+    if (role === "tv" && on !== null) return [!on, "tv"];
+    if (role === "box" && sent && when === "tv") return [false, "box"];
+    if (st.when && typeof st.when[when] === "boolean") return [st.when[when], "when"];
+    if (role === "tv" && safe) return [true, "sent"];
+    if (role) return [!sent, role === "box" ? "box" : "sent"];
+    return [when === "tv" || !this.startPow(st), "when"];
+  }
+  // Setup: the room's TV, once for every source: what switches it on and off, and what
+  // tells the dash that it's on
+  senseHtml(rm, i) {
+    const [e, how] = this.tvSense(rm), on = this.senseOn(e, rm), s = e && this.st(e), num = s && domain(e) === "sensor" && !isNaN(Number(s.state));
+    const chip = (act, attrs, l, dash) => '<div class="chip"' + (dash ? ' style="border-style:dashed"' : "") + ' data-act="' + act + '" ' + attrs + ">" + l + "</div>", hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>";
+    const sel = (k, L, cur) => '<select class="inp sel opts" data-in="' + k + '" data-v="' + i + '">' + L.map((o) => '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
+    const key = i + ":tv:0", pw = rm.tvPower, found = pw ? null : this.roomPower(rm, e)[0], nm = (st) => { const [d, c] = this.irName(st); return isBtn(st.e) || !st.v ? this.name(st.e) : (d ? d + " \u00b7 " : "") + c; };
+    let h = '<div class="tvc"><div class="lbl">The TV in this room</div>';
+    // 1. on and off
+    h += '<div class="r"><span>Switched on by</span>';
+    if (pw) {
+      h += chip("s-pick", 'data-w="w:' + key + '"', pw.e ? esc(this.name(pw.e)) : line("plus") + "IR remote or button", !pw.e) + chip("tv-pow", 'data-v="' + i + '" data-k=""', line("x"));
+      if (pw.e && domain(pw.e) === "remote") {
+        const r = this.stepOpts(pw.e, "cmd"), o = r.opts || [], cur = pw.v || "";
+        h += o.length ? '<select class="inp sel opts" data-in="stv" data-v="' + key + '"><option value="">Choose its power button\u2026</option>' + (cur && !o.some((x) => x.v === cur) ? '<option selected value="' + esc(cur) + '">' + esc(pw.label || cur) + "</option>" : "") + o.map((x) => '<option value="' + esc(x.v) + '"' + (x.v === cur ? " selected" : "") + ">" + esc(x.l || x.v) + "</option>").join("") + "</select>"
+          : r.loading ? hint("Reading its buttons\u2026") : '<input class="inp" data-in="stv" data-v="' + key + '" value="' + esc(cur) + '" placeholder="Power command, e.g. TV/Power">';
+      }
+    } else if (found) h += "<b>" + esc(nm(found)) + "</b>" + chip("tv-pow", 'data-v="' + i + '" data-k="found"', "Use for every source");
+    else h += chip("tv-pow", 'data-v="' + i + '" data-k="new"', line("plus") + "IR remote or button", true);
+    h += "</div>";
+    const st = pw || found, ok = st && this.powerBtn(Object.assign({}, st, { t: "on" }));
+    if (pw && ok && !this.irPlayer(pw.e)) h += '<div class="r"><span>Switched off by</span>' + this.offSel(pw, key) + "</div>";
+    if (ok) {
+      h += '<div class="r w"><span>Its remote has</span><div class="seg">' + [["", "One power button"], ["1", "Separate On / Off"]].map((o) => '<div class="' + (!!rm.tvDiscrete === !!o[0] ? "on" : "") + '" data-act="tv-disc" data-v="' + i + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div></div>";
+      const W = [0, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30], cur = typeof rm.tvWarm === "number" ? rm.tvWarm : 6;
+      h += '<div class="r"><span>Ready after</span>' + sel("tvwarm", (W.indexOf(cur) < 0 ? W.concat([cur]).sort((a, b) => a - b) : W).map((n) => [n, n + " seconds"]), cur) + "</div>";
+    }
+    // 2. is it on
+    const kind = !e ? "none" : domain(e) === "media_player" ? "tv" : "plug";
+    h += '<div class="r w"><span>How the dash knows it\u2019s on</span><div class="seg">' + [["plug", "Smart plug"], ["tv", "Smart TV"], ["none", "Nothing"]].map((o) => '<div class="' + (kind === o[0] ? "on" : "") + '" data-act="tv-kind" data-v="' + i + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div></div>";
+    if (e) {
+      h += '<div class="r">' + chip("s-pick", 'data-w="t:' + i + ":" + kind + '"', esc(this.name(e))) + this.wDot(on ? "on" : "", on === null ? "can\u2019t say right now" : (on ? "On now" : "Off now") + (num ? ", " + Math.round(Number(s.state)) + " W" : "")) + "</div>";
+      if (domain(e) === "sensor") { const P = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80], c = rm.tvWatts || 15; h += '<div class="r"><span>Counts as on</span>' + sel("tvwatts", (P.indexOf(c) < 0 ? P.concat([c]).sort((a, b) => a - b) : P).map((n) => [n, "above " + n + " W"]), c) + "</div>"; }
+      if (kind === "tv") h += '<div class="r w"><span>When it\u2019s offline in Home Assistant</span><div class="seg">' + [["", "It\u2019s off"], ["1", "Can\u2019t say"]].map((o) => '<div class="' + ((rm.tvOffline === false) === !!o[0] ? "on" : "") + '" data-act="tv-offl" data-v="' + i + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div></div>";
+      if (domain(e) === "switch") h += '<div class="warnt">A plug\u2019s switch only says the plug has power, not that the TV is on. Pick its power sensor (W).</div>';
+      h += hint(ok ? (kind === "tv" ? "Its media player is only watched, and picks inputs. It\u2019s never used to switch the TV on or off." : "The power button is only sent when the TV needs it, and sent again if the TV didn\u2019t react.") : "The room goes off by itself when someone switches the TV off with its own remote.");
+    } else if (ok) h += hint(how === "none" || !e ? (rm.tvDiscrete ? "On is sent with every source, so the TV is always on. The dash can\u2019t see it being switched off by hand." : "The dash goes by what it last sent: once when the room comes on, once at TV off. If someone uses the TV\u2019s own remote it can\u2019t know; the phone has \u201cNo picture?\u201d for that.") : "");
+    return h + "</div>";
+  }
+  // what switches a power button's device off again
+  offSel(st, key) {
+    const same = isBtn(st.e) ? st.e : st.v, off = isBtn(st.e) ? st.offE : st.offV, opt = (v, l) => '<option value="' + esc(v) + '"' + (v === (off || "") ? " selected" : "") + ">" + esc(l) + "</option>";
+    const codes = isBtn(st.e) || !st.e ? [] : ((this.stepOpts(st.e, "cmd") || {}).opts || []);
+    return '<select class="inp sel opts" data-in="stoff" data-v="' + key + '">' + opt("", "Nothing: it stays on") + opt(same, "The same button (on / off)") + (off && off !== same && !codes.some((o) => o.v === off) ? opt(off, isBtn(off) ? this.name(off) : off) : "") + codes.filter((o) => o.v !== same).map((o) => opt(o.v, o.l || o.v)).join("") + (isBtn(st.e) ? '<option value="__pick">Another button\u2026</option>' : "") + "</select>";
+  }
+  // Setup: under a power button step: whose it is, when it's sent, what switches it off
+  powerBtnHtml(rm, sc, k, key) {
+    const st = sc.steps[k], [sense] = this.tvSense(rm), role = this.tvRoles(sc, sc.steps, sense)[k], ir = this.irPlayer(st.e), same = isBtn(st.e) ? st.e : st.v, off = ir ? st.e : isBtn(st.e) ? st.offE : st.offV;
+    const seg = (r, l) => '<div class="' + (role === r ? "on" : "") + '" data-act="st-tv" data-v="' + key + '" data-k="' + r + '">' + l + "</div>";
+    const left = (sc.exit || []).some((x, n) => (this.tvRoles(sc, sc.exit, sense)[n] === role && role === "tv") || (x.e === st.e && (x.v || "") === (st.v || "")));
+    if (rm.tvPower && role === "tv" && this.roomPower(rm, sense)[1]) return '<div class="pwb"><div>Not needed any more: this room\u2019s TV is switched on by its own setting above, for every source.</div></div>';
+    let h = '<div class="pwb"><div class="r"><span>Power button of</span><div class="seg">' + seg("tv", "The TV") + seg("box", "Another device") + "</div></div>";
+    if (st.when) h += this.startWhenHtml(st, key) + '<div class="r"><div class="chip" data-act="st-auto" data-v="' + key + '">Let the dash decide when</div></div>';
+    else if (!role) h += '<div class="warnt">Choose whose button this is, so it\u2019s sent at the right time.</div>';
+    else h += "<div>" + (st.chk ? "Sent only if " + esc(this.name(st.chk)) + " says it\u2019s off." : role === "box" ? "Sent once. Not again until the dash has switched it off." : sense ? "Sent only when " + esc(this.name(sense)) + " says the TV is off." : "Sent once, when the room comes on. Not again until TV off.") + "</div>";
+    if (st.chk) h += '<div class="r"><span>Checks</span><div class="chip" data-act="st-chk-clr" data-v="' + key + '">' + esc(this.name(st.chk)) + line("x") + "</div></div>";
+    else if (role === "box" && !st.when) h += '<div class="r"><span>Check first</span><div class="chip" style="border-style:dashed" data-act="s-pick" data-w="w:' + key.replace(/:(\d+)$/, ":c$1") + '">' + line("plus") + "Its own plug or sensor</div></div>";
+    if (ir) return h + '<div class="hint" style="text-align:left;padding:0">' + esc(this.name(st.e)) + " only sends IR, so its own on / off in Home Assistant is a guess. TV off sends its Off code, if it\u2019s on under Power below.</div></div>";
+    if (left) return h + '<div class="r"><span>Switched off by</span>the leaving step below</div></div>';
+    h += '<div class="r"><span>Switched off by</span>' + this.offSel(st, key) + "</div>";
+    if (!off && role === "tv") h += '<div class="warnt">TV off won\u2019t switch this TV off yet: choose what does.</div>';
+    return h + "</div>";
+  }
+  // Setup: what tapping this source (or TV off) really does, before anyone tries it
+  flowHtml(rm, sc, key) {
+    const steps = this.startSteps(sc, rm), [sense] = this.tvSense(rm), live = this.senseOn(sense, rm), tvs = this.tvScreens(rm, sense), F = this._flow || (this._flow = {});
+    const m = F[key] || (live ? "sw" : "tv"), nm = esc(sc.name || "this source"), T = [["tv", "From off"], ["sw", "Already on"], ["end", "Power off"]];
+    let h = '<div class="lbl">Flow preview</div><div class="flow"><div class="seg">' + T.map((x) => '<div class="' + (m === x[0] ? "on" : "") + '" data-act="w-flow" data-v="' + key + '" data-k="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>";
+    const row = (go, text, why, n) => '<div class="flr' + (go ? "" : " no") + '"><i>' + (go ? n : "\u2013") + "</i><span>" + esc(text) + "</span>" + (why ? "<small>" + esc(why) + "</small>" : "") + "</div>";
+    let n = 0;
+    if (m !== "end") {
+      h += '<div class="hint" style="text-align:left;padding:0 2px 4px">Someone taps ' + nm + (m === "tv" ? " with the TV off." : " with the TV on, on another source.") + "</div>";
+      const roles = this.tvRoles(sc, steps, sense);
+      let moved = false, waived = false;
+      steps.forEach((st, i) => {
+        const r = roles[i], x = this.stepText(st), [go, why] = this.tvVerdict(st, r, sense ? m === "sw" : null, m, m === "sw" && r === "tv", st.chk ? (r === "tv" || st.chk === sense ? m === "sw" : this.senseOn(st.chk)) : null, rm.tvDiscrete);
+        if (st.t === "wait") { const idle = waived && !moved; moved = waived = false; if (idle) { h += row(false, x[0], "nothing to wait for", 0); return; } } else if (go) moved = true; else waived = true;
+        const smart = st.t === "on" && !this.powerBtn(st);
+        h += row(go, x[0], go ? (smart ? "if it\u2019s off" : x[1]) : { tv: "TV is on", sent: "already sent", box: "already on", chk: "already on", when: "from TV off only" }[why], go ? ++n : 0);
+      });
+      if (!steps.length) h += '<div class="hint">No steps yet.</div>';
+      if (steps.length && !sc.noTv && !Object.keys(roles).some((k) => roles[k] === "tv") && !steps.some((x) => x.t === "on" && tvs.indexOf(x.e) >= 0)) h += '<div class="warnt" style="padding:6px 2px 0">Nothing here switches the TV on. Set \u201cSwitched on by\u201d for the TV in this room, above.</div>';
+      return h + "</div>";
+    }
+    h += '<div class="hint" style="text-align:left;padding:0 2px 4px">Someone taps the power button while watching ' + nm + ".</div>";
+    const ex = sc.exit || [], exr = this.tvRoles(sc, ex, sense), roles = this.tvRoles(sc, steps, sense);
+    let tvOff = false;
+    const byIr = steps.some((st, i) => roles[i] === "tv" && (st.offE || st.offV || this.irPlayer(st.e))) || Object.keys(exr).some((k) => exr[k] === "tv");
+    ex.forEach((st, i) => { const go = st.t !== "press" || this.exitOn(st, "tv"); if (go && exr[i] === "tv") tvOff = true; h += row(go, this.stepText(st)[0], go ? "leaving step" : "changing source only", go ? ++n : 0); });
+    const seen = [], dev = (e) => this.powerDevs({ sources: [sc] }).filter((x) => x.e === e)[0] || { e, keep: false };
+    steps.forEach((st, i) => {
+      const off = isBtn(st.e) ? st.offE : domain(st.e || "") === "remote" ? st.offV : null, id = off ? "b" + st.e + off : st.e;
+      if (!st.e || seen.indexOf(id) >= 0 || /^(scene|script)\./.test(st.e) || ["on", "input", "source", "app", "press", "cmd"].indexOf(st.t) < 0) return;
+      if (!off && (isBtn(st.e) || domain(st.e) === "remote")) return;
+      seen.push(id);
+      if (!off && ["press", "cmd"].indexOf(st.t) >= 0) return;
+      if (!off && byIr && tvs.indexOf(st.e) >= 0) return; // the TV goes off by its button, not over the network
+      const go = this.powerOn(rm, dev(st.e), "tv", sc);
+      if (go && (roles[i] === "tv" || st.e === sense)) tvOff = true;
+      h += row(go, off ? "Sending " + (isBtn(off) ? this.name(off) : this.irName({ v: off }).join(" ").trim()) : "Turning off " + this.name(st.e), go ? (roles[i] === "tv" && sense ? "if the TV is on" : "") : "stays on", go ? ++n : 0);
+    });
+    [sc.player, sc.volume].forEach((e) => { if (!e || seen.indexOf(e) >= 0 || (byIr && tvs.indexOf(e) >= 0)) return; seen.push(e); const go = this.powerOn(rm, dev(e), "tv", sc); if (go && e === sense) tvOff = true; h += row(go, "Turning off " + this.name(e), go ? "" : "stays on", go ? ++n : 0); });
+    if (!tvOff && Object.keys(roles).some((k) => roles[k] === "tv")) h += '<div class="warnt" style="padding:6px 2px 0">Nothing here switches the TV itself off. Set its \u201cSwitched off by\u201d.</div>';
     return h + "</div>";
   }
   exitOn(st, k) { return st.when && typeof st.when[k] === "boolean" ? st.when[k] : k === "tv"; }
@@ -4078,7 +4436,10 @@ class Ar4cDash extends HTMLElement {
     const sv = this.shadowRoot.querySelector('[data-act="s-save"]');
     if (sv) { sv.textContent = "Save for everyone"; sv.style.cssText = "justify-content:center;background:rgba(var(--accrgb),.92);color:#2a2116;border-color:transparent"; }
   }
-  srcAt(key) { const k = key.split(":").map(Number); return this.draft.rooms[k[0]].sources[k[1]]; }
+  srcAt(key) {
+    const k = key.split(":"), rm = this.draft.rooms[Number(k[0])];
+    return k[1] === "tv" ? { id: "tv", steps: [rm.tvPower || (rm.tvPower = { t: "on" })] } : rm.sources[Number(k[1])];
+  }
   // a source's step list: f = "3" a start-up step, "x3" a leaving step
   stepList(sk, f) { const sc = this.srcAt(sk); return String(f).charAt(0) === "x" ? (sc.exit = sc.exit || []) : (sc.steps = sc.steps || []); }
   stepAt(key) { const k = String(key).split(":"); return this.stepList(k[0] + ":" + k[1], k[2])[Number(String(k[2]).replace("x", ""))]; }
@@ -4088,9 +4449,9 @@ class Ar4cDash extends HTMLElement {
     (rm.sources || []).forEach((sc) => {
       const nm = sc.name || "Source";
       (sc.steps || []).forEach((st) => {
-        if (!st || !st.e || ["on", "input", "source", "app"].indexOf(st.t) < 0 || /^(scene|script)\./.test(st.e)) return;
+        if (!st || !st.e || (["on", "input", "source", "app"].indexOf(st.t) < 0 && !st.offE && !st.offV) || /^(scene|script)\./.test(st.e)) return;
         if (/^(input_)?button\./.test(st.e) && !st.offE) return;
-        if (/^remote\./.test(st.e) && st.t !== "on") return;
+        if (/^remote\./.test(st.e) && st.t !== "on" && !st.offV) return;
         add(st.e, nm, st.off === false);
       });
       [sc.player, sc.volume].forEach((e) => e && add(e, nm, false));
@@ -4178,10 +4539,13 @@ class Ar4cDash extends HTMLElement {
   pickList() {
     const w = this.pick.split(":"), k = w[1];
     let doms = PICK_DOM[k] || [];
-    let have = w[0] === "w" ? [] : this.pickArr() || [];
+    let have = w[0] === "w" || w[0] === "t" ? [] : this.pickArr() || [];
+    if (w[0] === "t") doms = w[2] === "tv" ? ["media_player"] : ["sensor", "binary_sensor", "switch", "input_boolean"]; // is the TV on?
     if (w[0] === "w") {
       const f = w[3];
-      if (f === "remote") doms = ["remote", "media_player"];
+      if (w[2] === "tv" && f === "0") doms = ["remote", "button", "input_button", "media_player"]; // what switches the TV on
+      else if (f === "remote") doms = ["remote", "media_player"];
+      else if (/^o\d+$/.test(f)) doms = ["button", "input_button"]; // a power button's off button
       else if (/^c\d+$/.test(f)) doms = ["media_player", "binary_sensor", "sensor", "switch", "input_boolean", "remote"]; // a power step's "check first"
       else if (f === "player" || f === "volume") doms = ["media_player"];
       else if (f.charAt(0) === "k") doms = ["button", "input_button", "script", "scene", "switch", "input_boolean"]; // what a remote button sends
@@ -4195,6 +4559,15 @@ class Ar4cDash extends HTMLElement {
     const q = (this.pickQ || "").toLowerCase();
     const ids = Object.keys(this._hass.states).filter((e) => doms.indexOf(domain(e)) >= 0 && have.indexOf(e) < 0 && (!q || e.toLowerCase().indexOf(q) >= 0 || this.name(e).toLowerCase().indexOf(q) >= 0));
     ids.sort((a, b) => this.name(a).localeCompare(this.name(b)));
+    if (w[0] === "w" && w[2] === "tv" && w[3] === "0") {
+      const pw = (e) => (domain(e) === "remote" ? (this.learns(e) ? 0 : 2) : this.irPlayer(e) ? 1 : isBtn(e) && this.powery(this.stepWords({ e })) ? 1 : 3);
+      const keep = ids.filter((e) => domain(e) !== "media_player" || this.irPlayer(e)); ids.length = 0; ids.push(...keep.sort((a, b) => pw(a) - pw(b)));
+    }
+    if (w[0] === "t") for (let n = ids.length - 1; n >= 0; n--) if (this.irPlayer(ids[n])) ids.splice(n, 1); // only sends IR: it can't say
+    if (w[0] === "t") { // the likely ones first: TVs, then power sensors
+      const rank = (e) => { const c = (this.st(e).attributes || {}).device_class; return c === "tv" ? 0 : c === "power" ? 1 : 2; };
+      const keep = ids.filter((e) => domain(e) !== "sensor" || rank(e) === 1 || q); ids.length = 0; ids.push(...keep.sort((a, b) => rank(a) - rank(b)));
+    }
     const irB = w[0] === "w" && (w[3] === "remote" || w[3] === "player" || w[3] === "volume" || /^x?\d+$/.test(w[3])) ? (e) => this.built(e) : () => false;
     const rem = w[0] === "w" && w[3] === "remote";
     let h = cSw && this.pickSw ? '<div class="pmode"><div class="chip" data-act="p-sw" data-v="0">' + line("chevl") + 'Aircons</div><span class="hint">Switches &amp; fans for Comfort</span></div>' : "";
@@ -4935,7 +5308,7 @@ class Ar4cDash extends HTMLElement {
       case "u-page": if (v === "slider") this.draft.utilPage = "slider"; else delete this.draft.utilPage; this.dirty = true; break;
       case "u-rooms": if (this.draft.utilRooms) delete this.draft.utilRooms; else this.draft.utilRooms = true; this.dirty = true; break;
       case "u-sec": { const g = (this.draft.utilGroups = this.draft.utilGroups || {}); if (v === "more") delete g[e]; else g[e] = v; this.dirty = true; break; }
-      case "go": this.ren = false; this.renDraft = null; this.ordDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
+      case "go": this.ren = false; this.renDraft = null; this.ordDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); if (this.page === "watch" && this.wv) this.wv.view = null; this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
       case "back": if (this.editing()) break; this.ren = false; this.renDraft = null; this.ordDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
       case "rooms": if (this.editing()) break; this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
       case "lscenes": clearTimeout(this._lsT); this.sheet = "lscenes"; this._sheetIn = true; break;
@@ -5128,20 +5501,41 @@ class Ar4cDash extends HTMLElement {
         this._toast(inG ? this.name(e) + " removed" : this.name(e) + " plays along");
         return;
       }
-      case "wgo": {
-        const wv = this.wv, tg = this.wTarget(v);
-        if (((this.wst || {}).active || {})[this.wkey(tg.room)] === tg.src) { wv.src = v; wv.view = "remote"; break; } // already on in its room: its remote
+      case "wgo": case "wretry": {
+        const wv = this.wv, id = act === "wretry" ? wv.src : v, tg = this.wTarget(id), tv = this.wTv(tg.room);
+        wv.help = wv.open = false;
+        if (act === "wgo" && this.wOn(tg.room) === tg.src && tv !== false) { wv.src = id; wv.view = "remote"; wv.wait = false; break; } // already on in its room: its remote
         const pr = this.wRun(tg.room);
         wv.prevRun = (pr && pr.id) || null;
-        wv.t0 = Date.now(); wv.src = v; wv.view = "start";
-        (this.wLast || (this.wLast = {}))[this.ri] = v;
-        this._hass.callWS({ type: "ar_4c_dash/watch", action: "start", room: tg.room, src: tg.src, home: this.homeId() }).catch((er) => this._toast(er && er.message ? er.message : "That didn't work"));
+        wv.t0 = Date.now(); wv.src = id; wv.view = "remote"; wv.wait = true;
+        (this.wLast || (this.wLast = {}))[this.ri] = id;
+        this._hass.callWS({ type: "ar_4c_dash/watch", action: "start", room: tg.room, src: tg.src, home: this.homeId() }).catch((er) => { wv.t0 = 0; this._toast(er && er.message ? er.message : "That didn't work"); this._render(true); });
         clearTimeout(wv.timer);
-        wv.timer = setTimeout(() => { if (wv.view === "start" && !this.myRun()) this._render(true); }, 9000);
+        wv.timer = setTimeout(() => { if (wv.wait) this._render(true); }, 9000);
         break;
       }
-      case "wchange": this.wv.view = "pick"; break;
-      case "woff": { const s0 = this.srcOf(this.wv.src); this._hass.callWS({ type: "ar_4c_dash/watch", action: "off", room: this.wTarget(this.wv.src).room, home: this.homeId() }).catch(() => {}); this.wv.view = null; this.wv.src = null; this._toast(((s0 && s0.name) || "TV") + " off"); this.page = "home"; break; }
+      case "wopen": this.wv.open = !this.wv.open; break;
+      case "whelp": this.wv.help = true; setTimeout(() => { const s = this.shadowRoot.querySelector(".pg > .scroll"); if (s) s.scrollTop = s.scrollHeight; }, 30); break;
+      case "wchange": this.wv.view = "pick"; this.wv.src = null; break;
+      case "wfix": {
+        // "No picture?": the TV's power button, or the input, once more
+        const wv = this.wv, tg = this.wTarget(wv.src), pr = this.wRun(tg.room);
+        wv.prevRun = (pr && pr.id) || null; wv.help = false;
+        this._hass.callWS({ type: "ar_4c_dash/watch", action: "fix", k: v, room: tg.room, src: tg.src, home: this.homeId() }).catch((er) => this._toast((er && er.message) || "That didn't work"));
+        break;
+      }
+      case "woff": {
+        // from the remote: this source's room, then home; with a room (home screen, Whole House): stay here
+        const here = v != null, wv = this.wv || {}, tg = here ? { room: Number(v) } : this.wTarget(wv.src), sid = this.wOn(tg.room) || this.wLeft(tg.room) || tg.src;
+        const s0 = ((this.rooms[tg.room] || {}).sources || []).filter((x) => x.id === sid)[0], m = { type: "ar_4c_dash/watch", action: "off", room: tg.room, home: this.homeId() };
+        if (sid) m.src = sid;
+        if (t.getAttribute("data-k")) m.k = t.getAttribute("data-k");
+        this._hass.callWS(m).catch((er) => this._toast((er && er.message) || "That didn't work"));
+        ["cur", "active", "left"].forEach((k) => { if (this.wst && this.wst[k]) { this.wst[k] = Object.assign({}, this.wst[k]); delete this.wst[k][this.wkey(tg.room)]; } });
+        this.wv = null; this._toast(((s0 && s0.name) || "TV") + " off");
+        if (!here) this.page = "home";
+        break;
+      }
       case "wkey": this.watchCmd("key", v); return;
       case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, src: this.wTarget(this.wv && this.wv.src).src || undefined, home: this.homeId() }).then(() => this._toast("Mute")).catch((er) => this._toast((er && er.message) || "That didn't work")); return;
       case "stab": this.setTab = v; if (v === "setup") { this._sopt = null; this.haUsers = null; this._usersAsked = false; this.draftStart(); } break;
@@ -5165,13 +5559,21 @@ class Ar4cDash extends HTMLElement {
       case "s-rm": { this.pick = t.getAttribute("data-w"); const w = this.pick.split(":"); if (w[1] === "weather") delete this.draft.weather; else this.pickArr(true).splice(Number(v), 1); this.pick = null; this.dirty = true; break; }
       case "s-pick": this.pick = t.getAttribute("data-w"); this.pickQ = ""; this.pickSw = false; break;
       case "p-sw": this.pickSw = v === "1"; this.pickQ = ""; break;
-      case "p-add": if (this.pick.indexOf("w:") === 0) {
+      case "p-add": if (this.pick.indexOf("t:") === 0) { 
+        // a plug's switch only says the plug has power: its power sensor is what's wanted
+        const reg = this._hass.entities || {}, dv = domain(e) === "switch" && reg[e] && reg[e].device_id;
+        const ps = dv && Object.keys(reg).filter((x) => reg[x].device_id === dv && domain(x) === "sensor" && ((this.st(x) || {}).attributes || {}).device_class === "power")[0];
+        if (ps) this._toast("Using the plug\u2019s power reading (W)");
+        this.draft.rooms[Number(this.pick.split(":")[1])].tvSense = ps || e; this.pick = null; this.dirty = true; break;
+      }
+      if (this.pick.indexOf("w:") === 0) {
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), f = w[3];
         if (f === "remote") sc.remote = { e, kind: this.irKind(e) ? "ir" : (sc.remote && sc.remote.kind) || "appletv" };
         else if (f === "player" || f === "volume") sc[f] = e;
         else if (f.charAt(0) === "k") { const rm = VOL_KEYS.some((x) => x[0] === f.slice(1)) ? (sc.volir = this.volRem(sc)) : sc.remote; if (rm) { (rm.keys = rm.keys || {})[f.slice(1)] = e; rm.kind = "ir"; } }
+        else if (/^o\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.offE = e; }
         else if (/^c\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.chk = e; }
-        else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { delete st.v; delete st.via; delete st.label; delete st._typed; } st.e = e; }
+        else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { ["v", "via", "label", "_typed", "offE", "offV", "tv"].forEach((x) => delete st[x]); if (w[2] === "tv" && isBtn(e)) st.offE = e; } st.e = e; }
         this.pick = null; this.dirty = true; break;
       } else { const w = this.pick.split(":"); if (w[1] === "ptemp") { (this.draft.status = this.draft.status || {}).temp = e; this.pick = null; this.dirty = true; break; } if (w[1] === "gsensor") { (this.draft.garageSensors = this.draft.garageSensors || {})[w.slice(2).join(":")] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "solar") { const so = (this.draft.solar = this.draft.solar || { mode: "simple" }); so.e = so.e || {}; so.e[w[2]] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "weather") { this.draft.weather = e; this.pick = null; } else this.pickArr(true).push(e); this.dirty = true; break; }
       case "p-done": this.pick = null; break;
@@ -5187,11 +5589,30 @@ class Ar4cDash extends HTMLElement {
       case "st-list": { delete this.stepAt(v)._typed; break; }
       case "st-up": { const k = v.split(":"), a = this.stepList(k[0] + ":" + k[1], k[2]), n = Number(k[2].replace("x", "")); if (n > 0) { [a[n - 1], a[n]] = [a[n], a[n - 1]]; this.dirty = true; } break; }
       case "st-when": { const st = this.stepAt(v), kk = t.getAttribute("data-k"); if (!st) break; st.when = { tv: this.startOn(st, "tv"), sw: this.startOn(st, "sw"), [kk]: !this.startOn(st, kk) }; this.dirty = true; break; }
+      case "tv-pow": {
+        // the button that switches the room's TV on: found in a source, picked here, or none
+        const rm = this.draft.rooms[Number(v)], k = t.getAttribute("data-k");
+        if (!k) delete rm.tvPower;
+        else if (k === "found") { const f = this.roomPower(rm, this.tvSense(rm)[0])[0]; if (f) { delete f.tv; rm.tvPower = f; if (!f.offE && !f.offV && !this.irPlayer(f.e) && !(rm.sources || []).some((sc) => { const r = this.tvRoles(sc, sc.exit || [], null); return Object.keys(r).some((x) => r[x] === "tv"); })) { if (isBtn(f.e)) f.offE = f.e; else f.offV = f.v; } } }
+        else { rm.tvPower = { t: "on" }; this.pick = "w:" + v + ":tv:0"; this.pickQ = ""; }
+        this.dirty = true; break;
+      }
+      case "tv-disc": { const rm = this.draft.rooms[Number(v)]; if (t.getAttribute("data-k")) rm.tvDiscrete = true; else delete rm.tvDiscrete; this.dirty = true; break; }
+      case "tv-offl": { const rm = this.draft.rooms[Number(v)]; if (t.getAttribute("data-k")) rm.tvOffline = false; else delete rm.tvOffline; this.dirty = true; break; }
+      case "tv-kind": {
+        const k = t.getAttribute("data-k"), rm = this.draft.rooms[Number(v)];
+        if (k === "none") { rm.tvSense = "none"; this.dirty = true; } else { this.pick = "t:" + v + ":" + k; this.pickQ = ""; }
+        break;
+      }
+      case "st-tv": { const st = this.stepAt(v); if (st) st.tv = t.getAttribute("data-k") === "tv"; this.dirty = true; break; }
+      case "st-auto": { const st = this.stepAt(v); if (st) delete st.when; this.dirty = true; break; }
+      case "w-flow": this._flow[v] = t.getAttribute("data-k"); break;
       case "st-chk-clr": { const st = this.stepAt(v); if (st) delete st.chk; this.dirty = true; break; }
       case "x-when": { const st = this.stepAt(v), kk = t.getAttribute("data-k"); if (!st) break; st.when = { tv: this.exitOn(st, "tv"), sw: this.exitOn(st, "sw"), [kk]: !this.exitOn(st, kk) }; this.dirty = true; break; }
       case "w-pow": { const rm = this.draft.rooms[Number(v.split(":")[0])], sc = this.srcAt(v), kk = t.getAttribute("data-k"), d = this.powerDevs({ sources: [sc] }).filter((x) => x.e === e)[0]; if (!d) break; const p = (sc.power = sc.power || {}); p[e] = Object.assign({ tv: this.powerOn(rm, d, "tv", sc), sw: this.powerOn(rm, d, "sw", sc) }, { [kk]: !this.powerOn(rm, d, kk, sc) }); this.dirty = true; break; }
       case "s-logo": this.logoPick = v; this.logoUp = null; this.logoList(); break;
       case "logo-x": this.logoPick = null; this.logoUp = null; break;
+      case "s-notv": { const sc = this.srcAt(v); if (t.getAttribute("data-h") === "1") sc.noTv = true; else delete sc.noTv; this.dirty = true; break; }
       case "s-hname": { const sc = this.srcAt(v); if (t.getAttribute("data-h") === "1") sc.hideName = true; else delete sc.hideName; this.dirty = true; break; }
       case "lu-x": this.logoUp = null; break;
       case "lu-rm": this.logoUp.rm = v === "1"; this.logoCut(); break;

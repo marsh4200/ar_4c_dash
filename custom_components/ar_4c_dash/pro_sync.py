@@ -195,16 +195,15 @@ def _to_dash(hass: HomeAssistant, todo: list[tuple[str, str | None, list[Any]]])
                     t = w.tasks.pop(key, None)
                     if t and not t.done():
                         t.cancel()
-                    for d in (w.active, w.cur, w.used, w.runs):
-                        d.pop(key, None)
-                    if w.run and w.run.get("key") == key:
-                        w.run = None
+                    w.forget(key)
+                    watch.released(hass, key)
                     touched = True
             elif w.active.get(key) != sid:
                 _LOGGER.info("4C Dash: Watch in %r -> %s from a panel", name, sid)
                 w.active[key] = sid
                 w.cur[key] = sid
                 w.used[key] = copy.deepcopy(used)
+                watch.adopt(hass, key, sid)
                 w.runs.pop(key, None)  # the checklist of an older start on this phone
                 if w.run and w.run.get("key") == key:
                     w.run = None

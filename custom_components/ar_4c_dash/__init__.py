@@ -26,7 +26,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
-from . import pro_sync, websocket_api
+from . import pro_sync, watch, websocket_api
 from .const import DOMAIN, PANEL_ELEMENT, PANEL_JS, PANEL_URL, STATIC_URL, UPLOADS
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,6 +109,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         pro_sync.pro_changed(hass, device_id)
 
     entry.async_on_unload(async_dispatcher_connect(hass, pro_sync.PRO_SIGNAL, _pro_watch))
+    # what was on before a restart, and each room's TV being switched on or off by hand
+    entry.async_on_unload(await watch.async_setup(hass, websocket_api.SIGNAL))
     if not hass.data.get(f"{DOMAIN}_static"):
         # pictures uploaded on the dash (logos, icons, backgrounds) live in the
         # config folder, so updates keep them
