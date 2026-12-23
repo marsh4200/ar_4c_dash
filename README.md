@@ -231,13 +231,3 @@ For the quickest start set the camera's stream to **H.264** with an I-frame (key
 
 Still stuck? [Open an issue](https://github.com/marsh4200/ar_4c_dash/issues) with your version, what you tapped and what happened. Lines from Settings → System → Logs that mention **4C Dash** help a lot.
 
-## Credits
-
-Made by [@marsh4200](https://github.com/marsh4200). The screenshots show a demo home.
-
-<details>
-<summary><b>Photo credits</b></summary>
-
-Scene photographs, free to use (Unsplash and Pexels), by way of the elementary OS wallpapers collection: Jetty (unsplash.com/photos/ces8_Bo7bhQ), Waves (Ai2TRdvI6gM), Fern (_1UF_3TlKcQ), First light by Luca Bravo (4yta6mU66dE), Night peak (pexels.com/photo/2440024), Canyon by Ashim D'Silva (WeYamle9fDM), Mist by Carmine De Fazio (3ytjETpQMNY), Deck by Jonas Nilsson Lee, Sand by David Emrich (A9mr3TPoj0k), Dahlia by Tj Holowaychuk (iGrsa9rL11o). Warm glow, Walnut, Chandelier, Lit steps and Morning light were rendered for this dash.
-
-</details>
