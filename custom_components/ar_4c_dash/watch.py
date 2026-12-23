@@ -65,16 +65,20 @@ SETTLE_MIN = 25.0
 SETTLE_TV = 35.0
 #: while waiting for the TV's sensor, Home Assistant is asked to read it again this often
 ASK_EVERY = 3.0
-#: how long steps for the TV wait for a sensor whose speed isn't known yet
-FIRST_WAIT = 20.0
+#: nobody waits for a sensor: this long at most to read it again, and to see whether a button
+#: sent just before was heard. Then the dash acts, and puts it right afterwards if it has to
+ASK_WAIT = 1.0
+CHECK_MAX = 2.0
 #: a TV needs a moment between two presses of its power button
-TV_REST = 4.0
+TV_REST = 3.0
+#: "The TV didn't switch on" tapped again this soon is a double tap
+DOUBLE_TAP = 8.0
 #: seconds a TV needs after its power button before it takes an input (tvWarm in the room)
 TV_WARM = 6.0
 #: how long an input waits for a smart TV that isn't back in Home Assistant yet
 TV_READY = 30.0
 #: tries more for a TV whose sensor shows it didn't hear its power button
-TV_TRIES = 2
+TV_TRIES = 3
 #: an "HDMI 1" sent by IR to a TV that has only just started is sent once more after this long
 INPUT_AGAIN = 2.0
 
@@ -745,15 +749,23 @@ class _Watch:
         self.boot: dict[str, float] = {}
         #: room -> the task checking that TV off worked
         self.verify: dict[str, asyncio.Task] = {}
+        #: room -> the task checking that the TV came on
+        self.rise: dict[str, asyncio.Task] = {}
+        #: room -> the task sending an input once more
+        self.echo: dict[str, asyncio.Task] = {}
         #: TV sensor -> {"on": [seconds, ...], "off": [...]}: how late it reports
         self.lag: dict[str, dict[str, list[float]]] = {}
         #: TV sensors that have shown a TV on. One that never has isn't believed when it says
         #: off (the wrong entity, a threshold that's too high): it would turn everything round
         self.seen: dict[str, bool] = {}
+        #: TV sensors that have shown a TV off, and those that kept saying on after TV off and
+        #: never have: not believed when they say on (Watch would leave the TV off)
+        self.seen_off: dict[str, bool] = {}
+        self.stuck: dict[str, bool] = {}
+        #: room -> its last button whose sensor didn't show it in time: a late answer is learned from
+        self.late: dict[str, dict[str, Any]] = {}
         #: TV sensor -> when it was last asked to read again
         self.asked: dict[str, float] = {}
-        #: TV sensor -> times it didn't show a TV that was switched on (never seen on yet)
-        self.duds: dict[str, int] = {}
         self.store: Store[dict[str, Any]] | None = None
 
     def forget(self, key: str) -> None:
@@ -779,7 +791,8 @@ def state(hass: HomeAssistant) -> dict[str, Any]:
     """cur: the source a room is on, from the moment it's tapped (active: once its steps
     are done). tv: {room: {"on": true / false / null (can't say), "e": who says so,
     "wait": its button was just sent, the sensor hasn't shown it yet,
-    "new": it has never shown the TV on, so it isn't believed yet}}."""
+    "new": it hasn't shown the TV both on and off yet, "stuck": it said on after TV off and has never said
+    off: it isn't believed until it does}}."""
     w = _w(hass)
     return {"active": dict(w.active), "cur": {**w.active, **w.cur}, "left": dict(w.left), "tv": dict(w.tv), "sensors": w.sensors, "run": w.run, "runs": dict(w.runs)}
 
@@ -790,7 +803,7 @@ def _tell(hass: HomeAssistant) -> None:
     pro_sync.dash_changed(hass)  # AR NSPanel Pro, if it's installed, shows the same source
     w = _w(hass)
     if w.store:
-        w.store.async_delay_save(lambda: {k: dict(getattr(w, k)) for k in (*_KEEP, "lag", "seen")}, 2)
+        w.store.async_delay_save(lambda: {k: dict(getattr(w, k)) for k in (*_KEEP, "lag", "seen", "seen_off", "stuck")}, 2)
 
 
 # ---- following the TV itself ----------------------------------------------------------------
@@ -817,6 +830,9 @@ async def async_setup(hass: HomeAssistant, config_signal: str) -> Any:
             if key in rooms and key not in getattr(w, k):
                 getattr(w, k)[key] = v
     w.seen.update({e: True for e in saved.get("seen") or {}})
+    w.seen_off.update({e: True for e in saved.get("seen_off") or {}})
+    w.seen_off.update({e: True for e, x in w.lag.items() if x.get("off")})
+    w.stuck.update({e: True for e in saved.get("stuck") or {}})
     for key, on in w.known.items():  # it has said "on" before: it can be believed
         e = tv.sense(hass, rooms[key])[0] if on and key in rooms else None
         if e:
@@ -855,6 +871,8 @@ async def async_setup(hass: HomeAssistant, config_signal: str) -> Any:
 
     @callback
     def done() -> None:
+        for t in [*w.rise.values(), *w.echo.values(), *w.verify.values()]:
+            t.cancel()
         for u in [*unsub, stop[0], *w.timers.values(), *w.looks.values()]:
             if u:
                 u()
@@ -872,7 +890,10 @@ def _read(hass: HomeAssistant, key: str, room: dict[str, Any], e: str | None, ju
     on = tv.reading(hass, room, e)
     if on and e and e not in w.seen:
         w.seen[e] = True
-    if on is False and not just and e not in w.seen:
+    if on is False and e:
+        w.seen_off[e] = True
+        w.stuck.pop(e, None)
+    if not just and ((on is False and e not in w.seen) or (on and e in w.stuck)):
         return None
     if on is None and e and _dom(e) == "media_player" and room.get("tvOffline") is not False and (just or w.known.get(key) is False):
         cur = hass.states.get(e)
@@ -892,15 +913,28 @@ def _tv_now(hass: HomeAssistant, key: str, room: dict[str, Any], e: str | None) 
 
 
 def _window(w: _Watch, e: str, want: bool) -> float:
+    """How long this sensor gets to show the button. Generous until its speed is well known: a
+    second press too early switches the TV the wrong way. Nobody waits for it."""
     seen = w.lag.get(e, {}).get("on" if want else "off") or []
+    if not seen:
+        return SETTLE
     low = SETTLE_TV if _dom(e) == "media_player" else SETTLE_MIN
-    return max(low, min(60.0, max(seen) * 2 + 10)) if len(seen) >= 3 else max(SETTLE, low)
+    return max(low / 2 if len(seen) >= 5 else low, min(90.0, max(seen) * 2 + 10))
 
 
 def _may_retry(w: _Watch, room: dict[str, Any], e: str | None, want: bool) -> bool:
-    """The sensor still doesn't show the button: is it safe to send it once more? Only when
-    the TV has separate On and Off codes, or this sensor is known to show this TV on and off."""
-    return bool(e) and (bool(room.get("tvDiscrete")) or e in w.seen)
+    """The sensor still doesn't show the button: is it safe to send it once more? Only when the
+    TV has separate On and Off codes, or this sensor has shown this TV going on / off before."""
+    return bool(e) and (bool(room.get("tvDiscrete")) or (e in w.seen and e in w.seen_off and bool(w.lag.get(e or "", {}).get("on" if want else "off"))))
+
+
+@callback
+def _learn(w: _Watch, e: str, p: dict[str, Any]) -> None:
+    """This sensor has shown a button: how long did it take?"""
+    if not p["again"]:
+        seen = w.lag.setdefault(e, {}).setdefault("on" if p["want"] else "off", [])
+        seen.append(round(time.monotonic() - p["t"], 1))
+        del seen[:-5]
 
 
 @callback
@@ -928,6 +962,7 @@ def _expect(hass: HomeAssistant, key: str, room: dict[str, Any], e: str | None, 
     else:
         w.boot.pop(key, None)
     w.pend.pop(key, None)
+    w.late.pop(key, None)
     on = _read(hass, key, room, e, True)
     if e and on is not None:
         secs = _window(w, e, want)
@@ -949,14 +984,25 @@ def _check(hass: HomeAssistant, key: str, e: str | None) -> None:
         elif not p["old"] and on is p["want"]:
             w.pend.pop(key)
             w.known[key] = on
-            if not p["again"] and e:
-                seen = w.lag.setdefault(e, {}).setdefault("on" if on else "off", [])
-                seen.append(round(time.monotonic() - p["t"], 1))
-                del seen[:-5]
-    if p and time.monotonic() >= p["until"]:
-        w.pend.pop(key, None)
+            _learn(w, e or "", p)
+    if p and key in w.pend and time.monotonic() >= p["until"]:
+        w.pend.pop(key)
+        if on is not p["want"]:
+            w.late[key] = p
+            if p["want"]:
+                w.known[key] = False  # it never came on: not "switched off by hand"
+            elif on and e and e not in w.seen_off:
+                w.stuck[e] = True
+                _LOGGER.warning("4C Dash watch: %s still says the TV is on after TV off, and has never said off: it isn't used until it does", e)
+        on = _read(hass, key, room, e)
+    elif key in w.late and not p and on is not None:
+        q = w.late[key]
+        if on is q["want"] or time.monotonic() - q["t"] > 300:
+            w.late.pop(key)
+            if on is q["want"] and time.monotonic() - q["t"] <= 300:
+                _learn(w, e or "", q)
     now_on, wait = _tv_now(hass, key, room, e)
-    now = {"on": now_on, "e": e, **({"wait": True} if wait else {}), **({} if e in w.seen else {"new": True})} if e else None
+    now = {"on": now_on, "e": e, **({"wait": True} if wait else {}), **({} if e in w.seen and e in w.seen_off else {"new": True}), **({"stuck": True} if e in w.stuck else {})} if e else None
     told = w.tv.get(key)
     if now is None:
         w.tv.pop(key, None)
@@ -1127,31 +1173,41 @@ def _net(hass: Any, room: dict[str, Any], sen: str | None) -> tuple[set[str], se
     return tvs if on else set(), tvs if on and off else set()
 
 
-async def _ask(hass: HomeAssistant, e: str | None) -> None:
-    """Have the TV's sensor read again now: many are only read now and then."""
+async def _ask(hass: HomeAssistant, e: str | None, limit: float = 3.0) -> None:
+    """Have the TV's sensor read again now: many are only read now and then. Waits for the
+    answer no longer than limit; a slower one still arrives by itself."""
     w = _w(hass)
     if not e or time.monotonic() - w.asked.get(e, -99) < ASK_EVERY or not hass.services.has_service("homeassistant", "update_entity"):
         return
     w.asked[e] = time.monotonic()
-    try:
-        await asyncio.wait_for(hass.services.async_call("homeassistant", "update_entity", {"entity_id": [e]}, blocking=True), 3)
-    except Exception:  # noqa: BLE001 - it can't be asked: what it last said counts
-        _LOGGER.debug("4C Dash watch: couldn't read %s again", e)
+
+    async def ask() -> None:
+        try:
+            await hass.services.async_call("homeassistant", "update_entity", {"entity_id": [e]}, blocking=True)
+        except Exception:  # noqa: BLE001 - it can't be asked: what it last said counts
+            _LOGGER.debug("4C Dash watch: couldn't read %s again", e)
+
+    await asyncio.wait({hass.async_create_background_task(ask(), "4C Dash: read the TV")}, timeout=limit)
 
 
 async def _tv_check(hass: HomeAssistant, key: str, room: dict[str, Any], sen: str | None, to: bool) -> bool | None:
-    """Is the TV on, really? Asked before its power button is sent to switch it on (to: True)
-    or off. If the button was only just sent the other way, wait until the sensor shows
-    whether the TV heard it: one missed press would turn on and off round from then on."""
-    await _ask(hass, sen)
+    """Is the TV on? A quick look before its power button is sent to switch it on (to: True) or
+    off: ASK_WAIT + CHECK_MAX at most. If the button was only just sent the other way and the
+    sensor hasn't shown it, it counts as heard, unless this sensor is known to be faster than that."""
     w = _w(hass)
-    while sen in w.seen and not room.get("tvDiscrete"):
-        on, wait = _tv_now(hass, key, room, sen)
+    await _ask(hass, sen, ASK_WAIT)
+    end = time.monotonic() + CHECK_MAX
+    while True:
         p = w.pend.get(key)
-        if not wait or not p or p["want"] is to:
+        if room.get("tvDiscrete") or not p or p["want"] is to or not _tv_now(hass, key, room, sen)[1]:
             break
-        await asyncio.sleep(0.2)
-        await _ask(hass, sen)
+        lags = w.lag.get(sen or "", {}).get("on" if p["want"] else "off") or []
+        if len(lags) >= 2 and not p["old"] and time.monotonic() - p["t"] > max(lags) * 1.5 + 3:
+            w.pend.pop(key)  # it would have shown it by now: the button wasn't heard
+            break
+        if time.monotonic() >= end:
+            break
+        await asyncio.sleep(0.1)
     return _tv_now(hass, key, room, sen)[0]
 
 
@@ -1192,31 +1248,58 @@ async def _tv_shows(hass: HomeAssistant, key: str, room: dict[str, Any], sen: st
         await _ask(hass, sen)
 
 
-async def _tv_up(hass: HomeAssistant, key: str, room: dict[str, Any], sen: str | None, power: dict[str, Any] | None) -> bool:
-    """The TV's button was just sent: wait until it's really on and takes an input. If its
-    sensor still says off when it should have shown it, the button is sent once more."""
-    w = _w(hass)
-    if key not in w.boot or time.monotonic() - w.boot[key] > 90:
-        return True
-    ok: bool | None = None
-    if sen and (sen in w.seen or w.duds.get(sen, 0) < 2):
-        sure = _may_retry(w, room, sen, True)
-        ok = await _tv_shows(hass, key, room, sen, True, _window(w, sen, True) if sure else FIRST_WAIT)
-        if ok is False and sen not in w.seen:
-            w.duds[sen] = w.duds.get(sen, 0) + 1  # not waited for for ever
-        for _ in range(TV_TRIES):
-            if ok is False and sure and power:
-                _LOGGER.info("4C Dash watch: the TV in room %s didn't come on, sending its power button once more", key)
-                await _tv_press(hass, key, room, sen, power, True, again=True)
-                ok = await _tv_shows(hass, key, room, sen, True, _window(w, sen, True))
-        if ok is False and sure and power:
-            w.boot.pop(key, None)
-            return False
+async def _tv_warm(hass: HomeAssistant, key: str, room: dict[str, Any]) -> None:
+    """The TV was just switched on: give it the time it needs before it takes an input."""
     warm = room.get("tvWarm")
-    rest = (warm if isinstance(warm, (int, float)) else TV_WARM) - (time.monotonic() - w.boot.get(key, 0))
+    rest = (warm if isinstance(warm, (int, float)) else TV_WARM) - (time.monotonic() - _w(hass).boot.get(key, -999))
     if rest > 0:
         await asyncio.sleep(rest)
-    return True
+
+
+async def _echo(hass: HomeAssistant, st: dict[str, Any]) -> None:
+    """A TV that has only just started can miss its input button: once more, a moment later."""
+    await asyncio.sleep(INPUT_AGAIN)
+    try:
+        await run_step(hass, st)
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("4C Dash watch: input again failed", exc_info=True)
+
+
+async def _came_on(hass: HomeAssistant, key: str, room: dict[str, Any], sen: str, power: dict[str, Any] | None, inputs: list[dict[str, Any]], tvs: Any) -> None:
+    """In the background, after a source has started: did the TV hear its power button? If its
+    sensor still says off when it should have shown it, the button and the input go once more."""
+    w = _w(hass)
+
+    async def again() -> None:
+        for st in inputs:
+            try:
+                await run_step(hass, st, tvs, None, True)
+                if tv.numbered(hass, st):
+                    await _echo(hass, st)
+            except Exception:  # noqa: BLE001
+                _LOGGER.warning("4C Dash watch: the input after the TV came on failed", exc_info=True)
+
+    warm = room.get("tvWarm")
+    warm = warm if isinstance(warm, (int, float)) else TV_WARM
+    began = w.boot.get(key, time.monotonic())
+    ok = await _tv_shows(hass, key, room, sen, True, _window(w, sen, True))
+    if ok and _dom(sen) == "media_player" and warm < time.monotonic() - began < 40:
+        # a smart TV that was still starting when its input was sent: once more, now that it's up
+        inputs = [st for st in inputs if tv.numbered(hass, st) or _dom(_ent(st.get("e"))) == "media_player"]
+        await again()
+        return
+    for _ in range(TV_TRIES):
+        if ok is not False or not power or not _may_retry(w, room, sen, True):
+            return
+        _LOGGER.info("4C Dash watch: the TV in room %s didn't come on, sending its power button once more", key)
+        try:
+            await _tv_press(hass, key, room, sen, power, True, again=True)
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("4C Dash watch: the TV's power button failed", exc_info=True)
+            return
+        await _tv_warm(hass, key, room)
+        await again()
+        ok = await _tv_shows(hass, key, room, sen, True, _window(w, sen, True))
 
 
 async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v: dict[str, Any], pre: list[dict[str, Any]], when: str = "tv", only: list[int] | None = None) -> None:
@@ -1242,19 +1325,13 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
     w.run = run
     w.runs[key] = run
     _tell(hass)
-    tv_at = next((k for k, i in enumerate(todo) if who.get(i) == "tv"), None)
-    power = own[todo[tv_at]] if tv_at is not None else None
-    up: bool | None = None  # has the TV been waited for in this run
+    inputs = [st for i, st in enumerate(own) if i not in who and st["t"] in ("input", "source", "app") and tv.for_tv(hass, st, None, tvs)]
 
-    async def ready() -> None:
-        nonlocal up
-        if up is None:
-            up = await _tv_up(hass, key, room, sen, power)
-            if up is False:
-                run["fails"] += 1
-                if tv_at is not None:
-                    run["state"][skip + tv_at], run["why"][skip + tv_at] = "fail", "still off"
-                _LOGGER.warning("4C Dash watch %s: the TV's power button was sent %d times and %s still says it's off", src.get("id"), TV_TRIES + 1, sen)
+    def follow(power: dict[str, Any]) -> None:
+        """Its sensor hasn't shown the TV on yet: see to that without holding anyone up."""
+        p, t = w.pend.get(key), w.rise.get(key)
+        if sen and p and p["want"] and (t is None or t.done()):
+            w.rise[key] = hass.async_create_background_task(_came_on(hass, key, room, sen, power, inputs, tvs), "4C Dash: did the TV come on")
 
     moved = waived = False  # since the start / the last Wait: was something switched, was something already so
     for i, st in enumerate(steps):
@@ -1281,13 +1358,15 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
                     if mine and (mine == "tv" or why == "chk") and _mark(st, mine) not in sent:
                         sent.append(_mark(st, mine))  # it's on, whoever switched it on
                     run["state"][i], run["why"][i] = "skip", why  # e.g. a power button while the TV is on
+                    if mine == "tv":
+                        follow(st)
                     waived = st["t"] != "wait"
                     continue
             if mine == "tv" and only is None and had and _tv_now(hass, key, room, sen)[0] is None:
                 run["state"][i] = await run_step(hass, st)  # its On code once more, for certain: it isn't starting up
             elif mine == "tv":
-                up = None
                 run["state"][i] = await _tv_press(hass, key, room, sen, st, True)
+                follow(st)
             elif mine:
                 # noted first, never cut off half way: a button that may have gone out counts as sent
                 if tv.pid(st) not in sent:
@@ -1300,12 +1379,14 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
                     raise
             else:
                 if i >= skip and tv.for_tv(hass, st, mine, tvs):
-                    await ready()
+                    await _tv_warm(hass, key, room)
                 fresh = key in w.boot and time.monotonic() - w.boot[key] < 60
-                run["state"][i] = await run_step(hass, st, tvs, 0.0 if up is False else None, fresh)
+                run["state"][i] = await run_step(hass, st, tvs, None, fresh)
                 if fresh and i >= skip and st["t"] in ("input", "source") and tv.for_tv(hass, st, mine, tvs) and tv.numbered(hass, st):
-                    await asyncio.sleep(INPUT_AGAIN)
-                    await run_step(hass, st)
+                    t = w.echo.pop(key, None)
+                    if t and not t.done():
+                        t.cancel()
+                    w.echo[key] = hass.async_create_background_task(_echo(hass, st), "4C Dash: input once more")
             if st["t"] == "wait":
                 moved = waived = False
             elif run["state"][i] == "skip":
@@ -1320,8 +1401,6 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
             run["why"][i] = str(err) if isinstance(err, ValueError) else ""
             run["fails"] += 1
             _LOGGER.warning("4C Dash watch %s: step %d (%s) failed: %s", src.get("id"), i + 1, st.get("t"), err)
-    if power and tv_at is not None and run["state"][skip + tv_at] == "done":
-        await ready()  # nothing after it needed the TV: still make sure it came on
     run["done"] = True
     w.active[key] = src.get("id")
     _tell(hass)
@@ -1329,7 +1408,7 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
 
 def _stop_tasks(w: _Watch, key: str, check: bool = True) -> None:
     """Something new was tapped: the room's last start, and (check) its check that TV off worked, end."""
-    for d in (w.tasks, w.verify) if check else (w.tasks,):
+    for d in (w.tasks, w.rise, w.echo, w.verify) if check else (w.tasks, w.rise, w.echo):
         t = d.pop(key, None)
         if t and not t.done():
             t.cancel()
@@ -1434,7 +1513,7 @@ def _off(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
                 on, wait = _tv_now(hass, key, room, sen)
                 t = w.verify.get(key)
                 if on is False and wait and not isoff and (t is None or t.done()):  # its off was only just sent: make sure of it
-                    w.verify[key] = hass.async_create_task(_went_off(hass, key, room, sen, st))
+                    w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, st), "4C Dash: did the TV go off")
                 if isoff or on is False or (on is None and not had and not room.get("tvDiscrete")):
                     continue
                 if "projector" in tv.words(hass, st):
@@ -1444,7 +1523,7 @@ def _off(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
                 if t and not t.done():
                     t.cancel()
                 await _tv_press(hass, key, room, sen, st, False)
-                w.verify[key] = hass.async_create_task(_went_off(hass, key, room, sen, st))
+                w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, st), "4C Dash: did the TV go off")
             except Exception:  # noqa: BLE001 - one device must not stop the rest
                 _LOGGER.warning("4C Dash watch: TV off step %s %s failed", st.get("t"), st.get("e"), exc_info=True)
 
@@ -1475,8 +1554,10 @@ def _fix(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
     who = tv.roles(hass, src, steps, sen)
     inputs = [i for i, s in enumerate(steps) if i not in who and s["t"] in ("input", "source", "app", "press", "cmd", "wait")]
     if v.get("k") == "power":
-        if _tv_now(hass, key, room, sen) == (True, True) and not room.get("tvDiscrete"):
+        if time.monotonic() - w.pressed.get(key, -99) < DOUBLE_TAP and not room.get("tvDiscrete"):  # a second tap, not a second look
             raise ValueError("The TV is still switching on")
+        if sen and sen not in w.seen_off and tv.reading(hass, room, sen):
+            w.stuck[sen] = True  # it says on, the person looking at the TV says it isn't, and it has never said off
         first = next((i for i, r in who.items() if r == "tv"), None)
         if first is None:
             first = next((i for i, s in enumerate(steps) if s["t"] == "on"), None)
@@ -1517,7 +1598,7 @@ async def _off_again(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any]
         t.cancel()
     w.sent.pop(key, None)
     await _tv_press(hass, key, room, sen, out, False)
-    w.verify[key] = hass.async_create_task(_went_off(hass, key, room, sen, out))
+    w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, out), "4C Dash: did the TV go off")
 
 
 async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v: dict[str, Any]) -> None:

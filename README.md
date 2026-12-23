@@ -227,6 +227,7 @@ For the quickest start set the camera's stream to **H.264** with an I-frame (key
 | **The TV doesn't come on** | Open the source in Setup and look at **Flow preview**. It shows what is sent, and what is skipped and why |
 | **On and off are the wrong way round** | A press was missed and nothing could tell. After TV off, tap **Still on**. To stop it happening, add a smart plug or smart TV under **How the dash knows it's on** |
 | **TV off doesn't switch the TV off** | Check **Switched off by** in **The TV in this room** |
+| **Watch takes too long to change the input** | Set a shorter **Ready after** time in **The TV in this room** |
 | **The TV is on the wrong input** | Set a longer **Ready after** time for the TV |
 | **The dash says the TV is on when it's off** | Raise **Counts as on**. Choose the plug's power sensor in watts, not its switch |
 | **People can't save timers or scenes** | `configuration.yaml` needs `automation: !include automations.yaml` and `scene: !include scenes.yaml`. They are there by default |

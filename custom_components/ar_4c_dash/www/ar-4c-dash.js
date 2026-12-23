@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.0.1";
+const VERSION = "8.0.2";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -2808,7 +2808,7 @@ class Ar4cDash extends HTMLElement {
   stillOn(i) {
     const o = this.wOffd; if (!o || o.key !== this.wkey(i) || this.wOn(i)) return "";
     const age = Date.now() - o.t, tv = this.wTv(i);
-    if (tv === false || (tv === true ? age > 600000 || this.wTvBusy(i) : age > 45000)) return "";
+    if ((tv === false && (!this.wTvBusy(i) || age < 8000)) || (tv === true ? age > 600000 || this.wTvBusy(i) : age > 120000)) return "";
     return '<div class="wbar"><div class="t"><div><b>' + (tv ? "The TV is still on" : "Is the TV off?") + "</b><small>" + esc(o.name) + ' is off</small></div></div><div class="chip" data-act="wstill">' + line("power") + (tv ? "Switch it off" : "Still on") + "</div></div>";
   }
   wTvBusy(i) { const t = ((this.wst || {}).tv || {})[this.wkey(i)]; return !!(t && t.wait); }
@@ -2969,7 +2969,7 @@ class Ar4cDash extends HTMLElement {
     if (vol) h += '<div class="card"><div class="wvol"><div class="ib" data-hold="vol" data-v="-1">' + line("minus") + '</div><div class="n">' + (vol.pct === null ? "Volume" : vol.mute ? "Muted" : vol.pct + "%") + "<b>" + esc(vol.name) + "</b>" + (vol.pct === null ? "" : '<i><u style="width:' + vol.pct + '%"></u></i>') + '</div><div class="ib" data-hold="vol" data-v="1">' + line("plus") + '</div><div class="ib' + (vol.mute ? " on" : "") + '" data-act="wmute">' + line("mute") + "</div></div></div>";
     const fx = (act, v, b, sm) => '<div class="wfix" data-act="' + act + '" data-' + (act === "woff" ? "k" : "v") + '="' + v + '"><div><b>' + b + "</b><small>" + sm + "</small></div>" + line("chev") + "</div>";
     if (!going && (s.steps || []).length) h += wv.help || (((this.wst || {}).tv || {})[this.wkey(tg.room)] || {}).new
-      ? '<div class="card" style="gap:0">' + (this.wTvWait(tg.room) ? "" : fx("wfix", "power", "The TV didn\u2019t switch on", "Sends its power button again, then the input")) + fx("wfix", "input", "It\u2019s on the wrong input", "Sends the input again") + (tv === true ? "" : fx("woff", "isoff", "The TV is already off", "Switches off the rest, and leaves the TV alone")) + "</div>"
+      ? '<div class="card" style="gap:0">' + (fx("wfix", "power", "The TV didn\u2019t switch on", "Sends its power button again, then the input")) + fx("wfix", "input", "It\u2019s on the wrong input", "Sends the input again") + (tv === true ? "" : fx("woff", "isoff", "The TV is already off", "Switches off the rest, and leaves the TV alone")) + "</div>"
       : '<div class="whelp" data-act="whelp">No picture?</div>';
     if (this.room().whole) h += '<div class="whelp" data-act="wchange">All rooms</div>';
     return '<div class="scroll">' + h + "</div>";
@@ -4344,7 +4344,7 @@ class Ar4cDash extends HTMLElement {
   // Setup: the room's TV, once for every source: what switches it on and off, and what
   // tells the dash that it's on
   senseHtml(rm, i) {
-    const [e, how] = this.tvSense(rm), on = this.senseOn(e, rm), s = e && this.st(e), num = s && domain(e) === "sensor" && !isNaN(Number(s.state)), unit = (s && s.attributes.unit_of_measurement) || "W", tvs = (this.wst || {}).tv || {}, fresh = Object.keys(tvs).some((k) => tvs[k].e === e && tvs[k].new);
+    const [e, how] = this.tvSense(rm), on = this.senseOn(e, rm), s = e && this.st(e), num = s && domain(e) === "sensor" && !isNaN(Number(s.state)), unit = (s && s.attributes.unit_of_measurement) || "W", tvs = (this.wst || {}).tv || {}, fresh = Object.keys(tvs).some((k) => tvs[k].e === e && tvs[k].new), stuck = Object.keys(tvs).some((k) => tvs[k].e === e && tvs[k].stuck);
     const chip = (act, attrs, l, dash) => '<div class="chip"' + (dash ? ' style="border-style:dashed"' : "") + ' data-act="' + act + '" ' + attrs + ">" + l + "</div>", hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>";
     const sel = (k, L, cur) => '<select class="inp sel opts" data-in="' + k + '" data-v="' + i + '">' + L.map((o) => '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
     const key = i + ":tv:0", pw = rm.tvPower, found = pw ? null : this.roomPower(rm, e)[0], nm = (st) => { const [d, c] = this.irName(st); return isBtn(st.e) || !st.v ? this.name(st.e) : (d ? d + " \u00b7 " : "") + c; };
@@ -4375,7 +4375,8 @@ class Ar4cDash extends HTMLElement {
       h += '<div class="r">' + chip("s-pick", 'data-w="t:' + i + ":" + kind + '"', esc(this.name(e))) + this.wDot(on ? "on" : "", on === null ? "can\u2019t say right now" : (on ? "On now" : "Off now") + (num ? ", " + Math.round(Number(s.state) * 100) / 100 + " " + unit : "")) + "</div>";
       if (domain(e) === "sensor") { const P = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80], c = rm.tvWatts || 15; h += '<div class="r"><span>Counts as on</span>' + sel("tvwatts", (P.indexOf(c) < 0 ? P.concat([c]).sort((a, b) => a - b) : P).map((n) => [n, "above " + n + " W"]), c) + "</div>"; }
       if (kind === "tv") h += '<div class="r w"><span>When it\u2019s offline in Home Assistant</span><div class="seg">' + [["", "It\u2019s off"], ["1", "Can\u2019t say"]].map((o) => '<div class="' + ((rm.tvOffline === false) === !!o[0] ? "on" : "") + '" data-act="tv-offl" data-v="' + i + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div></div>";
-      if (fresh && !on) h += '<div class="warnt">This hasn\u2019t shown the TV on yet, so the dash doesn\u2019t rely on it. Switch the TV on and check that it says On now here. If it doesn\u2019t, lower \u201cCounts as on\u201d or pick another one.</div>';
+      if (stuck) h += '<div class="warnt">This kept saying the TV is on after it was switched off, so the dash doesn\u2019t use it. ' + (kind === "plug" ? "Raise \u201cCounts as on\u201d above what the TV uses when it\u2019s off, or pick another one." : "Use a smart plug, or Nothing.") + "</div>";
+      else if (fresh) h += '<div class="warnt">Not proven yet: the dash has to see this go on <b>and</b> off with the TV. Switch the TV off and on once and check that this follows' + (kind === "plug" ? ". If it doesn\u2019t, change \u201cCounts as on\u201d" : "") + ".</div>";
       if (num && ["W", "kW", "mW"].indexOf(unit) < 0) h += '<div class="warnt">This reads ' + esc(unit) + ". Pick the plug\u2019s power in W or kW.</div>";
       if (domain(e) === "switch") h += '<div class="warnt">A plug\u2019s switch only says the plug has power, not that the TV is on. Pick its power sensor (W).</div>';
       h += hint(ok ? (kind === "tv" ? "Its media player is only watched, and picks inputs. It\u2019s never used to switch the TV on or off." : "The power button is only sent when the TV needs it, and sent again if the TV didn\u2019t react.") : "The room goes off by itself when someone switches the TV off with its own remote.");
@@ -5582,7 +5583,8 @@ class Ar4cDash extends HTMLElement {
         this._hass.callWS(m).catch((er) => this._toast((er && er.message) || "That didn't work"));
         ["cur", "active", "left"].forEach((k) => { if (this.wst && this.wst[k]) { this.wst[k] = Object.assign({}, this.wst[k]); delete this.wst[k][this.wkey(tg.room)]; } });
         this.wOffd = m.k ? null : { key: this.wkey(tg.room), room: tg.room, src: sid, name: (s0 && s0.name) || "Watch", t: Date.now() };
-        clearTimeout(this._offT); this._offT = setTimeout(() => this._render(true), 45500);
+        clearTimeout(this._offT2); this._offT2 = setTimeout(() => this._render(true), 8200);
+        clearTimeout(this._offT); this._offT = setTimeout(() => this._render(true), 120500);
         this.wv = null; this._toast(((s0 && s0.name) || "TV") + " off");
         if (!here) this.page = "home";
         break;
