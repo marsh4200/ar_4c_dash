@@ -648,6 +648,7 @@ svg{flex:none}
 .lall div{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:19px;font-size:14px;white-space:nowrap;cursor:pointer;transition:background .2s}
 .lall div.on{background:rgba(255,255,255,.13)}.lall div:active{background:rgba(255,255,255,.2)}
 .lall i{width:16px;height:16px;border-radius:50%;flex:none;background:radial-gradient(circle at 40% 35%,#fff,#ffe2b4 55%,#c89350)}.lall .off i{background:radial-gradient(circle at 40% 35%,#9a9aa2,#4b4b52)}
+.lall.hold div{color:var(--muted);background:none;cursor:default}.lall.hold em{font-style:normal;font-size:13px;min-width:16px;text-align:center;font-variant-numeric:tabular-nums;color:var(--acc)}
 .lsb{height:44px;padding:0 15px 0 12px;border-radius:22px;border:1px solid var(--line);background:var(--glass);display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer;flex:none}.lsb svg{width:18px;height:18px;color:var(--acc)}.lsb:active{background:rgba(255,255,255,.2)}
 .lhd .ib{width:44px;height:44px;margin-left:auto}
 .sheet.lscs{top:auto;max-height:72%;z-index:9;padding-bottom:var(--dash-bot,0px)}.lscs .shb{padding-top:6px}.lscs .scn{height:118px;flex:none}
@@ -1306,6 +1307,7 @@ class Ar4cDash extends HTMLElement {
     this._lock(false);
     clearInterval(this._clockT);
     clearInterval(this._camT);
+    clearInterval(this._allT);
     if (this._mvStop) this._mvStop();
     this._stopLive();
     if (this._unsub) { this._unsub(); this._unsub = null; }
@@ -1861,9 +1863,25 @@ class Ar4cDash extends HTMLElement {
   // top of Lights: all on / all off side by side, the scenes, rename
   lHead(es) {
     const ok = es.filter((e) => !this.lightNa(e)), n = ok.filter((e) => this.isOn(e)).length;
-    return '<div class="lhd">' + (ok.length ? '<div class="lall"><div class="' + (n && n === ok.length ? "on" : "") + '" data-act="allon"><i></i>All on</div><div class="' + (n ? "" : "on") + ' off" data-act="alloff"><i></i>All off</div></div>' : "") +
+    const w = this.allWait(), dot = w ? "<em>" + w + "</em>" : "<i></i>";
+    return '<div class="lhd">' + (ok.length ? '<div class="lall' + (w ? " hold" : "") + '"><div class="' + (n && n === ok.length ? "on" : "") + '" data-act="allon">' + dot + 'All on</div><div class="' + (n ? "" : "on") + ' off" data-act="alloff">' + dot + "All off</div></div>" : "") +
       (this.hasScenes() ? '<div class="lsb" data-act="lscenes">' + line("sparkle") + "Scenes</div>" : "") +
       (es.length ? '<div class="ib" data-act="ren" title="Rename and move">' + line("pencil") + "</div>" : "") + "</div>";
+  }
+  // All on switches a whole room: both buttons then rest while the lights come on, 5 seconds,
+  // or 30 when All on was already tapped in the last 30 (each room has its own)
+  allWait() {
+    const h = (this._allH || {})[this.homeId() + ":" + this.ri];
+    return h ? Math.max(0, Math.ceil((h.until - Date.now()) / 1000)) : 0;
+  }
+  allHold() {
+    const H = this._allH || (this._allH = {}), k = this.homeId() + ":" + this.ri, now = Date.now(), again = H[k] && now - H[k].at < 30000;
+    H[k] = { at: now, until: now + (again ? 30000 : 5000) };
+    clearInterval(this._allT);
+    this._allT = setInterval(() => {
+      if (!Object.keys(H).some((x) => H[x].until > Date.now())) clearInterval(this._allT);
+      if (this.page === "lights" && !this.ren) this._render(true);
+    }, 250);
   }
   hasScenes() { return this.room().scenes.length > 0 || ((this.rt || {}).scene || []).length > 0; }
   // the scenes over the lights: tap one and it closes, so the lights are seen changing
@@ -5336,8 +5354,13 @@ class Ar4cDash extends HTMLElement {
       case "close": if (this.sheet === "weather") this.wxStop(); if (this.dirty) this._toast("Setup not saved"); this.tdraft = null; this.sdraft = null; this.delAsk = false; this.sheet = null; this.draft = null; this.dirty = false; this.pick = null; break;
       case "room": this.ri = Number(v); this.P.room = this.ri; devRoomPut(this._uid(), { home: this.homeId(), room: this.ri }); this.sheet = null; this.cl = null; this._save(); this.libOpen = null; if (this.wv) this.wv.view = null; if (this.page !== "home" && this.cats().indexOf(this.page) < 0) this.page = "home"; break;
       case "roomoff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); } this._toast(room.name + ": lights off"); break;
-      case "allon": { const ok = room.lights.filter((x) => !this.lightNa(x)); this.lightsOn(ok); break; }
-      case "alloff": { const ok = room.lights.filter((x) => !this.lightNa(x)); ok.forEach((x) => this.setOpt(x, { on: false })); if (ok.length) this.call("homeassistant", "turn_off", { entity_id: ok }); break; }
+      case "allon": case "alloff": {
+        const w = this.allWait();
+        if (w) { this._toast("Wait " + w + (w === 1 ? " second" : " seconds")); return; }
+        const ok = room.lights.filter((x) => !this.lightNa(x)); if (!ok.length) break;
+        if (act === "allon") { this.lightsOn(ok); this.allHold(); break; }
+        ok.forEach((x) => this.setOpt(x, { on: false })); this.call("homeassistant", "turn_off", { entity_id: ok }); break;
+      }
       case "scene": {
         this.call(domain(e) === "script" ? "script" : "scene", "turn_on", { entity_id: e });
         const tile = t.classList.contains("scn"); // a picture on the Scenes page glows a little longer, with "On"
