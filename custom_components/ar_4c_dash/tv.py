@@ -40,6 +40,8 @@ from . import step_options
 OFF_STATES = ("off", "standby", "unavailable", "unknown")
 #: a smart plug's power reading counts as "TV on" above this many watts
 ON_WATTS = 15
+#: a plug that reports in kW
+UNITS = {"kW": 1000, "mW": 0.001}
 #: many smart TVs drop offline when they're off. One that has been offline this long counts
 #: as off (shorter: Home Assistant or the network is just restarting)
 OFFLINE_HOLD = 60.0
@@ -96,7 +98,7 @@ def is_on(hass: Any, e: str, watts: float = ON_WATTS, offline: bool = False) -> 
         return None
     if dom(e) == "sensor":
         try:
-            return float(cur.state) > watts
+            return float(cur.state) * UNITS.get(str(cur.attributes.get("unit_of_measurement")), 1) > watts
         except ValueError:
             return cur.state.lower() not in ("off", "standby", "idle")
     return cur.state not in OFF_STATES
@@ -274,7 +276,17 @@ def _own(hass: Any, src: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _as_power(st: dict[str, Any]) -> dict[str, Any]:
-    return {**{k: st[k] for k in ("e", "v", "label", "offE", "offV") if st.get(k)}, "t": "on", "tv": True}
+    return {**{k: st[k] for k in ("e", "v", "label", "offE", "offV", "keepOn") if st.get(k)}, "t": "on", "tv": True}
+
+
+def _off_too(hass: Any, src: dict[str, Any], st: dict[str, Any]) -> dict[str, Any]:
+    """TV off has to switch the TV off: with no off button chosen it's the same button, unless
+    Setup says it stays on (keepOn) or the source has leaving steps of its own for it."""
+    if st.get("offE") or st.get("offV") or st.get("keepOn") or src.get("exit") or ir_player(hass, st.get("e")):
+        return st
+    if dom(st.get("e")) in BUTTONS:
+        return {**st, "offE": st["e"]}
+    return {**st, "offV": st["v"]} if dom(st.get("e")) == "remote" and st.get("v") else st
 
 
 def room_power(hass: Any, room: dict[str, Any], sen: str | None) -> tuple[dict[str, Any] | None, bool]:
@@ -309,6 +321,8 @@ def starts(hass: Any, room: dict[str, Any], src: dict[str, Any], sen: str | None
         uses = any(st["t"] in ("input", "source", "app") and i not in who and (st.get("e") in tvs or (dom(ent(st.get("e"))) in ("remote", *BUTTONS) and _named_tv(words(hass, st)))) for i, st in enumerate(own))
         if mine or not uses:
             power = None
+    if power:
+        power = _off_too(hass, src, power)
     if not power and not mine:
         return own
     # the TV has a power button: its media player isn't switched on over the network too
@@ -321,7 +335,7 @@ def starts(hass: Any, room: dict[str, Any], src: dict[str, Any], sen: str | None
         if power and i == at:
             out.append(power)
         if i not in drop:
-            out.append(st)
+            out.append(_off_too(hass, src, st) if i in mine else st)
     return out or ([power] if power else [])
 
 

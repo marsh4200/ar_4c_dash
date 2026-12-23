@@ -87,13 +87,13 @@ IR switches on almost any TV, but it can't tell you whether the TV heard it. AR 
 |---|---|
 | **Smart plug** with power readings | Any TV |
 | **Smart TV** media player. It is only watched, never used for power | TVs already in Home Assistant |
-| **Nothing** | It goes by what it last sent |
+| **Nothing** | It goes by what it last sent, and the phone asks if the TV is off |
 
 With a smart plug or smart TV, you get this:
 
 - **Change source and the TV stays on.** Only the input changes, and a decoder you've left switches off.
 - **Power is only sent when it's needed**, so an on / off button never switches the TV off by mistake.
-- **Missed presses are sent again**, once the dash has learned how quickly your plug or TV reports.
+- **It checks before it presses.** If the TV missed a press, on or off, it is sent again.
 - **The TV's own remote is fine to use.** Switch the TV off by hand and every phone catches up.
 
 <table>
@@ -136,7 +136,7 @@ Open 4C Dash → tap the **gear** top right → Settings opens on **Look** → t
     - **Its remote has** one power button, or separate On / Off codes. Choose separate only if they really are two different codes; it's the safest.
     - **Ready after**: how long the TV needs before it takes an input.
     - **How the dash knows it's on**: **Smart plug** (its power reading, on above 15 W or what you set), **Smart TV** (its media player, only watched and used for inputs; offline for a minute counts as off, unless you choose Can't say) or **Nothing** (the dash goes by what it last sent).
-    - With a plug or smart TV, the power button is only sent when the TV needs it, is sent again if the TV didn't react, and the room goes off by itself when someone uses the TV's own remote. The dash learns how late the plug or TV reports, so a slow one never gets the button sent twice.
+    - With a plug or smart TV, the power button is only sent when the TV needs it, is sent again if the TV didn't react (on and off), and the room goes off by itself when someone uses the TV's own remote. The dash learns how late the plug or TV reports, so a slow one never gets the button sent twice.
   - **Uses the TV**: No for a source that is sound only: the TV stays off, or goes off.
   - **Power button of** The TV / Another device: under each power button step, so a decoder's button isn't mistaken for the TV's. Worked out from its name; change it if it's wrong. **Switched off by**: the same button, another one, or nothing.
   - **Flow preview**: what a tap really sends, from off, with the TV already on, and at power off.
@@ -225,9 +225,21 @@ For the quickest start set the camera's stream to **H.264** with an I-frame (key
 | **An update doesn't show on a phone** | Restart Home Assistant, then close and reopen the app |
 | **I can't find Setup** | Tap 12 times quickly just left of the ✕ in Settings, signed in as an admin |
 | **The TV doesn't come on** | Open the source in Setup and look at **Flow preview**. It shows what is sent, and what is skipped and why |
+| **On and off are the wrong way round** | A press was missed and nothing could tell. After TV off, tap **Still on**. To stop it happening, add a smart plug or smart TV under **How the dash knows it's on** |
+| **TV off doesn't switch the TV off** | Check **Switched off by** in **The TV in this room** |
 | **The TV is on the wrong input** | Set a longer **Ready after** time for the TV |
 | **The dash says the TV is on when it's off** | Raise **Counts as on**. Choose the plug's power sensor in watts, not its switch |
 | **People can't save timers or scenes** | `configuration.yaml` needs `automation: !include automations.yaml` and `scene: !include scenes.yaml`. They are there by default |
 
 Still stuck? [Open an issue](https://github.com/marsh4200/ar_4c_dash/issues) with your version, what you tapped and what happened. Lines from Settings → System → Logs that mention **4C Dash** help a lot.
 
+## Credits
+
+Made by [@marsh4200](https://github.com/marsh4200). The screenshots show a demo home.
+
+<details>
+<summary><b>Photo credits</b></summary>
+
+Scene photographs, free to use (Unsplash and Pexels), by way of the elementary OS wallpapers collection: Jetty (unsplash.com/photos/ces8_Bo7bhQ), Waves (Ai2TRdvI6gM), Fern (_1UF_3TlKcQ), First light by Luca Bravo (4yta6mU66dE), Night peak (pexels.com/photo/2440024), Canyon by Ashim D'Silva (WeYamle9fDM), Mist by Carmine De Fazio (3ytjETpQMNY), Deck by Jonas Nilsson Lee, Sand by David Emrich (A9mr3TPoj0k), Dahlia by Tj Holowaychuk (iGrsa9rL11o). Warm glow, Walnut, Chandelier, Lit steps and Morning light were rendered for this dash.
+
+</details>

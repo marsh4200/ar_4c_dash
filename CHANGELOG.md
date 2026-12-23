@@ -1,5 +1,6 @@
 # Changelog
 
+- **8.0.1**: **Watch and TV off can't get out of step.** Before the TV's power button is sent, the dash asks the plug or smart TV again whether the TV is on. If TV off was only just sent, it first waits to see whether the TV heard it, so one missed press no longer turns on and off round. TV off is sent again until the TV shows it's off. With nothing to ask, the phone asks **Is the TV off?** after TV off, with **Still on** to send it again. A plug or smart TV that has never shown the TV on isn't believed when it says off, and Setup says so; plugs that read in kW work. A TV with no off button chosen now goes off with the button that switches it on. Restart Home Assistant after updating.
 - **8.0.0**: **Watch works like Control4 / Savant, and knows whether the TV is on.**
   - **One TV per room** (Setup › a room › Watch sources › **The TV in this room**): switched on and off by its IR button, and watched by a smart plug, its media player, or nothing. Every source uses it. A smart TV with an IR button is no longer switched on or off over the network as well.
   - **Changing source** leaves the TV on and only changes the input; a decoder the next source doesn't use goes off. A slow plug or TV no longer causes a second press, a press the TV missed is sent again, and switching the TV off with its own remote ends the room on every phone.

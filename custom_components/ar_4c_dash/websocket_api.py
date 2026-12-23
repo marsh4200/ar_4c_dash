@@ -117,7 +117,7 @@ def clean(cfg: Any) -> dict[str, Any]:
             room["tvSense"] = r["tvSense"]  # what says whether the TV is on (tv.py); left out: worked out
         pw = _steps([{**r["tvPower"], "t": "on"}]) if isinstance(r.get("tvPower"), dict) else []
         if pw and pw[0].get("e"):  # the button that switches the room's TV on (and off), for every source
-            room["tvPower"] = {k: pw[0][k] for k in ("t", "e", "v", "label", "offE", "offV") if k in pw[0]}
+            room["tvPower"] = {k: pw[0][k] for k in ("t", "e", "v", "label", "offE", "offV", "keepOn") if k in pw[0]}
         for k, lo, hi in (("tvWarm", 0, 30), ("tvWatts", 1, 200)):
             if isinstance(r.get(k), (int, float)) and not isinstance(r[k], bool):
                 room[k] = max(lo, min(hi, r[k]))
@@ -364,6 +364,8 @@ def _steps(lst: Any) -> list[dict[str, Any]]:
             x["s"] = max(0, min(30, float(st["s"])))
         if st.get("off") is False:
             x["off"] = False
+        if st.get("keepOn") is True:
+            x["keepOn"] = True  # a TV that TV off leaves on
         if isinstance(st.get("tv"), bool):
             x["tv"] = st["tv"]  # a power button: the TV's, or another device's (left out: worked out)
         # "Send on" switches (From TV off / Change source) for starting and leaving steps
