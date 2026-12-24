@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.1.2";
+const VERSION = "8.2.0";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -50,6 +50,10 @@ const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Lis
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
 const HOUSE_KEYS = ["cameras", "security", "utilities", "garage"]; // whole home, the same in every room
 const SOLAR_KEYS = [["solar_power", "Solar power"], ["grid_power", "Grid power (+ in, \u2212 out)"], ["battery_power", "Battery power (+ charging)"], ["battery_soc", "Battery %"], ["home_power", "Home use"], ["solar_daily", "Solar today"], ["grid_import_daily", "Grid in today"], ["grid_export_daily", "Grid out today"], ["home_daily", "Home today"]];
+// the solar page: "simple" is what older setups have saved for the dash's own view
+const SO_MODES = [["simple", "3D house", "The house in 3D with its panels, inverter, battery and grid, under your own sky and weather"], ["lines", "Gold lines", "The same in fine gold lines, light on any phone"], ["classic", "Classic", "The four round icons with dots running between them"]];
+// Home Assistant's weather, as the sky over the 3D house shows it
+const SKY = { sunny: "sunny", "clear-night": "sunny", partlycloudy: "partlycloudy", cloudy: "cloudy", rainy: "rainy", pouring: "pouring", lightning: "lightning", "lightning-rainy": "storm", snowy: "snowy", "snowy-rainy": "sleet", hail: "pouring", fog: "fog", windy: "windy", "windy-variant": "windy", exceptional: "cloudy" };
 const INVERTERS = [["default", "Other"], ["sunsynk", "Sunsynk"], ["deye", "Deye"], ["inverex", "Inverex"], ["solis_hybrid", "Solis"], ["goodwe_hybrid", "GoodWe"], ["growatt", "Growatt"], ["victron", "Victron"], ["solaredge", "SolarEdge"], ["fronius_gen24", "Fronius"], ["huawei_luna", "Huawei"]];
 const PICK_DOM = { presence: ["binary_sensor", "input_boolean"], ptemp: ["sensor", "weather", "climate"], lights: ["light", "switch"], climate: ["climate"], music: ["media_player"], watch: ["media_player", "remote"], shades: ["cover"], scenes: ["scene", "script"], cameras: ["camera"], security: ["alarm_control_panel"], utilities: ["switch", "input_boolean", "sensor", "binary_sensor", "fan", "light", "valve", "water_heater", "lock"], weather: ["weather"], solar: ["sensor"], gsensor: ["binary_sensor", "sensor", "input_boolean"], garage: ["cover", "switch", "button", "input_button", "lock"], people: ["person", "device_tracker"] };
 const BASE = "/ar_4c_dash_static";
@@ -220,9 +224,13 @@ function loadLib() {
 // so pictures, lamps, camera video and scroll position stay exactly where they are.
 const MORPH_KEEP = ["in", "hit", "down", "hold", "drag", "inr", "inl"]; // classes the dash adds itself
 const MORPH_ID = ["data-e", "data-lt", "data-cv", "data-vv", "data-cam", "data-lamp", "data-n", "data-nn", "data-rl"];
+// parts of a page that something else fills or listens to: never turned into another part of the page
+const MORPH_HOST = ["s3v", "efc-host", "rtchost", "u5v", "u5g", "u3w"];
+const morphHost = (a) => MORPH_HOST.filter((c) => a.classList && a.classList.contains(c))[0] || "";
 function morphSame(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;
   if (a.nodeType !== 1) return true;
+  if (morphHost(a) !== morphHost(b)) return false;
   for (let i = 0; i < MORPH_ID.length; i++) if (a.getAttribute(MORPH_ID[i]) !== b.getAttribute(MORPH_ID[i])) return false;
   return true;
 }
@@ -261,7 +269,7 @@ function morphNode(a, b, act) {
   if (a.nodeName === "SELECT") { const o = b.querySelector("option[selected]") || b.querySelector("option"); selVal = o ? o.getAttribute("value") != null ? o.getAttribute("value") : o.textContent : ""; }
   const taVal = a.nodeName === "TEXTAREA" ? b.textContent : null;
   morphAttrs(a, b);
-  if (a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.classList && (a.classList.contains("efc-host") || a.classList.contains("rtchost") || a.classList.contains("u5v")))) return; // their insides are live
+  if (a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.classList && (a.classList.contains("efc-host") || a.classList.contains("rtchost") || a.classList.contains("u5v") || a.classList.contains("s3v")))) return; // their insides are live
   if (a.nodeName !== "TEXTAREA") morphKids(a, b, act);
   if (a === act) return;
   if (a.nodeName === "INPUT" && a.type !== "file") {
@@ -792,6 +800,29 @@ svg{flex:none}
 @keyframes u5mv{to{transform:translateX(-60px)}}@keyframes u5dr{to{stroke-dashoffset:-20}}
 .u5x{position:absolute;left:24px;right:24px;bottom:24px;transform:translateZ(24px)}.u5x em{display:block;font-style:normal;font-size:60px;font-weight:200;line-height:1;min-height:60px;letter-spacing:-.02em}.u5x b{display:block;font-size:25px;font-weight:300;line-height:1.1;margin-top:10px}.u5x small{display:block;font-size:15px;color:var(--muted);margin-top:3px}
 @media(prefers-reduced-motion:reduce){.u5t .mv,.u5t .dr{animation:none}.u5i{transition:none}}
+.s3{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end}
+.s3::before{content:"";position:absolute;inset:-180px 0 -120px;background:#0c0a0d;pointer-events:none}
+.s3v,.s3l{position:absolute;left:0;right:0;top:calc(var(--dash-top,0px)*-1);height:calc(56% + var(--dash-top,0px));overflow:hidden}
+.s3v canvas{position:absolute;inset:0;width:100%;height:100%;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
+.s3v::after{content:"";position:absolute;left:0;right:0;top:0;height:150px;background:linear-gradient(rgba(8,8,14,.5),rgba(8,8,14,0));pointer-events:none}
+.pg>.seg.s3s{background:rgba(12,11,16,.55)}.pg>.seg.s3s>div:not(.on){color:#e9e4dc}
+.s3w{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:15px}
+.s3l{padding:104px 14px 30px;box-sizing:border-box}.s3l svg{width:100%;height:100%;overflow:visible}
+.s3t{position:relative;align-self:flex-start;margin:14px 0 auto 20px;text-shadow:0 1px 14px rgba(0,0,0,.6),0 0 3px rgba(0,0,0,.4);pointer-events:none}.s3t.up{margin-top:-43px;max-width:100px}.s3t b{display:block;font-size:30px;font-weight:200;line-height:1}.s3t small{display:block;font-size:14px;line-height:1.2;margin-top:2px}
+.s3b{position:relative;flex:none;height:55%;overflow-y:auto;padding:6px 22px 26px;scrollbar-width:none;-webkit-overflow-scrolling:touch;width:100%;max-width:560px;margin:0 auto;box-sizing:border-box}.s3b::-webkit-scrollbar{display:none}
+.s3n{text-align:center;font-size:50px;font-weight:200;line-height:1;letter-spacing:-.02em}.s3n i{font-style:normal;font-size:20px;font-weight:300;color:var(--muted);margin-left:6px;letter-spacing:0}
+.s3y{font-size:16px;line-height:1.35;color:var(--muted);margin:8px auto 14px;text-align:center;max-width:32ch;min-height:2.7em}
+.s3r{display:flex;align-items:center;gap:14px;min-height:58px;border-top:1px solid rgba(241,237,230,.14)}.s3r u{width:7px;height:7px;border-radius:4px;background:var(--c);opacity:.3;flex:none}.s3r.on u{opacity:1;box-shadow:0 0 10px var(--c)}
+.s3r .nm{flex:1;min-width:0}.s3r b{display:block;font-size:17px;font-weight:400;line-height:1.2}.s3r small{display:block;font-size:14px;letter-spacing:0;text-transform:none;color:var(--muted)}.s3r em{font-style:normal;font-size:21px;font-weight:300;white-space:nowrap}
+.s3r .br{height:2px;background:rgba(241,237,230,.14);margin-top:7px;max-width:180px}.s3r .br i{display:block;height:2px;background:#6cc7f0;transition:width .8s}
+.s3h{font-size:15px;color:var(--muted);margin:22px 0 10px}.s3d{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid rgba(241,237,230,.14)}.s3d div{padding:12px 0;border-bottom:1px solid rgba(241,237,230,.14)}.s3d b{display:block;font-size:24px;font-weight:300}.s3d b i{font-style:normal;font-size:14px;color:var(--muted);margin-left:4px}.s3d small{font-size:14px;color:var(--muted)}
+.s3f{display:flex;align-items:center;gap:16px;padding-top:18px}.s3f svg{width:58px;height:58px;flex:none}.s3f b{display:block;font-size:17px;font-weight:400}.s3f small{font-size:14px;color:var(--muted);line-height:1.35;display:block;margin-top:2px}
+.s3l .ln{fill:none;stroke:rgb(var(--accrgb));stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}.s3l .wr{fill:none;stroke:rgba(241,237,230,.2);stroke-width:1}
+.s3l .fl{fill:none;stroke-width:1.9;stroke-linecap:round;stroke-dasharray:3 13;animation:s3f 1.1s linear infinite}.s3l .rev{animation-direction:reverse}@keyframes s3f{to{stroke-dashoffset:-16}}
+.s3l .cp{fill:#f1ede6;font-size:15px;text-anchor:middle}.s3l .sb{fill:#b5aea6;font-size:12.5px;text-anchor:middle}
+.s3l .cd{animation:s3c 14s ease-in-out infinite alternate}@keyframes s3c{from{transform:translateX(-10px)}to{transform:translateX(14px)}}.s3l .rn{fill:none;stroke:#a9c8dc;stroke-width:1.1;stroke-linecap:round;stroke-dasharray:7 17;animation:s3r .8s linear infinite}@keyframes s3r{to{stroke-dashoffset:-24}}
+@media(prefers-reduced-motion:reduce){.s3l *{animation:none!important}}
+@media(min-width:640px) and (orientation:landscape){.s3v,.s3l{right:min(44%,480px);height:calc(100% + var(--dash-top,0px))}.s3b{position:absolute;right:0;top:64px;bottom:0;height:auto;width:min(44%,480px)}}
 .ulist{gap:0;padding:4px 14px}.urow{min-height:58px;border-top:1px solid rgba(255,255,255,.08)}.urow:first-child{border-top:0}
 .row>svg{width:22px;height:22px;color:var(--muted)}
 .hint{font-size:12px;color:var(--muted);text-align:center;padding:2px 16px 6px;overflow-wrap:anywhere}
@@ -1757,7 +1788,7 @@ class Ar4cDash extends HTMLElement {
     HOUSE_KEYS.forEach((k) => (hs[k] || []).forEach((e) => w.push(e)));
     Object.keys((this.conf && this.conf.garageSensors) || {}).forEach((k) => w.push(this.conf.garageSensors[k]));
     ((this.li && this.li.maPlayers) || []).forEach((e) => w.push(e));
-    const so = this.solarCfg(); if (so) Object.keys(so.e).forEach((k) => w.push(so.e[k]));
+    const so = this.solarCfg(); if (so) { Object.keys(so.e).forEach((k) => w.push(so.e[k])); if (this.wxEnt()) w.push(this.wxEnt()); }
     if (this.peopleOn()) this.conf.people.list.forEach((e) => w.push(e));
     const sc = (this.conf && this.conf.status) || {};
     if (sc.temp) w.push(sc.temp);
@@ -3768,6 +3799,8 @@ class Ar4cDash extends HTMLElement {
   // the slider's touch: drag follows the finger, a flick goes one along, a tap on the
   // front icon opens its section; it glides frame by frame from wherever it is
   uMount() {
+    const s3 = this.app && this.app.querySelector(".pg .s3v");
+    if (s3) return this.s3Mount(s3);
     const u5 = this.app && this.app.querySelector(".pg .u5v,.pg .u5g");
     if (u5) return this.u5Mount(u5);
     const box = this.app && this.app.querySelector(".pg .u3d");
@@ -3868,8 +3901,11 @@ class Ar4cDash extends HTMLElement {
     const so = this.solarCfg(), items = this.house.utilities.filter((e) => this.st(e));
     const tab = so && items.length ? (this.utab === "solar" ? "solar" : "items") : so ? "solar" : "items";
     let h = "";
-    if (so && items.length) h += '<div class="seg" style="margin-top:12px"><div data-act="utab" data-v="items" class="' + (tab === "items" ? "on" : "") + '">Utilities</div><div data-act="utab" data-v="solar" class="' + (tab === "solar" ? "on" : "") + '">Solar</div></div>';
-    if (tab === "solar") return h + '<div class="scroll">' + this.solarHtml() + "</div>";
+    if (so && items.length) h += '<div class="seg' + (tab === "solar" && this.soMode() === "simple" ? " s3s" : "") + '" style="margin-top:12px"><div data-act="utab" data-v="items" class="' + (tab === "items" ? "on" : "") + '">Utilities</div><div data-act="utab" data-v="solar" class="' + (tab === "solar" ? "on" : "") + '">Solar</div></div>';
+    if (tab === "solar") {
+      const sm = this.soMode();
+      return h + (sm === "simple" || sm === "lines" ? this.s3Html(so, sm) : '<div class="scroll">' + this.solarHtml() + "</div>");
+    }
     const mode = this.uMode();
     if (mode === "sculpt" || mode === "gallery" || mode === "glass") {
       const g5 = this.uSecs();
@@ -3942,7 +3978,7 @@ class Ar4cDash extends HTMLElement {
   }
   solarHtml() {
     const so = this.solarCfg(); if (!so) return "";
-    if (so.mode === "card") {
+    if (this.soMode() === "card") {
       if (this.efc === false) return '<div class="card"><div class="hint" style="padding:6px">The Energy Flow Card isn\'t installed in Home Assistant (HACS \u2192 Dashboard). Showing the dash\'s own solar view meanwhile.</div></div>' + this.solarFlow(so);
       return '<div class="efc-host"></div>';
     }
@@ -4013,10 +4049,134 @@ class Ar4cDash extends HTMLElement {
     }
     return h + "</div>";
   }
+  // the design on this phone: its own pick (Settings > Look), else the house's (Setup)
+  soMode() {
+    const so = this.solarCfg(), m = SO_MODES.some((x) => x[0] === this.P.solar) ? this.P.solar : so ? so.mode : "";
+    return m === "simple" && (this._no3d || this._no3s) ? "lines" : m; // a phone that can't show the house, or not smoothly
+  }
+  // kW now: battery + charging, grid + buying. A house without a "home use" sensor: worked out
+  soNow(so) {
+    const e = so.e, z = (v) => (v == null ? 0 : v), pv = this.kw(e.solar_power), n = parseFloat(e.battery_soc && this.st(e.battery_soc) ? this.st(e.battery_soc).state : "");
+    let grid = this.kw(e.grid_power), bat = this.kw(e.battery_power), home = this.kw(e.home_power);
+    if (grid != null && so.invGrid) grid = -grid;
+    if (bat != null && so.invBat) bat = -bat;
+    if (home == null && (pv != null || grid != null)) home = Math.max(0, z(pv) + z(grid) - z(bat));
+    return { pv, grid, bat, home, soc: isFinite(n) ? Math.max(0, Math.min(100, n)) : null };
+  }
+  // the hour for the sky, with sunrise always at 5.5 and sunset at 19
+  soHour() {
+    const s = this.st("sun.sun"), a = (s && s.attributes) || {}, up = Date.parse(a.next_rising), dn = Date.parse(a.next_setting), now = Date.now(), D = 864e5, part = (x, y) => clamp((now - x) / (y - x), 0, 1);
+    if (isFinite(up) && isFinite(dn)) return dn < up ? 5.5 + 13.5 * part(up - D, dn) : (19 + 10.5 * part(dn - D, up)) % 24;
+    const d = new Date();
+    return d.getHours() + d.getMinutes() / 60;
+  }
+  soSky() { const w = this.wxEnt(), s = w && this.st(w); return { k: (s && SKY[s.state]) || "partlycloudy", s: s && WXC[s.state] ? s : null }; }
+  s3Html(so, mode) {
+    const e = so.e, d = this.soNow(so), z = (v) => (v == null ? 0 : v), on = (v) => v != null && Math.abs(v) > 0.02;
+    const f = (v) => (v == null ? "\u2013" : Math.abs(v) < 0.995 ? Math.round(Math.abs(v) * 1000) + " W" : Math.abs(v).toFixed(1) + " kW");
+    const hasB = !!(e.battery_power || e.battery_soc), hasG = !!e.grid_power, hasP = !!e.solar_power;
+    const sun = on(d.pv) && d.pv > 0, inn = on(d.bat) && d.bat > 0, out = on(d.bat) && d.bat < 0, buy = on(d.grid) && d.grid > 0, sell = on(d.grid) && d.grid < 0;
+    const and = (l) => (l.length > 2 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l.join(" and "));
+    let say = "";
+    if (sun && (out || buy)) say = "The sun is helping, with " + and([].concat(out ? ["the battery"] : [], buy ? ["the grid"] : [])) + " doing the rest.";
+    else if (sun) say = "The sun is running " + "the house" + (inn && sell ? ", charging the battery and selling " + f(d.grid) : inn ? " and charging the battery" : sell ? " and selling " + f(d.grid) : "") + ".";
+    else if (out) say = "The battery is running the house" + (buy ? ", with help from the grid" : sell ? " and selling " + f(d.grid) : "") + ".";
+    else if (buy) say = "The house is on the grid" + (inn ? ", which is charging the battery too" : "") + ".";
+    const big = f(sun || d.home == null ? d.pv : d.home).split(" ");
+    const w = this.soSky(), t = w.s && w.s.attributes.temperature;
+    let h = '<div class="s3">' + (mode === "simple" ? '<div class="s3v"><div class="s3w">One moment\u2026</div></div>' : this.s3Lines(d, { hasB, hasG, hasP, f, on }, w)) +
+      '<div class="s3t' + (this.house.utilities.some((x) => this.st(x)) ? " up" : "") + '">' + (w.s ? (t != null ? "<b>" + Math.round(t) + "\u00b0</b>" : "") + "<small>" + esc(wxName(w.s.state)) + "</small>" : "") + "</div>" +
+      '<div class="s3b"><div class="s3n">' + big[0] + (big[1] ? "<i>" + big[1] + " " + (sun || d.home == null ? "solar" : "used now") + "</i>" : "") + "</div>" + '<div class="s3y">' + say + "</div>";
+    const row = (c, n, s, v, lit, bar) => '<div class="s3r' + (lit ? " on" : "") + '" style="--c:' + c + '"><u></u><div class="nm"><b>' + n + "</b><small>" + s + "</small>" + (bar == null ? "" : '<div class="br"><i style="width:' + Math.round(bar) + '%"></i></div>') + "</div><em>" + v + "</em></div>";
+    if (hasP) h += row("#ffb648", "Solar", d.pv == null ? "Not answering" : sun ? "Making power" : "No sun now", f(d.pv), sun);
+    if (hasP + hasB + hasG > 1) {
+      const src = [].concat(sun ? ["solar"] : [], out ? ["battery"] : [], buy ? ["grid"] : []), to = ["home"].concat(inn ? ["battery"] : [], sell ? ["grid"] : []), s = and(src);
+      h += row("#f1ede6", "Inverter", src.length ? s.charAt(0).toUpperCase() + s.slice(1) + " to " + and(to) : d.pv == null && d.bat == null && d.grid == null ? "Not answering" : "Resting", d.pv == null && d.bat == null && d.grid == null ? "\u2013" : f((sun ? d.pv : 0) + (out ? -d.bat : 0) + (buy ? d.grid : 0)), src.length > 0);
+    }
+    if (d.home != null) h += row("rgb(var(--accrgb))", "Home", "Using now", f(d.home), on(d.home));
+    if (hasB) h += row("#6cc7f0", "Battery", (d.bat == null && d.soc == null ? "Not answering" : inn ? "Charging" : out ? "In use" : d.soc != null && d.soc > 98 ? "Full" : "Resting") + (on(d.bat) ? " \u00b7 " + f(d.bat) : ""), d.soc == null ? f(d.bat) : Math.round(d.soc) + "%", on(d.bat), d.soc);
+    if (hasG) h += row("#7fe0ae", "Grid", d.grid == null ? "Not answering" : buy ? "Buying" : sell ? "Selling" : "Not in use", f(d.grid), on(d.grid));
+    const tot = [["solar_daily", "Solar made"], ["home_daily", "Home used"], ["grid_import_daily", "From the grid"], ["grid_export_daily", "Sold to the grid"]].filter((x) => e[x[0]]);
+    if (tot.length) h += '<div class="s3h">Today</div><div class="s3d">' + tot.map((x) => { const v = this.kwh(e[x[0]]); return "<div><b>" + (v == null ? "\u2013" : v.toFixed(1)) + "<i>kWh</i></b><small>" + x[1] + "</small></div>"; }).join("") + "</div>";
+    const hd = this.kwh(e.home_daily), gi = this.kwh(e.grid_import_daily);
+    if (hd != null && gi != null && hd > 0.1) {
+      const pc = clamp(Math.round(((hd - gi) / hd) * 100), 0, 100), C = 2 * Math.PI * 25;
+      h += '<div class="s3f"><svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="25" fill="none" stroke="rgba(241,237,230,.14)" stroke-width="1.5"/>' + (pc ? '<circle cx="29" cy="29" r="25" fill="none" stroke="#7fe0ae" stroke-width="2.5" stroke-linecap="round" transform="rotate(-90 29 29)" stroke-dasharray="' + ((C * pc) / 100).toFixed(1) + " " + C.toFixed(1) + '"/>' : "") + '<text x="29" y="34" text-anchor="middle" fill="#f1ede6" font-size="15">' + pc + "%</text></svg><div><b>Self-powered today</b><small>" + pc + "% of what the house used came from your own sun" + (hasB ? " and battery" : "") + ".</small></div></div>";
+    }
+    return h + "</div></div>";
+  }
+  // the same in fine gold lines: everything runs through the inverter on the house's wall
+  s3Lines(d, o, w) {
+    const f = o.f, on = o.on, hr = this.soHour(), p = (hr - 5.5) / 13.5, day = p >= 0 && p <= 1;
+    const th = Math.PI * (1 - clamp(p, 0, 1)), sx = 180 + 158 * Math.cos(th), sy = 250 - 206 * Math.sin(th), wet = ["rainy", "pouring", "storm", "sleet"].indexOf(w.k) >= 0, cl = wet || ["cloudy", "partlycloudy", "lightning", "snowy", "fog"].indexOf(w.k) >= 0;
+    const fl = (c, path, v, rev) => '<path class="wr" d="' + path + '"/>' + (on(v) ? '<path class="fl' + (rev ? " rev" : "") + '" stroke="' + c + '" d="' + path + '" style="animation-duration:' + (1.5 - Math.min(1, Math.abs(v) / 3)).toFixed(1) + 's"/>' : "");
+    const lit = clamp(0.35 + (d.home || 0) * 0.3, 0.3, 1), lv = d.soc == null ? 60 : d.soc, dial = on(d.pv) && d.pv >= Math.max(-(d.bat || 0), d.grid || 0) ? "#ffb648" : on(d.bat) && -d.bat >= (d.grid || 0) ? "#6cc7f0" : "#7fe0ae";
+    let s = '<div class="s3l"><svg viewBox="0 0 360 312" preserveAspectRatio="xMidYMid meet"><defs><radialGradient id="s3g"><stop offset="0" stop-color="#ffb648" stop-opacity=".55"/><stop offset="1" stop-color="#ffb648" stop-opacity="0"/></radialGradient></defs><path d="M22 250A158 206 0 0 1 338 250" class="ln" opacity=".32"/>';
+    if (day) s += '<path d="M22 250A158 206 0 0 1 ' + sx.toFixed(1) + " " + sy.toFixed(1) + '" class="ln" stroke-width="1.6"/><g transform="translate(' + sx.toFixed(1) + " " + sy.toFixed(1) + ')" opacity="' + (wet || w.k === "cloudy" ? 0.35 : 1) + '"><circle r="34" fill="url(#s3g)"/><circle r="8" fill="#ffd28a"/></g>';
+    if (cl) s += '<g class="cd ln" stroke="#c9d3da" opacity=".7"><path d="M132 92h62a15 15 0 0 0 1-30 22 22 0 0 0-41-9 17 17 0 0 0-26 13 13 13 0 0 0 4 26z" style="stroke:#c9d3da"/></g>';
+    if (wet) s += [136, 152, 168, 184].map((x, i) => '<path class="rn" d="M' + x + " " + (100 + (i % 2) * 6) + "l-9 " + 46 + '" style="animation-delay:-' + i * 0.23 + 's"/>').join("");
+    s += '<path d="M12 250H348" class="wr"/>';
+    if (o.hasG) s += '<path class="ln" d="M42 250l12-66 12 66M36 200h36M40 214h28M48 220l14 14M60 220l-15 18M46 236l19 14"/>';
+    s += '<path class="ln" d="M112 250v-34h108v34M104 216h124M128 216v-28h54v28M120 188h70M148 250v-20h14v20"/>' + (o.hasP ? '<path class="ln" style="stroke:#8fb4ec" d="M128 183l14-20h50l-14 20zM145 183l14-20M162 183l14-20M135 173h50"/>' : "") +
+      '<g fill="#f4ac58" opacity="' + lit.toFixed(2) + '"><rect x="119" y="224" width="22" height="17"/><rect x="136" y="196" width="15" height="13"/><rect x="159" y="196" width="15" height="13"/></g>' +
+      '<rect x="188" y="222" width="20" height="21" rx="2" fill="#17141a" class="ln" style="fill:#17141a"/><circle cx="198" cy="231" r="5" fill="none" stroke="' + dial + '" stroke-width="1.6"/>';
+    if (o.hasP) s += fl("#ffb648", "M198 190V221", d.pv, false);
+    if (o.hasG) s += fl("#7fe0ae", "M66 256H194V244", d.grid, d.grid < 0);
+    if (o.hasB) s += fl("#6cc7f0", "M202 244V256H286", d.bat, d.bat < 0) + '<rect x="288" y="185" width="34" height="65" rx="3" class="ln"/><rect x="291" y="' + (188 + 59 * (1 - lv / 100)).toFixed(1) + '" width="28" height="' + ((59 * lv) / 100).toFixed(1) + '" fill="#6cc7f0" opacity=".85"/>';
+    s += fl("#fff0d8", "M188 234H164", d.home, false);
+    const cap = (x, a, b) => '<text class="cp" x="' + x + '" y="282">' + a + '</text><text class="sb" x="' + x + '" y="300">' + b + "</text>";
+    if (o.hasG) s += cap(54, f(d.grid), on(d.grid) ? (d.grid < 0 ? "Selling" : "Buying") : "Grid");
+    s += cap(166, f(d.home), "Home");
+    if (o.hasB) s += cap(305, d.soc == null ? f(d.bat) : Math.round(d.soc) + "%", on(d.bat) ? (d.bat > 0 ? "Charging" : "In use") : "Battery");
+    return s + "</svg></div>";
+  }
+  // the 3D house: its canvas, and what it shows
+  s3Mount(host) {
+    const st = this._s3 || (this._s3 = { raf: 0 });
+    st.host = host;
+    if (!this._v3 && !this._v3l) {
+      this._v3l = true;
+      const q = "?v=" + VERSION, no = () => { this._v3l = false; this._no3d = true; if (this.page === "utilities") this._render(true); };
+      Promise.all([import(BASE + "/three.module.min.js" + q), import(BASE + "/utilities-3d.js" + q), import(BASE + "/solar-3d.js" + q)]).then((m) => {
+        const V = m[2].default(m[0], m[1].default), v = new V();
+        v.el.addEventListener("webglcontextlost", () => { if (this._v3 !== v) return; this._v3 = null; this._v3n = (this._v3n || 0) + 1; v.el.remove(); if (this._v3n > 2) return no(); if (st.host && st.host.isConnected) this.s3Mount(st.host); });
+        this._v3 = v; this._v3l = false; st.slow = 33; st.eased = 0; st.last = 0;
+        this.s3Run();
+      }).catch((e) => { console.warn("AR 4C Dash: the 3D house can't be shown here", e); no(); });
+    }
+    this.s3Run();
+  }
+  s3Run() {
+    const st = this._s3;
+    if (!st || st.raf) return;
+    const step = (ts) => {
+      st.raf = 0;
+      if (!st.host || !st.host.isConnected || this.page !== "utilities") { st.last = 0; return; }
+      st.raf = requestAnimationFrame(step);
+      const v = this._v3, so = this.solarCfg();
+      if (!v || !so || document.hidden || this.sheet) { st.last = 0; return; }
+      if (st.last && ts - st.last < 29) return; // 30 pictures a second is plenty, and easy on the battery
+      const dt = st.last ? ts - st.last : 33;
+      st.last = ts;
+      if (v.el.parentNode !== st.host) { st.host.innerHTML = ""; st.host.appendChild(v.el); }
+      const d = this.soNow(so), e = so.e;
+      v.sol = { pv: Math.max(0, d.pv || 0), bat: d.bat || 0, grid: d.grid || 0, home: d.home || 0, soc: d.soc };
+      v.set([{ kind: "villa", pv: !!e.solar_power, bat: !!(e.battery_power || e.battery_soc), grid: !!e.grid_power }], false);
+      const T = v.still ? 1 : ts / 1000; // "reduce motion" on the phone: nothing drifts, falls or flashes
+      try { v.size(st.host.clientWidth, st.host.clientHeight); v.live(T, this.soHour(), this.soSky().k); v.draw(T, 0); } catch (er) { console.warn("AR 4C Dash: 3D house", er); this._no3s = true; this._render(true); return; }
+      // a phone that can't keep up gives up detail, and in the end shows the gold lines
+      if (this._keep3d) return;
+      if (!st.eased) st.eased = ts + 2000; // the first moments are always slow
+      if (ts < st.eased) return;
+      st.slow = st.slow * 0.96 + Math.min(200, dt) * 0.04;
+      if (st.slow > 62) { st.eased = ts + 2500; st.slow = 33; if (!v.lighter()) { this._no3s = true; this._render(true); } }
+    };
+    st.raf = requestAnimationFrame(step);
+  }
   // the Energy Flow Card (HACS), kept alive across redraws and fed this dash's entities
   efcMount() {
     const so = this.solarCfg(), host = this.shadowRoot.querySelector(".efc-host");
-    if (!so || so.mode !== "card" || !host) return;
+    if (!so || this.soMode() !== "card" || !host) return;
     if (!customElements.get("energy-flow-card")) {
       if (this.efc === undefined) {
         this.efc = null;
@@ -4200,6 +4360,11 @@ class Ar4cDash extends HTMLElement {
         h += '<div class="setrow" style="flex-wrap:wrap"><span class="lbl">Utilities page</span><div class="chip' + (mine ? "" : " on") + '" data-act="u-look" data-v="">As set up</div>' + U_MODES.map((x) => '<div class="chip' + (mine === x[0] ? " on" : "") + '" data-act="u-look" data-v="' + x[0] + '">' + x[1] + "</div>").join("") +
           '<div class="hint" style="text-align:left;padding:2px 0 0;width:100%">' + U_MODES.filter((x) => x[0] === (mine || hm))[0][2] + ". " + (mine ? "Only on your phone." : "Set up as: " + U_MODES.filter((x) => x[0] === hm)[0][1] + ".") + "</div></div>";
       }
+      if (this.solarCfg()) {
+        const mine = SO_MODES.filter((x) => x[0] === this.P.solar)[0], hs = this.solarCfg().mode, hn = SO_MODES.filter((x) => x[0] === hs)[0];
+        h += '<div class="setrow" style="flex-wrap:wrap"><span class="lbl">Solar page</span><div class="chip' + (mine ? "" : " on") + '" data-act="so-look" data-v="">As set up</div>' + SO_MODES.map((x) => '<div class="chip' + (mine === x ? " on" : "") + '" data-act="so-look" data-v="' + x[0] + '">' + x[1] + "</div>").join("") +
+          '<div class="hint" style="text-align:left;padding:2px 0 0;width:100%">' + (mine ? mine[2] + ". Only on your phone." : "Set up as: " + (hn ? hn[1] : "Energy Flow Card") + ".") + "</div></div>";
+      }
       if (this.admin && this.setOpen) h += this.brandSetupHtml();
       h += '<div class="lbl" style="padding:6px 4px">Background</div><div class="bgs">';
       const bt = (v, img, l) => (h += '<div class="bgt' + ((this.P.bg || "") === v ? " on" : "") + '" data-act="bg" data-v="' + esc(v) + '"><i style="background-image:url(&quot;' + esc(img) + '&quot;)"></i><small>' + esc(l) + "</small></div>");
@@ -4336,9 +4501,9 @@ class Ar4cDash extends HTMLElement {
     if (pe.on) h += '<div class="hint" style="text-align:left;padding:0">Only the people and phones added here show on the home screen (people, or device trackers such as the Home Assistant app on a phone).</div>' + this.chipsFor(pe.list || [], "h:people");
     // solar (Utilities)
     const so = d.solar || {}, sm = so.mode || "off";
-    h += '<div class="lbl">Solar (in Utilities)</div><div class="wrapc" style="justify-content:flex-start">' + [["off", "Off"], ["simple", "Dash view"], ["card", "Energy Flow Card"]].map((x) => '<div class="chip' + (sm === x[0] ? " on" : "") + '" data-act="s-solar" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>";
+    h += '<div class="lbl">Solar (in Utilities)</div><div class="wrapc" style="justify-content:flex-start">' + [["off", "Off"]].concat(SO_MODES, [["card", "Energy Flow Card"]]).map((x) => '<div class="chip' + (sm === x[0] ? " on" : "") + '" data-act="s-solar" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>";
     if (sm !== "off") {
-      h += '<div class="hint" style="text-align:left;padding:0">' + (sm === "card" ? "Your Energy Flow Card (HACS), sized for the phone, fed with these sensors." : "The dash's own solar view.") + " Leave out what you don't have.</div>";
+      h += '<div class="hint" style="text-align:left;padding:0">' + (sm === "card" ? "Your Energy Flow Card (HACS), sized for the phone, fed with these sensors." : (SO_MODES.filter((x) => x[0] === sm)[0] || SO_MODES[0])[2] + ". The sky follows your weather and your sunrise. Each phone can pick its own in Settings &gt; Look.") + " Leave out what you don't have.</div>";
       SOLAR_KEYS.forEach((k) => { const v = (so.e || {})[k[0]]; h += '<div class="srow"><small>' + k[1] + "</small>" + (v ? '<div class="chip" data-act="so-clr" data-v="' + k[0] + '">' + esc(this.name(v)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="h:solar:' + k[0] + '">' + line("plus") + "Choose</div>") + "</div>"; });
       if (sm === "card") h += '<div class="lbl">Inverter</div><select class="sel" data-in="so-preset">' + INVERTERS.map((x) => '<option value="' + x[0] + '"' + ((so.preset || "default") === x[0] ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>";
       h += '<div class="wrapc" style="justify-content:flex-start"><div class="chip' + (so.invGrid ? " on" : "") + '" data-act="so-inv" data-v="invGrid">Flip grid direction</div><div class="chip' + (so.invBat ? " on" : "") + '" data-act="so-inv" data-v="invBat">Flip battery direction</div></div>';
@@ -4995,14 +5160,14 @@ class Ar4cDash extends HTMLElement {
     const nd = this.nameDraft; this.nameDraft = null;
     // names first (they're kept on their own), then the rest of the setup
     const names = nd && Object.keys(nd).length ? this._hass.callWS({ type: "ar_4c_dash/set_names", names: nd }).catch((er) => this._toast(er && er.message ? er.message : "Couldn't save the names")) : Promise.resolve();
-    const want = this.draft.utilPage;
+    const want = this.draft.utilPage, wantS = this.draft.solar && this.draft.solar.mode !== "off" && this.draft.solar.mode;
     names.then(() => this._hass.callWS({ type: "ar_4c_dash/save", config: this.draft, home: this.homeId() })).then((res) => {
       if (res && res.config) { this.all = res.config; this.pickHome(); } else this.conf = this.draft;
       this.draft = JSON.parse(JSON.stringify(this.conf));
       this.dirty = false;
       this._setup();
       // an older version still running in Home Assistant drops what it doesn't know
-      this._toast(want && this.conf.utilPage !== want ? "The Utilities page wasn't saved: Home Assistant still runs an older 4C Dash" : "Saved: every phone shows it now");
+      this._toast((want && this.conf.utilPage !== want) || (wantS && (this.conf.solar || {}).mode !== wantS) ? "Not everything was saved: Home Assistant still runs an older 4C Dash" : "Saved: every phone shows it now");
       this._render(true);
     }).catch((e) => this._toast(e && e.message ? e.message : "Couldn't save"));
   }
@@ -6068,6 +6233,7 @@ class Ar4cDash extends HTMLElement {
         return;
       }
       case "s-ppl": { const pe = (this.draft.people = this.draft.people || { list: [] }); pe.on = v === "1"; if (!Array.isArray(pe.list)) pe.list = []; this.dirty = true; break; }
+      case "so-look": if (v) this.P.solar = v; else delete this.P.solar; this._no3s = false; this._save(); break;
       case "s-solar": { const so = (this.draft.solar = this.draft.solar || {}); so.mode = v; so.e = so.e || {}; this.dirty = true; break; }
       case "so-clr": delete this.draft.solar.e[v]; this.dirty = true; break;
       case "so-inv": this.draft.solar[v] = !this.draft.solar[v]; if (!this.draft.solar[v]) delete this.draft.solar[v]; this.dirty = true; break;

@@ -56,13 +56,14 @@ from . import listen, live, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
-VERSION = "8.1.2"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
+VERSION = "8.2.0"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
 ROOM_LISTS = ("lights", "climate", "music", "watch", "shades", "scenes", "presence")
 HOUSE_LISTS = ("cameras", "security", "utilities", "garage")
 ICON_KEYS = ("lights", "climate", "music", "watch", "shades", "garage", "cameras", "utilities", "security", "scenes", "timers", "u_pool", "u_irrigation", "u_geyser", "u_more")
 UTIL_PAGES = ("sculpt", "gallery", "glass", "icons", "slider")  # the Utilities page; anything else is plain buttons (slider: the old 3D switch, shown as sculpt)
 UTIL_SECTIONS = ("pool", "irrigation", "geyser", "more")  # Utilities sections; more is "Other"
 SOLAR_KEYS = ("solar_power", "grid_power", "battery_power", "battery_soc", "home_power", "solar_daily", "grid_import_daily", "grid_export_daily", "home_daily")
+SOLAR_MODES = ("simple", "lines", "classic", "card")  # the 3D house, gold lines, the flow up to 8.1, the Energy Flow Card
 INVERTERS = ("default", "sunsynk", "deye", "inverex", "solis_hybrid", "goodwe_hybrid", "growatt", "victron", "solaredge", "fronius_gen24", "huawei_luna")
 SIGNAL = f"{DOMAIN}_changed"
 FIRST_HOME = "h1"
@@ -149,7 +150,7 @@ def clean(cfg: Any) -> dict[str, Any]:
     if isinstance(icons, dict):
         out["icons"] = {k: v for k, v in icons.items() if k in ICON_KEYS and _icon(v)}
     solar = cfg.get("solar")
-    if isinstance(solar, dict) and solar.get("mode") in ("simple", "card"):
+    if isinstance(solar, dict) and solar.get("mode") in SOLAR_MODES:
         so: dict[str, Any] = {"mode": solar["mode"], "e": {k: v for k, v in (solar.get("e") or {}).items() if k in SOLAR_KEYS and _ent(v)}}
         if solar.get("preset") in INVERTERS:
             so["preset"] = solar["preset"]

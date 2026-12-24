@@ -1,5 +1,14 @@
 # Changelog
 
+- **8.2.0**: **New solar page: your house in 3D.** It has panels on the roof, an inverter on the wall, the battery and the grid, and light runs along the lines the way the power is going.
+  - **Wired like the real thing**: solar and grid go into the inverter, and the house and battery are fed from it. The ring on the inverter takes the colour of what feeds it most: gold for solar, blue for the battery, green for the grid.
+  - **Your own sky**: the sun crosses it from your sunrise to your sunset and the shadows move with it. At night there's a moon and stars, and the lights in the house come on. Clouds, rain, storms, fog, wind and snow follow Home Assistant's weather.
+  - Under it: what's happening in a sentence, every reading, today's totals and how much of it was your own power.
+  - A house without a battery, grid or home-use sensor works too; what isn't there isn't shown.
+  - **Gold lines** shows the same in a light drawing. A phone that can't show the 3D house, or not smoothly, gets this one by itself.
+  - Pick it in Setup › Solar; each phone can pick its own in Settings › Look. **Dash view** is now the 3D house, and the old one is there as **Classic**. The Energy Flow Card stays as it was.
+  - Restart Home Assistant after updating.
+- **8.1.3**: **Solar shows again.** With the Utilities page on Sculpture or Gallery, the Solar tab kept showing the 3D pieces and no solar. Restart Home Assistant after updating.
 - **8.1.2**: **Setup says when Home Assistant still runs an older 4C Dash.** After an update without a restart, or with a file missing, a new Utilities design was saved and jumped straight back to Plain buttons. Now there's a notice at the top of Setup, and Save says so too. Restart Home Assistant after updating.
 - **8.1.1**: The 3D pool (Utilities, Sculpture and Gallery) is a proper swimming pool now: a stone pool with a glass side, so the water, the steps and the mosaic can be seen, and a ladder.
 - **8.1.0**: **New Utilities page.** Pick the design in Setup › Utilities, and each phone can pick its own in Settings › Look.
