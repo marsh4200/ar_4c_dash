@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.0.3";
+const VERSION = "8.1.1";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -133,6 +133,23 @@ const TITLES = { garage: "Garage", lights: "Lights", climate: "Comfort", music: 
 const ORDER = ["lights", "climate", "music", "watch", "shades", "garage", "cameras", "utilities", "security", "scenes", "timers"];
 // Utilities sections (3D slider): key, title, built-in icon, glow colour
 const U_SECT = [["pool", "Pool", "r2_pool", "70,190,255"], ["irrigation", "Irrigation", "r2_irrigation", "96,214,120"], ["geyser", "Geysers", "r2_geyser", "255,138,64"], ["more", "Other", "r2_utilities", "250,204,80"]];
+// the Utilities page: plain buttons, or one of the 3D designs. Setup picks one for the house;
+// each phone can pick its own in Settings > Look
+const U_MODES = [["list", "Plain buttons", "Every switch and reading on one page"], ["sculpt", "Sculpture", "One 3D piece per section, swipe between them"], ["gallery", "Gallery", "All the 3D pieces together, turn them round"], ["glass", "Smoked glass", "Dark glass panels that turn over to their switches"], ["icons", "3D icons", "The big round icons to swipe through"]];
+// what a saved choice means: "slider" is the old "3D view" switch, now the sculptures
+const uPage = (m) => (m === "slider" ? "sculpt" : U_MODES.some((x) => x[0] === m) ? m : "");
+const U_TOG = ["switch", "light", "fan", "input_boolean"];
+// where a utility goes when nothing has been sorted into sections yet: by its name
+const uGuess = (n) => (/pool|\bspa\b|jacuzzi|hot ?tub/i.test(n) ? "pool" : /irrigat|sprinkl|\blawn|garden|flower ?bed|\bdrip/i.test(n) ? "irrigation" : /geyser|boiler|water ?heater|hot ?water/i.test(n) ? "geyser" : "more");
+const uWave = (y) => "M-60 " + y + Array.from({ length: 13 }, (_, i) => "q15 " + (i % 2 ? 7 : -7) + " 30 0").join("");
+// the fine drawings on the smoked glass; what has class mv or dr moves while something runs
+const U_ART = {
+  pool: (c) => '<defs><clipPath id="' + c + '"><circle cx="143" cy="140" r="78"/></clipPath></defs><circle cx="143" cy="140" r="78"/><g clip-path="url(#' + c + ')"><g class="mv">' + [140, 158, 176, 194].map((y) => '<path d="' + uWave(y) + '"/>').join("") + '</g></g><path d="M128 176V104a13 13 0 0 1 26 0M166 176V104a13 13 0 0 1 26 0M128 128h38M128 148h38"/>',
+  irrigation: () => '<path d="M143 214V128M126 214h34"/>' + [24, 46, 68].map((x, i) => '<path class="dr" d="M143 126C' + (143 - x) + " " + (74 - i * 8) + " " + (143 - x * 1.5) + " " + (104 - i * 6) + " " + (143 - x * 1.55) + " 212M143 126C" + (143 + x) + " " + (74 - i * 8) + " " + (143 + x * 1.5) + " " + (104 - i * 6) + " " + (143 + x * 1.55) + ' 212"/>').join("") + '<path d="M30 214h226"/>',
+  geyser: () => '<rect x="104" y="58" width="78" height="160" rx="39"/><path d="M104 92h78M104 184h78"/><path class="dr" d="M126 170c8-10-8-20 0-32s-8-20 0-30M143 170c8-10-8-20 0-32s-8-20 0-30M160 170c8-10-8-20 0-32s-8-20 0-30"/>',
+  borehole: (c) => '<defs><clipPath id="' + c + '"><rect x="96" y="58" width="94" height="160" rx="8"/></clipPath></defs><rect x="96" y="58" width="94" height="160" rx="8"/><g clip-path="url(#' + c + ')"><g class="mv">' + [118, 136, 154, 172, 190, 208].map((y) => '<path d="' + uWave(y) + '"/>').join("") + '</g></g><path d="M58 218V84a14 14 0 0 1 14-14h24"/>',
+  plain: () => '<circle cx="143" cy="138" r="78"/><circle cx="143" cy="138" r="62" class="dr"/><path d="M149 96l-26 48h20l-6 36 28-50h-21z"/>',
+};
 const ROOM_KEYS = ["lights", "climate", "music", "watch", "shades", "scenes", "presence"];
 const IC_CATS = ["Lighting", "Climate", "Security", "Media", "Doors & shades", "Utilities", "Scenes & rooms", "Timers"];
 const IC_FOR = { garage: "Doors & shades", lights: "Lighting", climate: "Climate", security: "Security", cameras: "Security", music: "Media", watch: "Media", shades: "Doors & shades", utilities: "Utilities", scenes: "Scenes & rooms", timers: "Timers" };
@@ -244,7 +261,7 @@ function morphNode(a, b, act) {
   if (a.nodeName === "SELECT") { const o = b.querySelector("option[selected]") || b.querySelector("option"); selVal = o ? o.getAttribute("value") != null ? o.getAttribute("value") : o.textContent : ""; }
   const taVal = a.nodeName === "TEXTAREA" ? b.textContent : null;
   morphAttrs(a, b);
-  if (a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.classList && (a.classList.contains("efc-host") || a.classList.contains("rtchost")))) return; // their insides are live
+  if (a.nodeName === "VIDEO" || a.nodeName === "CANVAS" || (a.classList && (a.classList.contains("efc-host") || a.classList.contains("rtchost") || a.classList.contains("u5v")))) return; // their insides are live
   if (a.nodeName !== "TEXTAREA") morphKids(a, b, act);
   if (a === act) return;
   if (a.nodeName === "INPUT" && a.type !== "file") {
@@ -732,6 +749,49 @@ svg{flex:none}
 .u3hd .ic img,.u3hd .ic svg{width:100%;height:100%;object-fit:contain}
 .u3hd b{display:block;font-size:19px;font-weight:500}
 .u3hd small{display:block;font-size:13px;color:var(--muted)}
+.ubs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-bottom:20px}
+@media(min-width:700px){.ubs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ub{display:flex;align-items:center;gap:10px;min-height:68px;padding:10px 14px;border-radius:18px;border:1px solid rgba(255,255,255,.1);background:rgba(16,14,18,.62);cursor:pointer;transition:border-color .3s,background .3s}
+.ub .nm{flex:1;min-width:0}.ub b{display:-webkit-box;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:16px;font-weight:400;line-height:1.2}
+.ub small{display:block;font-size:13px;letter-spacing:0;text-transform:none;color:var(--muted);margin-top:2px}
+.ub.on{border-color:rgba(var(--accrgb),.55);background:rgba(var(--accrgb),.12)}.ub.on small{color:rgb(var(--accrgb))}
+.ub.rd{cursor:default}.ub.rd em{font-style:normal;font-size:19px;font-weight:300;white-space:nowrap}.ub.na{opacity:.45}
+.ub:active{transform:scale(.985)}.ub.rd:active{transform:none}
+.u5s{flex:none;width:46px;height:24px;border-radius:12px;border:1px solid rgba(241,237,230,.35);position:relative;transition:border-color .3s,background .3s}
+.u5s::after{content:"";position:absolute;left:4px;top:4px;width:14px;height:14px;border-radius:7px;background:rgba(241,237,230,.7);transition:transform .3s,background .3s}
+.on>.u5s{border-color:rgb(var(--accrgb));background:rgba(var(--accrgb),.14)}.on>.u5s::after{transform:translateX(22px);background:rgb(var(--accrgb))}
+.u5{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+.pg>.top,.pg>.seg{position:relative;z-index:1}
+.u5::before{content:"";position:absolute;inset:-180px 0 -120px;background:radial-gradient(120% 62% at 50% 40%,rgba(12,10,13,.8),rgba(12,10,13,.92) 70%,rgba(12,10,13,.96));pointer-events:none}
+.u5v,.u5g{position:relative;flex:1;min-height:0;touch-action:pan-y;overflow:hidden;cursor:grab;-webkit-tap-highlight-color:transparent}
+.u5v canvas{position:absolute;inset:0;width:100%;height:100%;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
+.u5w{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:15px}
+.u5c{position:relative;flex:none;max-height:52%;display:flex;flex-direction:column;padding:0 22px 14px;width:100%;max-width:560px;margin:0 auto;box-sizing:border-box}
+.u5h{flex:none;display:flex;align-items:center;margin:0 -10px 8px;min-height:62px}.u5h>div:nth-child(2){flex:1;min-width:0;text-align:center}
+.u5h b{display:block;font-size:28px;font-weight:300;line-height:1.1}.u5h small{display:block;font-size:15px;color:var(--muted);margin-top:4px}
+.u5a{width:46px;height:46px;flex:none;display:grid;place-items:center;color:var(--muted);cursor:pointer}.u5a svg{width:20px;height:20px;stroke-width:1.3}
+.u5l{overflow-y:auto;min-height:0;scrollbar-width:none}.u5l::-webkit-scrollbar{display:none}
+.u5r{display:flex;align-items:center;gap:14px;min-height:58px;border-top:1px solid rgba(241,237,230,.14);cursor:pointer}.u5r.rd{cursor:default}
+.u5r .nm{flex:1;min-width:0}.u5r b{display:block;font-size:17px;font-weight:400;line-height:1.2;white-space:normal}.u5r small{display:block;font-size:14px;letter-spacing:0;text-transform:none;color:var(--muted)}.u5r.on small{color:rgb(var(--accrgb))}.u5r.na{opacity:.45}
+.u5r em{font-style:normal;font-size:20px;font-weight:300;white-space:nowrap}
+.u5d{flex:none;display:flex;justify-content:center;gap:9px;padding-top:12px}.u5d i{width:16px;height:1px;background:rgba(241,237,230,.28)}.u5d i.cur{background:rgb(var(--accrgb))}
+@media(min-width:640px) and (orientation:landscape){.u5v{margin-right:min(44%,480px)}.u5v+.u5c{position:absolute;right:0;top:0;bottom:0;width:min(44%,480px);max-height:none;justify-content:center;padding-right:34px}}
+.u5g{perspective:1300px;perspective-origin:50% 45%}
+.u5p{position:absolute;left:50%;top:48%;width:min(290px,76%);height:min(500px,88%);transform-style:preserve-3d;will-change:transform,opacity}
+.u5i{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.4,.1,.2,1)}.u5p.flip .u5i{transform:rotateY(180deg)}
+.u5f,.u5e{position:absolute;inset:0;border-radius:22px}.u5e{background:#2b262b;border:1px solid rgba(var(--accrgb),.24);box-sizing:border-box}
+.u5f{backface-visibility:hidden;-webkit-backface-visibility:hidden;cursor:pointer}
+.u5f.fr{transform-style:preserve-3d;background:linear-gradient(118deg,rgba(255,255,255,.12) 0,rgba(255,255,255,.04) 28%,transparent 28.2%),linear-gradient(170deg,#262128,#131014 60%,#0d0b0e);box-shadow:inset 0 0 0 1px rgba(var(--accrgb),.3)}
+.u5f.bk{transform:rotateY(180deg) translateZ(7px);background:linear-gradient(200deg,#241f26,#0f0d10 70%);box-shadow:inset 0 0 0 1px rgba(var(--accrgb),.3);padding:16px 20px;display:flex;flex-direction:column;box-sizing:border-box;cursor:default}
+.u5p:not(.flip) .bk,.u5p.flip .fr{pointer-events:none}
+.u5b{flex:none;display:flex;align-items:center;gap:10px;min-height:46px;margin:0 0 8px -6px;font-size:21px;font-weight:300;cursor:pointer}.u5b svg{width:20px;height:20px;stroke-width:1.3}
+.u5t{position:absolute;left:0;right:0;top:0;height:56%;transform:translateZ(36px)}
+.u5t svg{width:100%;height:100%;overflow:visible;fill:none;stroke:rgb(var(--accrgb));stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round;opacity:.5;transition:opacity .6s}.u5p.on .u5t svg{opacity:1}
+.u5t::before{content:"";position:absolute;left:10%;top:5%;width:80%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,rgba(var(--accrgb),.2),rgba(var(--accrgb),0));opacity:0;transition:opacity .8s}.u5p.on .u5t::before{opacity:1}
+.u5t .mv{animation:u5mv 5s linear infinite;animation-play-state:paused}.u5t .dr{stroke-dasharray:7 13;animation:u5dr 1.4s linear infinite;animation-play-state:paused}.u5p.on.fnt .mv,.u5p.on.fnt .dr{animation-play-state:running}
+@keyframes u5mv{to{transform:translateX(-60px)}}@keyframes u5dr{to{stroke-dashoffset:-20}}
+.u5x{position:absolute;left:24px;right:24px;bottom:24px;transform:translateZ(24px)}.u5x em{display:block;font-style:normal;font-size:60px;font-weight:200;line-height:1;min-height:60px;letter-spacing:-.02em}.u5x b{display:block;font-size:25px;font-weight:300;line-height:1.1;margin-top:10px}.u5x small{display:block;font-size:15px;color:var(--muted);margin-top:3px}
+@media(prefers-reduced-motion:reduce){.u5t .mv,.u5t .dr{animation:none}.u5i{transition:none}}
 .ulist{gap:0;padding:4px 14px}.urow{min-height:58px;border-top:1px solid rgba(255,255,255,.08)}.urow:first-child{border-top:0}
 .row>svg{width:22px;height:22px;color:var(--muted)}
 .hint{font-size:12px;color:var(--muted);text-align:center;padding:2px 16px 6px;overflow-wrap:anywhere}
@@ -3446,13 +3506,237 @@ class Ar4cDash extends HTMLElement {
     tick();
     this._camT = setInterval(tick, 1000);
   }
-  // ---- Utilities as a 3D slider: one big icon per section, round and round -----------
+  // ---- Utilities ---------------------------------------------------------------------
+  // the section a utility is in: as sorted in Setup, else (nothing sorted at all) by its name
+  uSecOf(e, gm) {
+    if (gm && Object.keys(gm).length) return gm[e] === "pool" || gm[e] === "irrigation" || gm[e] === "geyser" ? gm[e] : "more";
+    return uGuess(this.name(e) + " " + e.replace(/_/g, " "));
+  }
+  // the design on this phone: its own pick (Settings > Look), else the house's (Setup)
+  uMode() {
+    const m = uPage(this.P.util) || uPage(this.conf && this.conf.utilPage) || "list";
+    return (m === "sculpt" || m === "gallery") && this._no3d ? "glass" : m; // a phone that can't show the pieces
+  }
+  uVal(e) {
+    const s = this.st(e), n = parseFloat(s.state), u = s.attributes.unit_of_measurement || "";
+    if (s.state === "unavailable" || s.state === "unknown") return "\u2013";
+    if (!isFinite(n) || !/^[-+]?[\d.]+$/.test(s.state)) return s.state.charAt(0).toUpperCase() + s.state.slice(1).replace(/_/g, " ");
+    return (Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 10) / 10) + (u === "%" ? "%" : /^°/.test(u) ? "\u00b0" : u ? " " + u : "");
+  }
+  // what a section's piece shows: its kind, the entity behind each part, on / off,
+  // temperatures (in °C) and the tank's level, and the big reading
+  uPiece(g) {
+    const nm = (e) => (this.name(e) + " " + e.replace(/[._]/g, " ")).toLowerCase();
+    const tog = g.list.filter((e) => U_TOG.indexOf(domain(e)) >= 0), read = g.list.filter((e) => tog.indexOf(e) < 0);
+    const unit = (e) => String(this.st(e).attributes.unit_of_measurement || ""), num = (e) => { const v = parseFloat(this.st(e).state); return isFinite(v) ? v : null; };
+    const on = (e) => (e && this.isOn(e) ? 1 : 0), any = tog.some((e) => this.isOn(e)) ? 1 : 0;
+    const temps = read.filter((e) => /^°[CF]$/.test(unit(e)) && num(e) !== null), degC = (e) => (unit(e) === "°F" ? ((num(e) - 32) * 5) / 9 : num(e));
+    const r = { spec: { kind: "plain" }, parts: [tog[0]], val: { on: [any] }, big: "" };
+    if (g.k === "pool") {
+      const light = tog.filter((e) => domain(e) === "light" || /light|lamp|\bled/.test(nm(e)))[0], run = tog.filter((e) => e !== light);
+      r.spec = { kind: "pool" };
+      r.parts = [run.filter((e) => /pump|filter/.test(nm(e)))[0] || run[0] || light, light || run[0]];
+      r.val = { on: [run.some((e) => this.isOn(e)) ? 1 : 0, on(light)] };
+    } else if (g.k === "irrigation") {
+      r.spec = { kind: "irrigation", low: tog.length > 1 };
+      r.parts = [tog[0], tog.slice(1).filter((e) => this.isOn(e))[0] || tog[1]]; // a tap stops the zone that runs, else starts the second
+      r.val = { on: [on(tog[0]), tog.slice(1).some((e) => this.isOn(e)) ? 1 : 0] };
+    } else if (g.k === "geyser") {
+      const c = tog.slice(0, 3), left = temps.slice(), words = (e) => nm(e).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(geyser|switch|sensor|temp|temperature|water|boiler)$/.test(w));
+      // each geyser gets the temperature that shares a word with its name, else the next one
+      const by = c.map((e) => { const w = words(e), i = left.findIndex((t) => words(t).some((x) => w.indexOf(x) >= 0)); return i < 0 ? null : left.splice(i, 1)[0]; }).map((t) => t || left.shift() || null);
+      r.spec = { kind: "geyser", n: Math.max(1, c.length) };
+      r.parts = c;
+      if (by[0]) r.big = Math.round(num(by[0])) + "\u00b0"; // the first geyser's own reading
+      r.val = { on: c.length ? c.map(on) : [0], temp: c.length ? by.map((t) => (t ? degC(t) : null)) : [temps[0] ? degC(temps[0]) : null] };
+    } else if (g.list.some((e) => /borehole|\bwell\b|\btank|jojo|reservoir|\bwater\b/.test(nm(e)))) {
+      const lv = read.filter((e) => unit(e) === "%" && num(e) !== null), l = lv.filter((e) => /tank|level|water|jojo|reservoir/.test(nm(e)))[0] || lv[0];
+      const pump = tog.filter((e) => /borehole|pump|\bwell\b|tank|jojo|valve|fill/.test(nm(e)))[0];
+      r.spec = { kind: "borehole" };
+      r.parts = [pump || tog[0]];
+      r.val = { on: [pump ? on(pump) : any], level: l ? num(l) / 100 : null };
+      if (l) r.big = Math.round(num(l)) + "%";
+    }
+    if (!r.big && temps[0]) r.big = Math.round(num(temps[0])) + "\u00b0";
+    const run = tog.filter((e) => this.isOn(e));
+    r.say = run.length === 1 ? this.name(run[0]) + " on" : run.length ? (run.length === tog.length ? (run.length === 2 ? "Both on" : "All on") : run.length + " of " + tog.length + " on") : tog.length ? "Off" : g.txt;
+    r.any = any;
+    return r;
+  }
+  uRow(e) {
+    const s = this.st(e), tog = U_TOG.indexOf(domain(e)) >= 0, na = s.state === "unavailable", on = tog && this.isOn(e);
+    return tog
+      ? '<div class="u5r' + (on ? " on" : "") + (na ? " na" : "") + '" data-act="toggle" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + (na ? "Not answering" : on ? "On" : "Off") + '</small></div><i class="u5s"></i></div>'
+      : '<div class="u5r rd" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b></div><em>" + esc(this.uVal(e)) + "</em></div>";
+  }
+  // plain buttons: everything on one page
+  uTiles(items) {
+    return '<div class="ubs">' + items.map((e) => {
+      const s = this.st(e), tog = U_TOG.indexOf(domain(e)) >= 0, na = s.state === "unavailable", on = tog && this.isOn(e);
+      return tog
+        ? '<div class="ub' + (on ? " on" : "") + (na ? " na" : "") + '" data-act="toggle" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + (na ? "Not answering" : on ? "On" : "Off") + '</small></div><i class="u5s"></i></div>'
+        : '<div class="ub rd" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b></div><em>" + esc(this.uVal(e)) + "</em></div>";
+    }).join("") + "</div>";
+  }
+  // where panel i of N stands when the page is at pos
+  u5Lay(i, pos, N) {
+    const d = i - pos, x = d - Math.round(d / N) * N, a = Math.abs(x);
+    return ["translate(-50%,-50%) translateX(" + (x * 92).toFixed(2) + "%) translateZ(" + (-a * 220).toFixed(1) + "px) rotateY(" + (-x * 30).toFixed(2) + "deg)", a > 1.6 ? "0" : (1 - a * 0.45).toFixed(3), String(9 - Math.round(a * 4)), a > 1.6 ? "none" : "auto"];
+  }
+  u5Html(gs, mode) {
+    const n = gs.length;
+    if (!(this.uix >= 0 && this.uix < n)) this.uix = 0;
+    const P = this.uix, dots = n > 1 ? '<div class="u5d">' + gs.map((g, j) => '<i class="' + (j === P ? "cur" : "") + '"></i>').join("") + "</div>" : "";
+    if (mode === "glass") {
+      const N = n === 1 ? 1 : n * Math.ceil(4 / n), pos = this._u5 ? this._u5.pos : P, ps = gs.map((g) => this.uPiece(g));
+      let h = '<div class="u5"><div class="u5g" data-nn="' + N + '">';
+      for (let i = 0; i < N; i++) {
+        const g = gs[i % n], q = ps[i % n], l = this.u5Lay(i, pos, N), fl = this.uflp === g.k && Math.round(pos) === i;
+        h += '<div class="u5p' + (q.any ? " on" : "") + (i % n === P ? " fnt" : "") + (fl ? " flip" : "") + '" style="transform:' + l[0] + ";opacity:" + l[1] + ";z-index:" + l[2] + ";pointer-events:" + l[3] + '"><div class="u5i">' + [-2, -4, -6].map((z) => '<div class="u5e" style="transform:translateZ(' + z + 'px)"></div>').join("") +
+          '<div class="u5f fr" data-act="u-flip" data-i="' + i + '"><div class="u5t"><svg viewBox="0 0 286 280">' + U_ART[q.spec.kind]("u5c" + i) + '</svg></div><div class="u5x"><em>' + esc(q.big) + "</em><b>" + esc(g.title) + "</b><small>" + esc(q.say) + "</small></div></div>" +
+          '<div class="u5f bk"><div class="u5b" data-act="u-flip" data-i="' + i + '">' + line("chevl") + esc(g.title) + '</div><div class="u5l">' + g.list.map((e) => this.uRow(e)).join("") + "</div></div></div></div>";
+      }
+      return h + '</div><div class="u5c">' + dots + "</div></div>";
+    }
+    // the same height for every section, so the piece above stands still
+    const most = Math.max.apply(null, gs.map((x) => x.list.length)), rows = Math.round(Math.min(most, 4.5) * 59);
+    const g = gs[P], q = this.uPiece(g), ar = (d) => (n > 1 ? '<div class="u5a" data-act="u-go" data-v="' + d + '">' + line(d < 0 ? "chevl" : "chevr") + "</div>" : "<div></div>");
+    return '<div class="u5"><div class="u5v" data-act="u-pick"><div class="u5w">One moment\u2026</div></div><div class="u5c"><div class="u5h">' + ar(-1) + "<div><b>" + esc(g.title) + "</b><small>" + esc((q.big ? q.big + " \u00b7 " : "") + q.say) + "</small></div>" + ar(1) + '</div><div class="u5l" style="height:' + rows + 'px">' + g.list.map((e) => this.uRow(e)).join("") + "</div>" + dots + "</div></div>";
+  }
+  // after every redraw: the touch, the pieces' states and, for the 3D designs, the canvas
+  u5Mount(host) {
+    const mode = this.uMode(), gs = this.uSecs(), n = gs.length, wrap = (x) => ((x % n) + n) % n;
+    if (!n) return;
+    const st = this._u5 || (this._u5 = { pos: this.uix || 0, goal: this.uix || 0, vel: 0, raf: 0, drag: null });
+    if (!st.drag && !st.vel && Math.abs(st.goal - st.pos) < 0.002 && wrap(Math.round(st.goal)) !== this.uix) st.pos = st.goal = this.uix; // another section now
+    st.n = n; st.mode = mode; st.host = host; st.fr = 0;
+    st.panes = mode === "glass" ? [...host.querySelectorAll(".u5p")] : null;
+    if (!host.__m) { host.__m = true; this.u5Touch(host, st); }
+    if (mode !== "glass") {
+      const ps = gs.map((g) => this.uPiece(g));
+      st.parts = ps.map((q) => q.parts); st.val = ps.map((q) => q.val); st.specs = ps.map((q) => q.spec);
+      this.u5Load();
+    }
+    this.u5Run();
+  }
+  // the pieces and three.js: fetched once, the first time they're shown
+  u5Load() {
+    if (this._u3 || this._u3l) return;
+    this._u3l = true;
+    const q = "?v=" + VERSION, no = () => { this._u3l = false; this._no3d = true; if (this.page === "utilities") this._render(true); };
+    Promise.all([import(BASE + "/three.module.min.js" + q), import(BASE + "/utilities-3d.js" + q)]).then((m) => {
+      const u = new m[1].default(m[0]);
+      u.el.addEventListener("webglcontextlost", () => { if (this._u3 !== u) return; this._u3 = null; this._u3n = (this._u3n || 0) + 1; if (this._u3n > 2) return no(); u.el.remove(); this.u5Load(); });
+      this._u3 = u; this._u3l = false;
+      this.u5Run();
+    }).catch((e) => { console.warn("AR 4C Dash: the 3D pieces can't be shown here", e); no(); });
+  }
+  u5Go(goal) {
+    const st = this._u5; if (!st) return;
+    st.goal = goal; this.uflp = null;
+    if (st.mode === "glass") { this.dragging = true; this._dragAt = Date.now(); if (st.panes) st.panes.forEach((p) => p.classList.remove("flip")); }
+    this.u5Front(goal);
+    this.u5Run();
+  }
+  // the section in front changed: its name, switches and dot
+  u5Front(pos) {
+    const st = this._u5, k = ((Math.round(pos) % st.n) + st.n) % st.n;
+    if (k === this.uix) return;
+    this.uix = k;
+    if (st.mode === "glass") { const d = this.app.querySelectorAll(".pg .u5d i"); d.forEach((x, j) => x.classList.toggle("cur", j === k)); st.panes.forEach((p, i) => p.classList.toggle("fnt", i % st.n === k)); }
+    else this._render(true);
+  }
+  u5Run() {
+    const st = this._u5;
+    if (!st || st.raf) return;
+    const step = (ts) => {
+      st.raf = 0;
+      if (!st.host || !st.host.isConnected || this.page !== "utilities") { st.vel = 0; st.pos = st.goal = Math.round(st.goal); st.last = 0; return; }
+      const dt = st.last ? Math.min(50, ts - st.last) : 16; st.last = ts;
+      let moving = !!st.drag && st.drag.m;
+      if (!st.drag && (st.goal !== st.pos || st.vel)) {
+        // a soft spring, the same speed on a 60 and a 120 Hz screen
+        for (let k = 0; k < Math.max(1, Math.round(dt / 8)); k++) { st.vel = st.vel * 0.883 + (st.goal - st.pos) * 0.0087; st.pos += st.vel; }
+        moving = true;
+        if (Math.abs(st.goal - st.pos) < 0.002 && Math.abs(st.vel) < 0.002) {
+          st.pos = st.goal = ((Math.round(st.goal) % st.n) + st.n) % st.n; st.vel = 0; moving = false;
+          if (st.mode === "glass") { this.dragging = false; if (this._later) { this._later = false; this._seen = {}; } this._render(true); }
+        }
+      }
+      if (st.mode === "glass") {
+        const N = st.panes.length;
+        st.panes.forEach((p, i) => { const l = this.u5Lay(i, st.pos, N); p.style.transform = l[0]; p.style.opacity = l[1]; p.style.zIndex = l[2]; p.style.pointerEvents = l[3]; });
+        if (moving) st.raf = requestAnimationFrame(step); else st.last = 0;
+        return;
+      }
+      st.raf = requestAnimationFrame(step);
+      const u = this._u3;
+      if (!u || document.hidden || this.sheet) return;
+      st.fr++;
+      if (!moving && st.fr % 2 && !st.val.some((v) => v.on.some((x) => x))) return; // nothing runs: half as often
+      if (u.el.parentNode !== st.host) { st.host.innerHTML = ""; st.host.appendChild(u.el); }
+      u.set(st.specs, st.mode === "gallery");
+      u.val = st.val;
+      u.size(st.host.clientWidth, st.host.clientHeight);
+      try { u.draw(ts / 1000, st.pos); } catch (e) { console.warn("AR 4C Dash: 3D", e); this._no3d = true; this._render(true); return; }
+      // a phone that can't keep up gives up detail, and in the end shows the smoked glass
+      if (this._keep3d) return;
+      st.slow = (st.slow || 16) * 0.97 + dt * 0.03;
+      if (st.slow > 38 && ts - (st.eased || (st.eased = ts)) > 2500) { st.eased = ts; st.slow = 16; if (!u.lighter()) { this._no3d = true; this._render(true); } }
+    };
+    st.raf = requestAnimationFrame(step);
+  }
+  u5Touch(host, st) {
+    host.addEventListener("pointerdown", (ev) => { if (st.n > 1) st.drag = { x: ev.clientX, y: ev.clientY, p: st.pos, m: false, lx: ev.clientX, lt: performance.now(), v: 0 }; });
+    host.addEventListener("pointermove", (ev) => {
+      const d = st.drag; if (!d) return;
+      const dx = ev.clientX - d.x;
+      if (!d.m) {
+        if (Math.abs(dx) < 8 || Math.abs(ev.clientY - d.y) > Math.abs(dx)) return;
+        d.m = true; this.uflp = null;
+        if (st.panes) st.panes.forEach((p) => p.classList.remove("flip"));
+        try { host.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+      if (st.mode === "glass") { this.dragging = true; this._dragAt = Date.now(); }
+      const now = performance.now();
+      if (now > d.lt) { d.v = d.v * 0.6 + ((ev.clientX - d.lx) / (now - d.lt)) * 0.4; d.lx = ev.clientX; d.lt = now; }
+      st.pos = d.p - dx / (Math.min(host.clientWidth, 560) * 0.75); st.goal = st.pos; st.vel = 0;
+      this.u5Front(st.pos);
+      this.u5Run();
+    });
+    const end = () => {
+      const d = st.drag; if (!d) return;
+      st.drag = null;
+      if (!d.m) { if (st.pos !== Math.round(st.pos)) this.u5Go(Math.round(st.pos)); return; }
+      this._swiped = Date.now();
+      const b = Math.round(d.p), fl = Math.abs(d.v) > 0.35 ? -Math.sign(d.v) : 0;
+      let t = Math.round(st.pos);
+      if (fl && t === b) t = b + fl;
+      this.u5Go(clamp(t, b - 2, b + 2));
+    };
+    host.addEventListener("pointerup", end);
+    host.addEventListener("pointercancel", end);
+  }
+  // a tap on the 3D page: the part that was touched, or the piece at the side
+  u5Pick(ev) {
+    const st = this._u5, u = this._u3;
+    if (!st || !u || u.el.parentNode !== st.host) return;
+    const r = st.host.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * 2 - 1, y = 1 - ((ev.clientY - r.top) / r.height) * 2, h = u.pick(x, y);
+    if (h) {
+      const d = h.i - st.goal, k = Math.round(d - Math.round(d / st.n) * st.n);
+      if (k) return this.u5Go(Math.round(st.goal) + k);
+      const e = st.parts[h.i] && st.parts[h.i][h.j];
+      if (e) this.toggle(e);
+      return;
+    }
+    if (st.n > 1 && Math.abs(x) > 0.7) this.u5Go(Math.round(st.goal) + Math.sign(x));
+  }
+  // ---- the 3D icons: one big icon per section, round and round -----------
   uSecs() {
-    const gm = (this.conf && this.conf.utilGroups) || {};
     const items = this.house.utilities.filter((e) => this.st(e));
     return U_SECT.map((x) => {
-      const list = items.filter((e) => (gm[e] === "pool" || gm[e] === "irrigation" || gm[e] === "geyser" ? gm[e] : "more") === x[0]);
-      const tog = list.filter((e) => ["switch", "light", "fan", "input_boolean"].indexOf(domain(e)) >= 0);
+      const list = items.filter((e) => this.uSecOf(e, this.conf && this.conf.utilGroups) === x[0]);
+      const tog = list.filter((e) => U_TOG.indexOf(domain(e)) >= 0);
       const on = tog.filter((e) => this.isOn(e)).length;
       return { k: x[0], title: x[1], def: x[2], col: x[3], list, on, txt: on ? on + " running" : tog.length ? "Off" : list.length + (list.length === 1 ? " reading" : " readings") };
     }).filter((g) => g.list.length);
@@ -3483,18 +3767,26 @@ class Ar4cDash extends HTMLElement {
   // the slider's touch: drag follows the finger, a flick goes one along, a tap on the
   // front icon opens its section; it glides frame by frame from wherever it is
   uMount() {
+    const u5 = this.app && this.app.querySelector(".pg .u5v,.pg .u5g");
+    if (u5) return this.u5Mount(u5);
     const box = this.app && this.app.querySelector(".pg .u3d");
-    if (!box || box.__m) return;
-    box.__m = true;
+    if (!box) return;
+    // a redraw while it's on screen keeps the slider; other sections (Setup) start it again
+    const id = [...box.querySelectorAll(".u3i")].map((x) => x.getAttribute("data-k")).join();
+    if (box.__m === id) return;
+    if (box.__m) { const c = box.cloneNode(true); box.replaceWith(c); return this.uMount(); }
+    box.__m = id;
     const n = Number(box.getAttribute("data-n")), N = Number(box.getAttribute("data-nn"));
     const its = [...box.querySelectorAll(".u3i")], halos = [...box.querySelectorAll(".u3h")], lbs = [...box.querySelectorAll(".u3l")], dots = [...box.querySelectorAll(".u3dots i")];
-    const gs = this.uSecs();
     let cur = this.uix || 0, raf = 0, x0 = null, y0 = 0, t0 = 0, dx = 0, moved = false, pos0 = 0, SP = 200, downIt = null;
     const lay = (pos) => { cur = pos; its.forEach((it, i) => { const l = this.uLay(i, pos, N); it.style.transform = l[0]; it.style.opacity = l[1]; }); };
     const rest = () => {
       const P = ((Math.round(cur) % n) + n) % n;
+      const gs = this.uSecs();
       this.uix = P;
-      lay(Math.round(cur));
+      // the icons repeat all the way round: rest on the first set, as a redraw draws it. Left on
+      // another set, a redraw put a different copy in front and the next tap only turned the slider
+      lay(P);
       halos.forEach((el, j) => (el.style.opacity = j === P ? (gs[j] && gs[j].on ? 1 : 0.45) : 0.004));
       lbs.forEach((el, j) => (el.style.opacity = j === P ? 1 : 0.004));
       dots.forEach((el, j) => el.classList.toggle("cur", j === P));
@@ -3506,6 +3798,7 @@ class Ar4cDash extends HTMLElement {
       cancelAnimationFrame(raf);
       const from = cur, dist = Math.abs(t - from);
       box.classList.add("drag");
+      this.dragging = true; this._dragAt = Date.now(); // no redraw while it glides: it would jump back
       if (dist < 0.004) return rest();
       const D = Math.max(220, Math.min(460, 220 + dist * 170));
       let ts0 = 0;
@@ -3576,15 +3869,19 @@ class Ar4cDash extends HTMLElement {
     let h = "";
     if (so && items.length) h += '<div class="seg" style="margin-top:12px"><div data-act="utab" data-v="items" class="' + (tab === "items" ? "on" : "") + '">Utilities</div><div data-act="utab" data-v="solar" class="' + (tab === "solar" ? "on" : "") + '">Solar</div></div>';
     if (tab === "solar") return h + '<div class="scroll">' + this.solarHtml() + "</div>";
-    // 3D slider (Setup > Utilities page): the sections as big icons; tap one for its switches
-    const gs = this.conf && this.conf.utilPage === "slider" ? this.uSecs() : [];
+    const mode = this.uMode();
+    if (mode === "sculpt" || mode === "gallery" || mode === "glass") {
+      const g5 = this.uSecs();
+      if (g5.length) return h + this.u5Html(g5, mode);
+    }
+    // 3D icons: the sections as big icons; tap one for its switches
+    const gs = mode === "icons" ? this.uSecs() : [];
     if (gs.length > 1) {
       const g = gs.filter((x) => x.k === this.usec)[0];
       if (!g) { this.usec = null; return h + this.uHub(gs); }
       return h + '<div class="u3hd" data-act="uback"><span class="bk">' + line("chevl") + '</span><span class="ic">' + this.uIcon(g) + "</span><div><b>" + esc(g.title) + "</b><small>" + esc(g.txt) + '</small></div></div><div class="scroll"><div class="card ulist">' + this.uRows(g.list) + "</div></div>";
     }
-    const rows = this.uRows(items);
-    return h + '<div class="scroll">' + (rows ? '<div class="card ulist">' + rows + "</div>" : '<div class="empty">No utilities set up.</div>') + "</div>";
+    return h + '<div class="scroll">' + (items.length ? this.uTiles(items) : '<div class="empty">No utilities set up.</div>') + "</div>";
   }
 
   // ---- garage doors (whole home) ------------------------------------------------
@@ -3858,7 +4155,7 @@ class Ar4cDash extends HTMLElement {
     if (tab === "icons") {
       h += '<div class="hint" style="text-align:left;padding:4px 4px 2px">An icon you change here changes on every phone.</div>';
       // the Utilities 3D slider's sections come after the home buttons
-      const usl = this.conf && this.conf.utilPage === "slider" ? this.uSecs() : [];
+      const usl = this.uMode() === "icons" ? this.uSecs() : [];
       const ug = {}; (usl.length > 1 ? usl : []).forEach((g) => (ug["u_" + g.k] = g));
       this.cats(true).concat(Object.keys(ug)).forEach((k) => {
         const mine = this.conf && this.conf.icons && this.conf.icons[k];
@@ -3896,6 +4193,11 @@ class Ar4cDash extends HTMLElement {
       if (st.temp || st.sun || st.motion) {
         const z = Math.round(Math.max(1, Math.min(1.5, Number(this.conf.statusScale || 1))) * 100);
         h += '<div class="setrow" style="flex-wrap:wrap"><span class="lbl">Top right size</span><span class="lbl" data-zv style="margin-left:auto">' + z + '%</span><input type="range" class="rng" data-in="ssize" min="100" max="150" step="5" value="' + z + '"></div>';
+      }
+      if (this.house.utilities.length) {
+        const hm = uPage(this.conf && this.conf.utilPage) || "list", mine = uPage(this.P.util);
+        h += '<div class="setrow" style="flex-wrap:wrap"><span class="lbl">Utilities page</span><div class="chip' + (mine ? "" : " on") + '" data-act="u-look" data-v="">As set up</div>' + U_MODES.map((x) => '<div class="chip' + (mine === x[0] ? " on" : "") + '" data-act="u-look" data-v="' + x[0] + '">' + x[1] + "</div>").join("") +
+          '<div class="hint" style="text-align:left;padding:2px 0 0;width:100%">' + U_MODES.filter((x) => x[0] === (mine || hm))[0][2] + ". " + (mine ? "Only on your phone." : "Set up as: " + U_MODES.filter((x) => x[0] === hm)[0][1] + ".") + "</div></div>";
       }
       if (this.admin && this.setOpen) h += this.brandSetupHtml();
       h += '<div class="lbl" style="padding:6px 4px">Background</div><div class="bgs">';
@@ -4001,12 +4303,11 @@ class Ar4cDash extends HTMLElement {
         h += '<div class="srow"><div><b style="font-weight:500">Show in every room</b><div class="hint" style="text-align:left;padding:0">' + (d.utilRooms ? "On: Utilities is a button in every room" : "Off: Utilities only shows on Whole House") + '</div></div><div class="sw' + (d.utilRooms ? " on" : "") + '" data-act="u-rooms"></div></div>';
       }
       if (c[0] === "utilities" && (d.utilities || []).length) {
-        const sl = d.utilPage === "slider", ug = d.utilGroups || {};
-        h += '<div class="srow"><div><b style="font-weight:500">3D view</b><div class="hint" style="text-align:left;padding:0">' + (sl ? "On: Utilities opens on the 3D icons" : "Off: the plain list of switches") + '</div></div><div class="sw' + (sl ? " on" : "") + '" data-act="u-page" data-v="' + (sl ? "list" : "slider") + '"></div></div>';
-        if (sl) {
-          h += '<div class="hint" style="text-align:left;padding:0">Each section is one big icon to swipe through (round and round); tap it for its switches. Put each one in its section. The icons: Settings &gt; Icons (pick one or upload your own).</div>';
-          d.utilities.forEach((e) => { const g = ug[e] || "more"; h += '<div class="srow" style="flex-wrap:wrap"><small style="flex:1 1 100%">' + esc(this.name(e)) + "</small>" + U_SECT.map((x) => '<div class="chip' + (g === x[0] ? " on" : "") + '" data-act="u-sec" data-e="' + esc(e) + '" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>"; });
-        }
+        const um = uPage(d.utilPage) || "list";
+        h += '<div class="srow" style="flex-wrap:wrap;justify-content:flex-start"><b style="font-weight:500;flex:1 1 100%">Utilities page</b>' + U_MODES.map((x) => '<div class="chip' + (um === x[0] ? " on" : "") + '" data-act="u-page" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>";
+        h += '<div class="hint" style="text-align:left;padding:0">' + U_MODES.filter((x) => x[0] === um)[0][2] + ". Each phone can pick its own in Settings &gt; Look." + (um === "icons" ? " The icons: Settings &gt; Icons (pick one or upload your own)." : "") + "</div>";
+        h += '<div class="hint" style="text-align:left;padding:6px 0 0">Put each one in its section, for the 3D designs:</div>';
+        d.utilities.forEach((e) => { const g = this.uSecOf(e, d.utilGroups); h += '<div class="srow" style="flex-wrap:wrap"><small style="flex:1 1 100%">' + esc(this.name(e)) + "</small>" + U_SECT.map((x) => '<div class="chip' + (g === x[0] ? " on" : "") + '" data-act="u-sec" data-e="' + esc(e) + '" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>"; });
       }
       if (c[0] === "garage" && (d.garage || []).length) {
         // each door: an optional sensor that says open or closed
@@ -4656,7 +4957,7 @@ class Ar4cDash extends HTMLElement {
       });
       if (el.wholeHouse) rooms.unshift({ whole: true, name: "Whole House" });
       const rtsp = (Array.isArray(el.rtsp) ? el.rtsp : []).filter((x) => x && typeof x.url === "string" && x.url).map((x, i) => ({ name: x.name || "Camera " + (i + 1), url: x.url }));
-      this.draft = { rooms, cameras: L(el.cameras), rtsp, security: L(el.security), utilities: el.utilitiesOn ? L(el.utilities) : [], utilGroups: el.utilitiesOn && el.utilGroups && typeof el.utilGroups === "object" ? el.utilGroups : undefined, utilPage: rs.utilPage === "slider" ? "slider" : undefined, utilRooms: this.draft && this.draft.utilRooms, lightTypes: rs.lightTypes || {}, lightTone: rs.lightTone, houseImage: rs.houseImage, weather: this.draft && this.draft.weather };
+      this.draft = { rooms, cameras: L(el.cameras), rtsp, security: L(el.security), utilities: el.utilitiesOn ? L(el.utilities) : [], utilGroups: el.utilitiesOn && el.utilGroups && typeof el.utilGroups === "object" ? el.utilGroups : undefined, utilPage: ["slider", "glass", "icons"].indexOf(rs.utilPage) >= 0 ? rs.utilPage : undefined, utilRooms: this.draft && this.draft.utilRooms, lightTypes: rs.lightTypes || {}, lightTone: rs.lightTone, houseImage: rs.houseImage, weather: this.draft && this.draft.weather };
       this.dirty = true;
       this.sOpen = 0;
       this._toast("Copied " + rooms.length + (rooms.length === 1 ? " room" : " rooms") + ": check it, then Save");
@@ -5344,10 +5645,22 @@ class Ar4cDash extends HTMLElement {
     const room = this.room();
     switch (act) {
       case "uback": this.usec = null; break;
-      case "u-page": if (v === "slider") this.draft.utilPage = "slider"; else delete this.draft.utilPage; this.dirty = true; break;
+      case "u-page": if (v !== "list") this.draft.utilPage = v; else delete this.draft.utilPage; this.dirty = true; break;
       case "u-rooms": if (this.draft.utilRooms) delete this.draft.utilRooms; else this.draft.utilRooms = true; this.dirty = true; break;
-      case "u-sec": { const g = (this.draft.utilGroups = this.draft.utilGroups || {}); if (v === "more") delete g[e]; else g[e] = v; this.dirty = true; break; }
-      case "go": this.ren = false; this.renDraft = null; this.ordDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); if (this.page === "watch" && this.wv) this.wv.view = null; this.code = null; this.usec = null; if (this.page === "cameras") this._camLoop(); break;
+      case "u-look": if (v) this.P.util = v; else delete this.P.util; this._save(); break;
+      case "u-go": this.u5Go(Math.round(this._u5 ? this._u5.goal : 0) + Number(v)); return;
+      case "u-pick": this.u5Pick(ev); return;
+      case "u-flip": {
+        const st = this._u5; if (!st || !st.panes) return;
+        const N = st.panes.length, x = Number(t.getAttribute("data-i")) - st.goal, k = Math.round(x - Math.round(x / N) * N);
+        if (k) { this.u5Go(Math.round(st.goal) + k); return; }
+        const g = this.uSecs()[this.uix]; this.uflp = g && this.uflp !== g.k ? g.k : null; break;
+      }
+      case "u-sec": {
+        // nothing sorted yet: what the names say is kept, then this one is moved
+        if (!this.draft.utilGroups || !Object.keys(this.draft.utilGroups).length) { this.draft.utilGroups = {}; this.draft.utilities.forEach((x) => { this.draft.utilGroups[x] = this.uSecOf(x); }); }
+        this.draft.utilGroups[e] = v; this.dirty = true; break; }
+      case "go": this.ren = false; this.renDraft = null; this.ordDraft = null; this.spAll = false; this.page = t.getAttribute("data-k"); if (this.page === "watch" && this.wv) this.wv.view = null; this.code = null; this.usec = null; this.uflp = null; if (this.page === "cameras") this._camLoop(); break;
       case "back": if (this.editing()) break; this.ren = false; this.renDraft = null; this.ordDraft = null; if (this.page === "utilities" && this.usec && v !== "home") { this.usec = null; break; } this.usec = null; if (this.sp) this.sp.stop(); this.libOpen = null; this.page = "home"; this.viewCam = null; this.code = null; this._stopLive(); break;
       case "rooms": if (this.editing()) break; this.sheet = this.sheet === "rooms" ? null : "rooms"; this._sheetIn = !!this.sheet; break;
       case "lscenes": clearTimeout(this._lsT); this.sheet = "lscenes"; this._sheetIn = true; break;
