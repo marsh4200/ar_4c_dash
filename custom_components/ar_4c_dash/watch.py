@@ -387,6 +387,8 @@ def step_label(hass: Any, st: dict[str, Any]) -> list[str]:
         return ["Turning on " + n, ""] if _dom(e) not in ("button", "input_button") else ["Pressing " + n, ""]
     if t == "press":
         return ["Pressing " + n, ""]
+    if t == "off":
+        return ["Turning off " + n, ""]
     if t == "input":
         return ["Switching to " + str(st.get("label") or v or n or "?"), n if v else ""]
     if t == "source":
@@ -449,11 +451,15 @@ async def run_step(hass: Any, st: dict[str, Any], tvs: Any = (), limit: float | 
     cur = hass.states.get(e) if e else None
     d = _dom(e)
     ir = tv.ir_player(hass, e)  # what it says is only what was last sent: always send
-    if t == "press" or (t in ("on", "input", "source", "app") and d in ("button", "input_button")):
+    if t == "press" or (t in ("on", "off", "input", "source", "app") and d in ("button", "input_button")):
         if not e:
             raise ValueError("no button picked")
         await _press(hass, e)
         return "done"
+    if t == "off":
+        if not e:
+            raise ValueError("no device picked")
+        return await _power_step(hass, {"t": "_off", "how": "cmd" if d == "remote" and v else "off", "e": e, "v": v})
     if t == "on" and d == "remote":
         if isinstance(v, str) and v:
             # an IR / RF remote: send its power command (we can't know whether the TV is on)
@@ -619,13 +625,13 @@ def _uses(src: dict[str, Any] | None) -> set[str]:
     return out
 
 
-def _power_on(power: Any, legacy: set[str], dev: str, when: str) -> bool:
+def _power_on(power: Any, legacy: set[str], dev: str, when: str, chg: bool = True) -> bool:
     """Does this device go off? when: "tv" (TV off / Room Off) or "sw" (changing to
     a source that doesn't use it). Default: yes, unless an older config said stay on."""
     p = power.get(dev) if isinstance(power, dict) else None
     if isinstance(p, dict) and isinstance(p.get(when), bool):
         return p[when]
-    return dev not in legacy
+    return dev not in legacy and (when == "tv" or chg)
 
 
 def _pmap(room: Any, src: dict[str, Any] | None) -> dict[str, Any]:
@@ -639,12 +645,13 @@ def _pmap(room: Any, src: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
-def _exit_runs(st: dict[str, Any], when: str) -> bool:
+def _exit_runs(st: dict[str, Any], when: str, chg: bool = True) -> bool:
     """Does a leaving step run now? when: "tv" (TV off / Room Off) or "sw" (another
     source picked). A "Press button" step has its own switches ("when": {"tv", "sw"});
     by default it's sent on TV off only, since a button like Power would switch the
-    TV off when only the source changes. Every other leaving step runs on both."""
-    if st.get("t") != "press":
+    TV off when only the source changes. Every other leaving step runs on both
+    (chg False, a wall panel's room: on TV off only, unless its switches say so)."""
+    if st.get("t") != "press" and chg:
         return True
     w = st.get("when")
     if isinstance(w, dict) and isinstance(w.get(when), bool):
@@ -652,14 +659,19 @@ def _exit_runs(st: dict[str, Any], when: str) -> bool:
     return when == "tv"
 
 
-def _leave_plan(used: list[list[Any]], old: dict[str, Any] | None, new: dict[str, Any] | None, power: Any, legacy: set[str], when: str, held: Any = (), free: Any = ()) -> tuple[list[dict[str, Any]], list[list[Any]]]:
+def _leave_plan(used: list[list[Any]], old: dict[str, Any] | None, new: dict[str, Any] | None, power: Any, legacy: set[str], when: str, held: Any = (), free: Any = (), chg: bool = True) -> tuple[list[dict[str, Any]], list[list[Any]]]:
     """Leaving a source: its "when leaving" steps, then every device switched on
     since the last TV off that the new source doesn't use goes off, or, when the
     room keeps it on, its playback is stopped. Returns (steps, what is still on).
     held / free: off buttons (_off_key) that stay on / go off whatever device they are
-    sent through: one blaster is the TV's, the decoder's and the amp's."""
+    sent through: one blaster is the TV's, the decoder's and the amp's.
+    chg: changing source switches off what the new one doesn't use, unless Setup says not
+    (room "changeOff"; False on wall panels: there only what Setup says)."""
     keep = _uses(new)
-    steps = [st for st in _steps(old.get("exit")) if _exit_runs(st, when)] if old else []
+    steps = [st for st in _steps(old.get("exit")) if _exit_runs(st, when, chg)] if old else []
+    if old and when == "sw":
+        steps = _steps(old.get("chg")) + steps  # its "when changing source" steps
+    mine = {_step_off(st) for st in steps}
     still: list[list[Any]] = []
     stopped: set[str] = set()
     for item in used:
@@ -669,11 +681,13 @@ def _leave_plan(used: list[list[Any]], old: dict[str, Any] | None, new: dict[str
         btn = _off_key(how, e, cmd)
         if btn in held or (dev in keep and btn not in free):
             still.append(item)
-        elif _power_on(power, legacy, dev, when):
+        elif btn in mine:
+            continue  # a leaving step sends that very button: not twice
+        elif _power_on(power, legacy, dev, when, chg):
             steps.append({"t": "_off", "how": how, "e": e, "v": cmd, "dev": dev})
         else:
             still.append(item)
-            if _dom(dev) == "media_player" and dev not in stopped:
+            if chg and _dom(dev) == "media_player" and dev not in stopped:
                 stopped.add(dev)
                 steps.append({"t": "_stop", "e": dev})
     return steps, still
@@ -766,6 +780,10 @@ class _Watch:
         self.late: dict[str, dict[str, Any]] = {}
         #: TV sensor -> when it was last asked to read again
         self.asked: dict[str, float] = {}
+        #: room -> the source it's on, when only a wall panel has that one
+        self.guest: dict[str, str] = {}
+        #: room -> the name of the last source started there (a panel can have it by another id)
+        self.names: dict[str, str] = {}
         self.store: Store[dict[str, Any]] | None = None
 
     def forget(self, key: str) -> None:
@@ -777,7 +795,7 @@ class _Watch:
 
 
 #: kept over a restart
-_KEEP = ("active", "used", "sent", "left", "known")
+_KEEP = ("active", "used", "sent", "left", "known", "names")
 
 
 def _w(hass: HomeAssistant) -> _Watch:
@@ -827,7 +845,7 @@ async def async_setup(hass: HomeAssistant, config_signal: str) -> Any:
     rooms = _rooms(hass)
     for k in _KEEP:
         for key, v in (saved.get(k) or {}).items():
-            if key in rooms and key not in getattr(w, k):
+            if (key in rooms or not pro_sync.gone(hass, key)) and key not in getattr(w, k):
                 getattr(w, k)[key] = v
     w.seen.update({e: True for e in saved.get("seen") or {}})
     w.seen_off.update({e: True for e in saved.get("seen_off") or {}})
@@ -847,8 +865,11 @@ async def async_setup(hass: HomeAssistant, config_signal: str) -> Any:
             stop[0]()
         now = _rooms(hass)
         for key, sid in list(w.active.items()):
-            if not any(s.get("id") == sid for s in (now.get(key) or {}).get("sources") or []):
-                w.forget(key)  # that source isn't in Setup any more
+            if not any(s.get("id") == sid for s in (now.get(key) or {}).get("sources") or []) and w.guest.get(key) != sid and pro_sync.gone(hass, key):
+                for d in (w.active, w.cur, w.runs):  # that source isn't in Setup any more
+                    d.pop(key, None)
+                if key not in now:
+                    w.forget(key)
         ents = {key: tv.sense(hass, r)[0] for key, r in now.items()}
         used = {st.get("e") for r in now.values() for s in r["sources"] for st in _steps(s.get("steps"))}
         w.sensors = {e: ps for e in used if tv.ir_player(hass, e) and (ps := tv.power_sensor(hass, e))}
@@ -864,6 +885,16 @@ async def async_setup(hass: HomeAssistant, config_signal: str) -> Any:
         for key in [k for k in w.tv if k not in ents]:
             w.tv.pop(key)
         for key, e in ents.items():
+            if key in w.tv and w.tv[key]["e"] != e:  # something else says it now: what the old one was asked is over
+                for d in (w.pend, w.late, w.known):
+                    d.pop(key, None)
+                for d in (w.looks, w.timers):
+                    if key in d:
+                        d.pop(key)()
+                for d in (w.rise, w.verify):
+                    t = d.pop(key, None)
+                    if t and not t.done():
+                        t.cancel()
             _check(hass, key, e)
 
     follow()
@@ -947,7 +978,11 @@ def _look(hass: HomeAssistant, key: str, e: str, secs: float) -> None:
     @callback
     def go(_now: Any) -> None:
         w.looks.pop(key, None)
-        _check(hass, key, e)
+        room = _rooms(hass).get(key)
+        if room is None:
+            _look(hass, key, e, 5)  # its setup is being loaded again
+        elif tv.sense(hass, room)[0] == e:
+            _check(hass, key, e)
 
     w.looks[key] = async_call_later(hass, secs, go)
 
@@ -993,7 +1028,7 @@ def _check(hass: HomeAssistant, key: str, e: str | None) -> None:
                 w.known[key] = False  # it never came on: not "switched off by hand"
             elif on and e and e not in w.seen_off:
                 w.stuck[e] = True
-                _LOGGER.warning("4C Dash watch: %s still says the TV is on after TV off, and has never said off: it isn't used until it does", e)
+                _LOGGER.warning("Watch: %s still says the TV is on after TV off, and has never said off: it isn't used until it does", e)
         on = _read(hass, key, room, e)
     elif key in w.late and not p and on is not None:
         q = w.late[key]
@@ -1042,7 +1077,7 @@ def _by_hand(hass: HomeAssistant, key: str, e: str) -> None:
         w.used[key] = used
     if sent:
         w.sent[key] = [p for p in sent if not p.startswith("tv:")]
-    _LOGGER.info("4C Dash watch: the TV in room %s was switched off by hand", key)
+    _LOGGER.info("Watch: the TV in room %s was switched off by hand", key)
     _tell(hass)
 
 
@@ -1055,8 +1090,51 @@ def _mark(st: dict[str, Any], role: str) -> str:
 
 
 @callback
-def adopt(hass: HomeAssistant, key: str, sid: str) -> None:
-    """A wall panel started this source: it has sent the source's power buttons."""
+def shown(hass: HomeAssistant) -> dict[str, str]:
+    """{room: the source it's on}, from the moment it's tapped."""
+    w = _w(hass)
+    return {**w.active, **w.cur}
+
+
+@callback
+def follow(hass: HomeAssistant, key: str, sid: str | None, used: list[list[Any]]) -> bool:
+    """A source was started (sid), or the room switched off (None), somewhere else that has the
+    same room: a wall panel, or a phone. It sent the buttons; this only keeps up, so nothing
+    here is sent twice or the wrong way round. None with used: the TV was switched off by hand,
+    and those are still on. Returns whether anything changed."""
+    w = _w(hass)
+    was = w.cur.get(key) or w.active.get(key)
+    if sid is not None:
+        if was == sid and w.active.get(key) == sid:
+            return False
+        _stop_tasks(w, key)
+        w.runs.pop(key, None)  # the checklist of an older start here
+        if w.run and w.run.get("key") == key:
+            w.run = None
+        w.active[key] = w.cur[key] = sid
+        w.used[key] = [list(x) for x in used]
+        _adopt(hass, key, sid)
+        return True
+    if not was:
+        if used or key not in w.left:
+            return False
+        w.forget(key)  # what was still on after the TV was switched off by hand went off too
+        return True
+    _stop_tasks(w, key)
+    boxes = [p for p in w.sent.get(key, []) if not p.startswith("tv:")]
+    w.forget(key)
+    if used:
+        w.left[key], w.used[key] = was, [list(x) for x in used]
+        if boxes:
+            w.sent[key] = boxes
+    else:
+        _released(hass, key)
+    return True
+
+
+@callback
+def _adopt(hass: HomeAssistant, key: str, sid: str) -> None:
+    """Started somewhere else: that has sent the source's power buttons."""
     w = _w(hass)
     w.left.pop(key, None)
     room = _rooms(hass).get(key)
@@ -1065,18 +1143,23 @@ def adopt(hass: HomeAssistant, key: str, sid: str) -> None:
         sen = tv.sense(hass, room)[0]
         steps = tv.starts(hass, room, src, sen)
         who = tv.roles(hass, src, steps, sen)
-        if "tv" in who.values() and tv.reading(hass, room, sen) is False:
-            _expect(hass, key, room, sen, True)  # the panel has just sent it
         sent = w.sent.setdefault(key, [])
+        had, on = any(p.startswith("tv:") for p in sent), tv.reading(hass, room, sen)
+        if "tv" in who.values() and (on is False or key in w.pend or (on is None and not had)):
+            _expect(hass, key, room, sen, True)  # it has just been sent
         sent += [p for p in dict.fromkeys(_mark(steps[i], r) for i, r in who.items()) if p not in sent]
 
 
 @callback
-def released(hass: HomeAssistant, key: str) -> None:
-    """A wall panel switched this room's TV off."""
+def _released(hass: HomeAssistant, key: str) -> None:
+    """This room's TV was switched off somewhere else."""
+    w = _w(hass)
     room = _rooms(hass).get(key) or {}
     sen = tv.sense(hass, room)[0]
-    if tv.reading(hass, room, sen):
+    if (room.get("tvPower") or {}).get("keepOn") or not any(r != "box" for r, _p, _off in _off_btns(hass, room, sen)):
+        w.pend.pop(key, None)  # nothing switches this TV off
+        return
+    if tv.reading(hass, room, sen) is not False or key in w.pend:
         _expect(hass, key, room, sen, False)
 
 
@@ -1117,6 +1200,14 @@ def _off_key(how: Any, e: Any, cmd: Any) -> tuple[str, str]:
     return (str(how), str(e) if how == "press" else f"{e}|{cmd}")
 
 
+def _step_off(st: dict[str, Any]) -> tuple[str, str] | None:
+    """The button a leaving step sends, as an off button's key."""
+    t, e = st.get("t"), _ent(st.get("e"))
+    if t == "press" or _dom(e) in ("button", "input_button"):
+        return _off_key("press", e, None)
+    return _off_key("cmd", e, st["v"]) if t in ("cmd", "off") and st.get("v") else _off_key("off", e, None) if t == "off" else None
+
+
 def _off_btns(hass: Any, room: dict[str, Any], sen: str | None) -> list[tuple[str, str, tuple[str, str]]]:
     """Every power button in the room's sources that has an off button:
     (whose: "tv", "projector" or "box", the button that switches it on, its off button)."""
@@ -1155,7 +1246,7 @@ def _really_on(todo: list[dict[str, Any]], btns: list[tuple[str, str, tuple[str,
     """Without the off buttons of a decoder / amp that was never switched on (its start was
     cut short): a toggle would switch it on."""
     never = {off for r, _p, off in btns if r == "box"} - {off for r, p, off in btns if r == "box" and p in sent}
-    return [s for s in todo if not (s["t"] == "_off" and _off_key(s.get("how"), s.get("e"), s.get("v")) in never)]
+    return [s for s in todo if (_off_key(s.get("how"), s.get("e"), s.get("v")) if s["t"] == "_off" else _step_off(s)) not in never]
 
 
 def _net(hass: Any, room: dict[str, Any], sen: str | None) -> tuple[set[str], set[str]]:
@@ -1185,9 +1276,9 @@ async def _ask(hass: HomeAssistant, e: str | None, limit: float = 3.0) -> None:
         try:
             await hass.services.async_call("homeassistant", "update_entity", {"entity_id": [e]}, blocking=True)
         except Exception:  # noqa: BLE001 - it can't be asked: what it last said counts
-            _LOGGER.debug("4C Dash watch: couldn't read %s again", e)
+            _LOGGER.debug("Watch: couldn't read %s again", e)
 
-    await asyncio.wait({hass.async_create_background_task(ask(), "4C Dash: read the TV")}, timeout=limit)
+    await asyncio.wait({hass.async_create_background_task(ask(), "Watch: read the TV")}, timeout=limit)
 
 
 async def _tv_check(hass: HomeAssistant, key: str, room: dict[str, Any], sen: str | None, to: bool) -> bool | None:
@@ -1262,7 +1353,7 @@ async def _echo(hass: HomeAssistant, st: dict[str, Any]) -> None:
     try:
         await run_step(hass, st)
     except Exception:  # noqa: BLE001
-        _LOGGER.debug("4C Dash watch: input again failed", exc_info=True)
+        _LOGGER.debug("Watch: input again failed", exc_info=True)
 
 
 async def _came_on(hass: HomeAssistant, key: str, room: dict[str, Any], sen: str, power: dict[str, Any] | None, inputs: list[dict[str, Any]], tvs: Any) -> None:
@@ -1277,7 +1368,7 @@ async def _came_on(hass: HomeAssistant, key: str, room: dict[str, Any], sen: str
                 if tv.numbered(hass, st):
                     await _echo(hass, st)
             except Exception:  # noqa: BLE001
-                _LOGGER.warning("4C Dash watch: the input after the TV came on failed", exc_info=True)
+                _LOGGER.warning("Watch: the input after the TV came on failed", exc_info=True)
 
     warm = room.get("tvWarm")
     warm = warm if isinstance(warm, (int, float)) else TV_WARM
@@ -1291,11 +1382,11 @@ async def _came_on(hass: HomeAssistant, key: str, room: dict[str, Any], sen: str
     for _ in range(TV_TRIES):
         if ok is not False or not power or not _may_retry(w, room, sen, True):
             return
-        _LOGGER.info("4C Dash watch: the TV in room %s didn't come on, sending its power button once more", key)
+        _LOGGER.info("Watch: the TV in room %s didn't come on, sending its power button once more", key)
         try:
             await _tv_press(hass, key, room, sen, power, True, again=True)
         except Exception:  # noqa: BLE001
-            _LOGGER.warning("4C Dash watch: the TV's power button failed", exc_info=True)
+            _LOGGER.warning("Watch: the TV's power button failed", exc_info=True)
             return
         await _tv_warm(hass, key, room)
         await again()
@@ -1331,7 +1422,7 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
         """Its sensor hasn't shown the TV on yet: see to that without holding anyone up."""
         p, t = w.pend.get(key), w.rise.get(key)
         if sen and p and p["want"] and (t is None or t.done()):
-            w.rise[key] = hass.async_create_background_task(_came_on(hass, key, room, sen, power, inputs, tvs), "4C Dash: did the TV come on")
+            w.rise[key] = hass.async_create_background_task(_came_on(hass, key, room, sen, power, inputs, tvs), "Watch: did the TV come on")
 
     moved = waived = False  # since the start / the last Wait: was something switched, was something already so
     for i, st in enumerate(steps):
@@ -1386,7 +1477,7 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
                     t = w.echo.pop(key, None)
                     if t and not t.done():
                         t.cancel()
-                    w.echo[key] = hass.async_create_background_task(_echo(hass, st), "4C Dash: input once more")
+                    w.echo[key] = hass.async_create_background_task(_echo(hass, st), "Watch: input once more")
             if st["t"] == "wait":
                 moved = waived = False
             elif run["state"][i] == "skip":
@@ -1400,7 +1491,7 @@ async def _run(hass: HomeAssistant, room: dict[str, Any], src: dict[str, Any], v
             run["state"][i] = "fail"
             run["why"][i] = str(err) if isinstance(err, ValueError) else ""
             run["fails"] += 1
-            _LOGGER.warning("4C Dash watch %s: step %d (%s) failed: %s", src.get("id"), i + 1, st.get("t"), err)
+            _LOGGER.warning("Watch %s: step %d (%s) failed: %s", src.get("id"), i + 1, st.get("t"), err)
     run["done"] = True
     w.active[key] = src.get("id")
     _tell(hass)
@@ -1438,7 +1529,7 @@ def _start(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dic
         # the screen stays on, unless the new source is on the other one (TV / projector) or needs none
         held = {off for r, p, off in btns if p in ons or (r != "box" and (r in screens or (not screens and not src.get("noTv"))))}
         free = {off for _r, _p, off in btns} - held
-        pre, still = _leave_plan(used, old, src, _pmap(power, old), legacy, "sw", held, free)
+        pre, still = _leave_plan(used, old, src, _pmap(power, old), legacy, "sw", held, free, room.get("changeOff") is not False)
         # a "Remote command" leaving step that is the TV's own power button is for TV off
         who = tv.roles(hass, old or {}, pre, sen)
         mine = _screen_btns(btns)
@@ -1447,11 +1538,18 @@ def _start(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dic
         if on is False:
             screen = {off for r, _p, off in btns if r != "box"}
             pre = [s for s in pre if not (s["t"] == "_off" and _off_key(s.get("how"), s.get("e"), s.get("v")) in screen)]
-        gone = {_off_key(s.get("how"), s.get("e"), s.get("v")) for s in pre if s["t"] == "_off"}
+        not_net = _net(hass, room, sen)[1]
+        pre = [s for s in pre if not (s["t"] == "off" and s.get("e") in not_net)]
+        gone = {_off_key(s.get("how"), s.get("e"), s.get("v")) if s["t"] == "_off" else _step_off(s) for s in pre}
         went = {p for _r, p, off in btns if off in gone} | {tv.pid(s) for s in pre if s["t"] != "_off"}
         w.sent[key] = [p for p in w.sent.get(key, []) if p.removeprefix("tv:") not in went]
     w.used[key] = still + [x for x in _turned_on(src, new, _net(hass, room, sen)[1]) if not any(y[:3] == x[:3] for y in still)]
     w.cur[key] = src.get("id")
+    w.names[key] = str(src.get("name") or "")
+    if v.get("guest"):
+        w.guest[key] = src.get("id")
+    else:
+        w.guest.pop(key, None)
     when = "sw" if was and on is not False else "tv"
     w.tasks[key] = hass.async_create_task(_run(hass, room, src, v, pre, when))
 
@@ -1466,10 +1564,17 @@ def _off(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
     offs = [x for x in w.used.get(key, []) if not (x[0] == "off" and x[1] in not_net)]
     if src is not None:
         offs += [x for x in _turned_on(src, tv.starts(hass, room, src, sen), not_net) if not any(y[:3] == x[:3] for y in offs)]
+    if src is None and v.get("all"):
+        # nothing is known to be on: every device the room's sources can switch off for certain,
+        # and the TV's button, which is only sent if its sensor says it's on
+        scr = {off for r, _p, off in _off_btns(hass, room, sen) if r == "tv"}
+        for s2 in room.get("sources") or []:
+            offs += [x for x in _turned_on(s2, tv.starts(hass, room, s2, sen), not_net) if (x[0] == "off" or _off_key(*x[:3]) in scr) and not any(y[:3] == x[:3] for y in offs)]
     power, legacy = _power(cfg, v.get("room"))
     # the source's leaving steps, then everything the room's toggles switch off
     # with the TV (what stays on has its playback stopped)
-    todo = _leave_plan(offs, src, None, _pmap(power, src), legacy, "tv")[0]
+    todo = _leave_plan(offs, src, None, _pmap(power, src), legacy, "tv", chg=room.get("changeOff") is not False)[0]
+    todo = [s for s in todo if not (s["t"] == "off" and s.get("e") in not_net)]
     btns = _off_btns(hass, room, sen)
     sent = w.sent.get(key, [])
     if key in w.cur or key in w.active or key in w.left:
@@ -1480,7 +1585,7 @@ def _off(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
     screen = {off for r, _p, off in btns if r != "box"}
     who = tv.roles(hass, src or {}, todo, sen)
     known = _screen_btns(btns)
-    mine = {i for i, s in enumerate(todo) if who.get(i) == "tv" or (s["t"] in ("press", "cmd") and tv.pid(s) in known) or (s["t"] == "_off" and _off_key(s.get("how"), s.get("e"), s.get("v")) in screen)}
+    mine = {i for i, s in enumerate(todo) if who.get(i) == "tv" or (s["t"] in ("press", "cmd", "off") and tv.pid(s) in known) or (s["t"] == "_off" and _off_key(s.get("how"), s.get("e"), s.get("v")) in screen)}
     if any(todo[i]["t"] != "_off" for i in mine):  # a leaving step does it: not the off button as well
         drop = {i for i in mine if todo[i]["t"] == "_off"}
         todo, mine = [s for i, s in enumerate(todo) if i not in drop], {i - sum(d < i for d in drop) for i in mine - drop}
@@ -1489,7 +1594,7 @@ def _off(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
     before = w.offs.get(key)
     w.forget(key)
     if had and not mine and not isoff and not (room.get("tvPower") or {}).get("keepOn"):
-        _LOGGER.warning("4C Dash watch: %s has nothing that switches its TV off. Set Switched off by for the TV in Setup", room.get("name"))
+        _LOGGER.warning("Watch: %s has nothing that switches its TV off. Set Switched off by for the TV in Setup", room.get("name"))
     if had and not mine and not isoff:
         # nothing in Setup switches this TV off, so it's still on: the next source mustn't press its button
         w.sent[key] = [p for p in sent if p.startswith("tv:")]
@@ -1513,7 +1618,7 @@ def _off(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
                 on, wait = _tv_now(hass, key, room, sen)
                 t = w.verify.get(key)
                 if on is False and wait and not isoff and (t is None or t.done()):  # its off was only just sent: make sure of it
-                    w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, st), "4C Dash: did the TV go off")
+                    w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, st), "Watch: did the TV go off")
                 if isoff or on is False or (on is None and not had and not room.get("tvDiscrete")):
                     continue
                 if "projector" in tv.words(hass, st):
@@ -1523,9 +1628,9 @@ def _off(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[
                 if t and not t.done():
                     t.cancel()
                 await _tv_press(hass, key, room, sen, st, False)
-                w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, st), "4C Dash: did the TV go off")
+                w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, st), "Watch: did the TV go off")
             except Exception:  # noqa: BLE001 - one device must not stop the rest
-                _LOGGER.warning("4C Dash watch: TV off step %s %s failed", st.get("t"), st.get("e"), exc_info=True)
+                _LOGGER.warning("Watch: TV off step %s %s failed", st.get("t"), st.get("e"), exc_info=True)
 
     w.offs[key] = hass.async_create_task(go())
     _tell(hass)
@@ -1538,11 +1643,11 @@ async def _went_off(hass: HomeAssistant, key: str, room: dict[str, Any], sen: st
     for _ in range(TV_TRIES):
         if not _may_retry(w, room, sen, False) or await _tv_shows(hass, key, room, sen, False, _window(w, sen or "", False)) is not False:
             return
-        _LOGGER.info("4C Dash watch: the TV in room %s didn't go off, sending its power button once more", key)
+        _LOGGER.info("Watch: the TV in room %s didn't go off, sending its power button once more", key)
         try:
             await _tv_press(hass, key, room, sen, st, False, again=True)
         except Exception:  # noqa: BLE001
-            _LOGGER.warning("4C Dash watch: TV off failed", exc_info=True)
+            _LOGGER.warning("Watch: TV off failed", exc_info=True)
 
 
 def _fix(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any], src: dict[str, Any]) -> None:
@@ -1598,7 +1703,7 @@ async def _off_again(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any]
         t.cancel()
     w.sent.pop(key, None)
     await _tv_press(hass, key, room, sen, out, False)
-    w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, out), "4C Dash: did the TV go off")
+    w.verify[key] = hass.async_create_background_task(_went_off(hass, key, room, sen, out), "Watch: did the TV go off")
 
 
 async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v: dict[str, Any]) -> None:

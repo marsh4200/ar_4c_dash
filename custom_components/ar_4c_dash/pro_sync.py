@@ -1,5 +1,10 @@
 """Keeps the dash and AR NSPanel Pro showing the same Watch source.
 
+With AR NSPanel Pro 7.1 or newer, a room that is on the dash as well as on a panel has one
+engine: the dash's. The panel hands every tap to it (API below) and shows what it says, so
+the TV's power button is never sent by two that don't know of each other. The rest of this
+file is for older panels, which run their own.
+
 Optional on both sides. When AR NSPanel Pro isn't installed none of this does
 anything and the dash works on its own. When it is, a source started on a phone
 shows as "on" on every panel that has that room, and a source started (or TV off)
@@ -26,6 +31,7 @@ import logging
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +42,17 @@ PRO_SIGNAL = f"{PRO}_rs_watch_changed"
 PRO_API = f"{PRO}_rs_watch_api"
 
 _SEEN = "ar_4c_dash_pro_seen"
+#: for AR NSPanel Pro 7.1 and newer. A TV can only have one that decides when its power button
+#: is sent. So for a room that is on the dash as well, the panel hands every tap to the dash:
+#: {"find": fn(room name, its sources) -> the dash's room key or None, "tv": fn(key) -> its "tv..."
+#: settings, "act": async fn(key, the panel's room, action, value), "state": fn() -> watch.state,
+#: "name": fn(key, source id) -> that source's name}. The signal of the same name says it came or went
+API = "ar_4c_dash_watch_api"
+
+
+def gone(hass: HomeAssistant, key: str) -> bool:
+    """watch.py: a room that isn't in Setup is really gone (every home is always loaded)."""
+    return True
 
 
 def _norm(name: Any) -> str:
@@ -88,25 +105,126 @@ def _name_of(sources: list[dict[str, str]], sid: str) -> str:
     return next((s["name"] for s in sources if s["id"] == sid), "")
 
 
-# ---- dash -> panels ------------------------------------------------------------------
+# A room whose TV was switched off by hand, with the rest still on, is passed on as off (None)
+# with what is still on; LEFT marks it, so switching off the rest is passed on too.
+LEFT = "~"
+
+
+def _sid(x: str | None) -> str | None:
+    return None if x is None or x.startswith(LEFT) else x
+
+
+def _shown(hass: HomeAssistant) -> dict[str, str]:
+    from . import watch
+
+    return {**{k: LEFT + v for k, v in watch._w(hass).left.items()}, **watch.shown(hass)}
+
+
+# ---- a panel (7.1 and newer) in a room the dash has too: the dash does it --------------------
+
+
+def _place(hass: HomeAssistant, key: str) -> tuple[str, int, dict[str, Any]] | None:
+    """(home id, room number, the room) for a watch key."""
+    hid, i = key.rsplit(":", 1) if ":" in key else ("h1", key)
+    for h, conf in _homes(hass):
+        rooms = conf.get("rooms") or []
+        if h == hid and int(i) < len(rooms):
+            return hid, int(i), rooms[int(i)]
+    return None
+
+
+def find(hass: HomeAssistant, name: str, sources: list[dict[str, Any]]) -> str | None:
+    """The dash's room of that name (with Watch sources). In several homes: the one with the
+    most sources in common."""
+    best: tuple[int, str] | None = None
+    for key, rname, srcs in _dash_rooms(hass):
+        if srcs and _norm(rname) and _norm(rname) == _norm(name):
+            n = sum(1 for s in sources if _find(srcs, str(s.get("id")), str(s.get("name") or "")))
+            if best is None or n > best[0]:
+                best = (n, key)
+    return best[1] if best else None
+
+
+def room_tv(hass: HomeAssistant, key: str) -> dict[str, Any]:
+    """How that room's TV is set up in the dash's Setup."""
+    at = _place(hass, key)
+    return {k: copy.deepcopy(v) for k, v in at[2].items() if k.startswith("tv")} if at else {}
+
+
+def merged(hass: HomeAssistant, key: str, room: dict[str, Any]) -> dict[str, Any]:
+    """The panel's room as the dash runs it: the panel's sources, with the TV as it is set up
+    here, and the dash's other sources (one of those may be on)."""
+    from . import tv
+
+    mine = (_place(hass, key) or ("", 0, {}))[2]
+    ids = {s.get("id") for s in room.get("sources") or []}
+    return {
+        **{k: v for k, v in room.items() if not k.startswith("tv")},
+        **room_tv(hass, key),
+        "watchPower": {**(mine.get("watchPower") or {}), **(room.get("watchPower") or {})},
+        "sources": [*(room.get("sources") or []), *(s for s in mine.get("sources") or [] if isinstance(s, dict) and s.get("id") not in ids)],
+        "tvSense": tv.sense(hass, mine)[0] or "none",  # the one the dash follows
+    }
+
+
+async def act(hass: HomeAssistant, key: str, room: dict[str, Any], action: str, v: dict[str, Any]) -> None:
+    """A tap on a panel."""
+    from . import watch
+
+    at = _place(hass, key)
+    if at is None:
+        return
+    hid, i, mine = at
+    guest = not any(isinstance(s, dict) and s.get("id") == v.get("src") for s in mine.get("sources") or [])
+    await watch.async_action(hass, {"rooms": [{}] * i + [merged(hass, key, room)]}, action, {**v, "home": hid, "room": i, "guest": guest})
+
+
+def setup(hass: HomeAssistant) -> Any:
+    """Let the panels know the dash is here. Returns how to stop."""
+    from . import watch
+
+    def name(key: str, sid: str) -> str:
+        at = _place(hass, key)
+        return next((str(s.get("name") or "") for s in (at[2].get("sources") if at else None) or [] if isinstance(s, dict) and s.get("id") == sid), watch._w(hass).names.get(key, ""))
+
+    hass.data[API] = {
+        "find": lambda n, srcs: find(hass, n, srcs), "tv": lambda key: room_tv(hass, key), "merged": lambda key, room: merged(hass, key, room),
+        "act": lambda *a: act(hass, *a), "state": lambda: watch.state(hass), "name": name,
+    }
+    async_dispatcher_send(hass, API)
+
+    @callback
+    def stop() -> None:
+        hass.data.pop(API, None)
+        async_dispatcher_send(hass, API)
+
+    return stop
+
+
+def _one(hass: HomeAssistant) -> bool:
+    """The panels hand their taps to the dash themselves: nothing to pass on."""
+    return bool((hass.data.get(PRO_API) or {}).get("one"))
+
+
+# ---- dash -> panels (older panels) -----------------------------------------------------
 
 
 @callback
 def dash_changed(hass: HomeAssistant) -> None:
     """Called whenever the dash's Watch state changes: pass on rooms whose source changed."""
-    if hass.data.get(PRO_API) is None:
+    if hass.data.get(PRO_API) is None or _one(hass):
         return
     from . import watch
 
     w = watch._w(hass)
     seen = _seen(hass)
-    now = dict(w.active)
+    now = _shown(hass)
     changed = {k for k in set(now) | set(seen["dash"]) if now.get(k) != seen["dash"].get(k)}
     if not changed:
         return
     seen["dash"] = now
     rooms = {key: (name, srcs) for key, name, srcs in _dash_rooms(hass)}
-    todo = [(rooms[k][0], now.get(k), copy.deepcopy(w.used.get(k, [])), _name_of(rooms[k][1], now.get(k) or "")) for k in changed if k in rooms]
+    todo = [(rooms[k][0], _sid(now.get(k)), copy.deepcopy(w.used.get(k, [])), _name_of(rooms[k][1], now.get(k) or "")) for k in changed if k in rooms]
     if todo:
         hass.async_create_task(_to_panels(hass, todo))
 
@@ -130,7 +248,7 @@ async def _to_panels(hass: HomeAssistant, todo: list[tuple[str, str | None, list
                 if sid0 is not None and sid is None:
                     _LOGGER.warning("4C Dash: room %r on panel %s has no Watch source %r (id %s), so it isn't shown there", name, panel["device_id"], sname, sid0)
                     continue
-                if panel["active"].get(key) == sid:
+                if panel["active"].get(key) == sid and (sid or used or key not in (panel.get("left") or {})):
                     continue
                 _LOGGER.info("4C Dash: Watch in %r -> %s on panel %s", name, sid, panel["device_id"])
                 # remember it first, so the panel's own change signal isn't passed back
@@ -147,25 +265,25 @@ async def _to_panels(hass: HomeAssistant, todo: list[tuple[str, str | None, list
             _LOGGER.warning("4C Dash: no room named %r on any NSPanel Pro panel, so its Watch source isn't shown there (room names must match)", name)
 
 
-# ---- panels -> dash ------------------------------------------------------------------
+# ---- panels -> dash (older panels) ------------------------------------------------------------------
 
 
 @callback
 def pro_changed(hass: HomeAssistant, device_id: str | None = None) -> None:
     """A panel's Watch state changed: pass on the rooms whose source changed."""
     api = hass.data.get(PRO_API)
-    if api is None or device_id is None:
+    if api is None or device_id is None or _one(hass):
         return
     seen = _seen(hass)
     for panel in api["panels"](device_id):
         mine = seen["pro"].setdefault(device_id, {})
-        now = dict(panel["active"])
+        now = {**{k: LEFT + v for k, v in (panel.get("left") or {}).items()}, **panel["active"]}
         changed = {k for k in set(now) | set(mine) if now.get(k) != mine.get(k)}
         if not changed:
             continue
         seen["pro"][device_id] = now
         rooms = {str(r["i"]): r for r in panel["rooms"]}
-        todo = [(rooms[k]["name"], now.get(k), copy.deepcopy(panel["used"].get(k, [])), _name_of(rooms[k]["sources"], now.get(k) or "")) for k in changed if k in rooms]
+        todo = [(rooms[k]["name"], _sid(now.get(k)), copy.deepcopy(panel["used"].get(k, [])), _name_of(rooms[k]["sources"], now.get(k) or "")) for k in changed if k in rooms]
         if not todo:
             continue
         _to_dash(hass, todo)
@@ -177,7 +295,6 @@ def pro_changed(hass: HomeAssistant, device_id: str | None = None) -> None:
 def _to_dash(hass: HomeAssistant, todo: list[tuple[str, str | None, list[Any]]]) -> None:
     from . import watch
 
-    w = watch._w(hass)
     rooms = _dash_rooms(hass)
     touched = False
     for name, sid0, used, sname in todo:
@@ -190,26 +307,11 @@ def _to_dash(hass: HomeAssistant, todo: list[tuple[str, str | None, list[Any]]])
             if sid0 is not None and sid is None:
                 _LOGGER.warning("4C Dash: room %r has no Watch source %r (id %s) on the dash, so the panel's isn't shown", name, sname, sid0)
                 continue
-            if sid is None:
-                if key in w.active or key in w.cur:
-                    t = w.tasks.pop(key, None)
-                    if t and not t.done():
-                        t.cancel()
-                    w.forget(key)
-                    watch.released(hass, key)
-                    touched = True
-            elif w.active.get(key) != sid:
+            if watch.follow(hass, key, sid, used):
                 _LOGGER.info("4C Dash: Watch in %r -> %s from a panel", name, sid)
-                w.active[key] = sid
-                w.cur[key] = sid
-                w.used[key] = copy.deepcopy(used)
-                watch.adopt(hass, key, sid)
-                w.runs.pop(key, None)  # the checklist of an older start on this phone
-                if w.run and w.run.get("key") == key:
-                    w.run = None
                 touched = True
         if not hit:
             _LOGGER.warning("4C Dash: no room named %r on the dash, so the panel's Watch source isn't shown (room names must match)", name)
     if touched:
-        _seen(hass)["dash"] = dict(w.active)
+        _seen(hass)["dash"] = _shown(hass)
         watch._tell(hass)

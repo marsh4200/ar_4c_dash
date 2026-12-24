@@ -111,6 +111,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(async_dispatcher_connect(hass, pro_sync.PRO_SIGNAL, _pro_watch))
     # what was on before a restart, and each room's TV being switched on or off by hand
     entry.async_on_unload(await watch.async_setup(hass, websocket_api.SIGNAL))
+    entry.async_on_unload(pro_sync.setup(hass))
     if not hass.data.get(f"{DOMAIN}_static"):
         # pictures uploaded on the dash (logos, icons, backgrounds) live in the
         # config folder, so updates keep them
