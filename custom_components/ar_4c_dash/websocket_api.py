@@ -56,10 +56,12 @@ from . import listen, live, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
+VERSION = "8.1.2"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
 ROOM_LISTS = ("lights", "climate", "music", "watch", "shades", "scenes", "presence")
 HOUSE_LISTS = ("cameras", "security", "utilities", "garage")
 ICON_KEYS = ("lights", "climate", "music", "watch", "shades", "garage", "cameras", "utilities", "security", "scenes", "timers", "u_pool", "u_irrigation", "u_geyser", "u_more")
-UTIL_SECTIONS = ("pool", "irrigation", "geyser")  # Utilities sections; anything else is "Other"
+UTIL_PAGES = ("sculpt", "gallery", "glass", "icons", "slider")  # the Utilities page; anything else is plain buttons (slider: the old 3D switch, shown as sculpt)
+UTIL_SECTIONS = ("pool", "irrigation", "geyser", "more")  # Utilities sections; more is "Other"
 SOLAR_KEYS = ("solar_power", "grid_power", "battery_power", "battery_soc", "home_power", "solar_daily", "grid_import_daily", "grid_export_daily", "home_daily")
 INVERTERS = ("default", "sunsynk", "deye", "inverex", "solis_hybrid", "goodwe_hybrid", "growatt", "victron", "solaredge", "fronius_gen24", "huawei_luna")
 SIGNAL = f"{DOMAIN}_changed"
@@ -182,14 +184,14 @@ def clean(cfg: Any) -> dict[str, Any]:
         else:
             b["on"] = False
         out["brand"] = b
-    # Utilities: the section each one is in, and the page design (list, or the 3D slider)
+    # Utilities: the section each one is in, and the page design (plain buttons, or one of the 3D ones)
     ug = cfg.get("utilGroups")
     if isinstance(ug, dict):
         groups = {e: g for e, g in ug.items() if e in out.get("utilities", []) and g in UTIL_SECTIONS}
         if groups:
             out["utilGroups"] = groups
-    if cfg.get("utilPage") == "slider":
-        out["utilPage"] = "slider"
+    if cfg.get("utilPage") in UTIL_PAGES:
+        out["utilPage"] = cfg["utilPage"]
     if cfg.get("utilRooms") is True:
         out["utilRooms"] = True  # Utilities in every room, not only on Whole House
     hf = cfg.get("hideFrom")
@@ -563,7 +565,7 @@ def async_setup(hass: HomeAssistant) -> None:
 async def ws_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     st = await async_store(hass)
     admin = bool(connection.user and connection.user.is_admin)
-    connection.send_result(msg["id"], {"config": for_user(st["config"], connection.user), "admin": admin})
+    connection.send_result(msg["id"], {"config": for_user(st["config"], connection.user), "admin": admin, "version": VERSION})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/subscribe"})
@@ -574,7 +576,7 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
     @callback
     def send() -> None:
         st = hass.data[_DATA]
-        connection.send_message(websocket_api.event_message(msg["id"], {"config": for_user(st["config"], connection.user), "admin": admin}))
+        connection.send_message(websocket_api.event_message(msg["id"], {"config": for_user(st["config"], connection.user), "admin": admin, "version": VERSION}))
 
     await async_store(hass)
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL, send)

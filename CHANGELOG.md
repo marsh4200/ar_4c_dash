@@ -1,5 +1,6 @@
 # Changelog
 
+- **8.1.2**: **Setup says when Home Assistant still runs an older 4C Dash.** After an update without a restart, or with a file missing, a new Utilities design was saved and jumped straight back to Plain buttons. Now there's a notice at the top of Setup, and Save says so too. Restart Home Assistant after updating.
 - **8.1.1**: The 3D pool (Utilities, Sculpture and Gallery) is a proper swimming pool now: a stone pool with a glass side, so the water, the steps and the mosaic can be seen, and a ladder.
 - **8.1.0**: **New Utilities page.** Pick the design in Setup › Utilities, and each phone can pick its own in Settings › Look.
   - **Plain buttons**: every switch and reading on one page.

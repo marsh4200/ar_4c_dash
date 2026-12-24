@@ -45,7 +45,7 @@
 | **Shades and garage** | Curtains, blinds, garage doors and gates |
 | **Cameras** | Live Home Assistant and RTSP cameras. Swipe between them full screen |
 | **Security** | Arm and disarm, with a keypad when the alarm needs a code |
-| **Solar and utilities** | Live energy flow and today's totals, pool pumps, geysers, irrigation |
+| **Solar and utilities** | Live energy flow and today's totals; pool, geysers, irrigation and borehole as plain buttons or in 3D |
 | **Timers and scenes** | Anyone can make them on their phone, no admin needed |
 | **Homes and people** | Several homes on one Home Assistant, each with its own people |
 | **Your brand** | Your logo on the home screen, your own icons and backgrounds |
@@ -143,7 +143,7 @@ Open 4C Dash → tap the **gear** top right → Settings opens on **Look** → t
   - Media players made by AR Smart IR, its Builder or SmartIR only send IR, so their own on / off in Home Assistant is a guess and is never used (a power sensor set on them is).
 - **Who's home**: Off / Show, then the people (or phones: device trackers such as the Home Assistant app) to show under the clock (photo in colour with a green dot when home; greyed with Away or the zone name when not).
 - **Solar (in Utilities)**: Off, Dash view (the dash's own solar flow and today's totals) or Energy Flow Card (your HACS Energy Flow Card, sized for the phone). Pick the sensors once for either; leave out what you don't have.
-- **Whole home**: Cameras, Alarm, **Garage doors**, Utilities (pumps, geysers, sensors…) and the Weather shown on the home screen.
+- **Whole home**: Cameras, Alarm, **Garage doors**, Utilities (pumps, geysers, sensors…; the page can be plain buttons, Sculpture, Gallery, Smoked glass or 3D icons, and each phone can pick its own in Settings › Look) and the Weather shown on the home screen.
 - **Top right** (under the settings corner): temperature or humidity (your weather, a temperature sensor, a humidity sensor shown as %, or an aircon's room temperature), sunrise & sunset (Off / Show) and motion (Off / Show). Motion shows each room, one under the other, only while its presence / motion sensor sees someone. Their size: Gear → Look → Top right size (100–150%, anyone, every phone).
 - **Presence / motion sensor** (each room): the room's occupancy, presence or motion sensor(s), for the motion shown top right.
 - **Garage doors**: garage doors and gates (covers), or a relay / button wired to the motor. Shown on the Whole House home screen with Open and Close. Optional per door: an open/closed sensor (e.g. a door contact) so the dash shows whether it's open.

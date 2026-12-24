@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.1.1";
+const VERSION = "8.1.2";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -1608,6 +1608,7 @@ class Ar4cDash extends HTMLElement {
           this.all = (m && m.config) || { homes: [] };
           this.pickHome();
           this.admin = !!(m && m.admin);
+          this.srv = (m && m.version) || "";
           this.err = null;
           if (first) { first = false; this._hid = list(this.all.hide).join(); ok(); return; }
           this._setup();
@@ -4254,10 +4255,18 @@ class Ar4cDash extends HTMLElement {
     h += '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="' + where + '">' + line("plus") + "Add</div></div>";
     return h;
   }
+  // the screens and the part that runs in Home Assistant must be the same version, or what's new isn't saved
+  srvNote() {
+    if (this.srv === undefined || this.srv === VERSION) return "";
+    const n = (v) => String(v).split(".").reduce((a, x) => a * 1000 + (parseInt(x, 10) || 0), 0), newer = this.srv && n(this.srv) > n(VERSION);
+    return '<div class="card" style="gap:6px;margin-bottom:14px;border-color:rgba(var(--accrgb),.55)"><b style="font-weight:500">' + (newer ? "This phone has an older 4C Dash" : "Restart Home Assistant") + '</b><div class="hint" style="text-align:left;padding:0">' +
+      (newer ? "Home Assistant runs " + esc(this.srv) + ", this phone still shows " + VERSION + ". Close the app and open it again."
+        : "The screens are version " + VERSION + ", but Home Assistant still runs " + (this.srv ? esc(this.srv) : "an older one") + ", so new settings can't be saved yet. If this is still here after a restart, a file is missing: install the full " + VERSION + " zip and restart again.") + "</div></div>";
+  }
   setupHtml() {
     if (!this.draft) this.draftStart();
     const d = this.draft;
-    let h = this.homesSetupHtml() + this.accessHtml() + '<div class="lbl" style="padding:18px 4px 2px">Rooms' + (this.multiHome() ? " in " + esc(this.hm.name) : "") + "</div>";
+    let h = this.srvNote() + this.homesSetupHtml() + this.accessHtml() + '<div class="lbl" style="padding:18px 4px 2px">Rooms' + (this.multiHome() ? " in " + esc(this.hm.name) : "") + "</div>";
     d.rooms.forEach((rm, i) => {
       const n = SETUP_CATS.reduce((t, c) => t + ((rm[c[0]] || []).length), 0);
       h += '<div class="it' + (this.sOpen === i ? " open" : "") + '"><div class="ih" data-act="s-open" data-v="' + i + '"><span class="now">' + line(rm.whole ? "rooms" : "home") + "</span><b>" + esc(rm.name || "Room " + (i + 1)) + "</b><small>" + (rm.whole ? "All rooms" : n + (n === 1 ? " device" : " devices") + ((rm.sources || []).length ? " \u00b7 " + rm.sources.length + " to watch" : "")) + "</small></div>";
@@ -4986,12 +4995,14 @@ class Ar4cDash extends HTMLElement {
     const nd = this.nameDraft; this.nameDraft = null;
     // names first (they're kept on their own), then the rest of the setup
     const names = nd && Object.keys(nd).length ? this._hass.callWS({ type: "ar_4c_dash/set_names", names: nd }).catch((er) => this._toast(er && er.message ? er.message : "Couldn't save the names")) : Promise.resolve();
+    const want = this.draft.utilPage;
     names.then(() => this._hass.callWS({ type: "ar_4c_dash/save", config: this.draft, home: this.homeId() })).then((res) => {
       if (res && res.config) { this.all = res.config; this.pickHome(); } else this.conf = this.draft;
       this.draft = JSON.parse(JSON.stringify(this.conf));
       this.dirty = false;
       this._setup();
-      this._toast("Saved: every phone shows it now");
+      // an older version still running in Home Assistant drops what it doesn't know
+      this._toast(want && this.conf.utilPage !== want ? "The Utilities page wasn't saved: Home Assistant still runs an older 4C Dash" : "Saved: every phone shows it now");
       this._render(true);
     }).catch((e) => this._toast(e && e.message ? e.message : "Couldn't save"));
   }
