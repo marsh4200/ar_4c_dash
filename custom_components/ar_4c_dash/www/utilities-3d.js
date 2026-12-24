@@ -4,7 +4,7 @@
 //
 //   const u = new Utilities3D(THREE);           u.el is the canvas
 //   u.set([{ kind, n, low }], ring)             the pieces, in the order of the page's sections
-//   u.val[i] = { on: [0|1, …], temp: [°C|null, …], level: 0..1 }
+//   u.val[i] = { on: [0|1, …], temp: [°C|null, …], level: 0..1, set: [°C|null, …], say: ["52°", …] }
 //   u.draw(seconds, pos)                        pos: the section in front (between two while swiping)
 //   u.pick(x, y)                                -> { i, j }: the piece and its part under a tap
 //
@@ -310,37 +310,43 @@ export default class Utilities3D {
     return (t, v) => { fly(m1, v.on[0], h1, 0.088, 0.05, t); if (m2) fly(m2, v.on[1], h2, 0.2, 0.1, t); };
   }
 
-  // satin columns; the line of light on each is its temperature (from 20 to 70 °C)
+  // satin columns; the line of light on each is its temperature
+  // a geyser with a thermostat (spec.th[j]) has its water temperature on its front, and a gold mark on the light at the set temperature
   geyser(p, spec) {
-    const T = this.T, cols = [], n = clamp(spec.n || 1, 1, 3);
+    const T = this.T, cols = [], n = clamp(spec.n || 1, 1, 3), th = spec.th || []; // th[j]: 1 water temperature, 2 with a set temperature too
     const col = (j, x, z, R, h) => {
-      const q = this.part(j);
+      const q = this.part(j), t = !!th[j];
       this.turn(q, [[0, 0], [R * 0.92, 0], [R * 0.92, 0.05], [R, 0.05], ...this.arc(R - R * 0.55, h - R * 0.55, R * 0.55, 0, H, 16), [0, h]], this.graph);
       for (const y of [0.07, h - R * 0.62]) this.hoop(q, R + 0.004, 0.014, this.gold, y);
       this.turn(q, [[0, h - 0.01], [0.07, h - 0.01], [0.07, h + 0.1], [0.045, h + 0.13], [0, h + 0.13]], this.gold);
-      const lh = h - R * 0.62 - 0.42;
-      this.add(q, new T.BoxGeometry(0.05, lh, 0.012), this.std(0x0a090a, { roughness: 0.4 }), 0, 0.24 + lh / 2, R + 0.001, false);
-      const mat = new T.MeshBasicMaterial({ color: 0xffa050 }), bar = this.add(q, new T.BoxGeometry(0.028, 1, 0.016), mat, 0, 0.24, R + 0.004, false);
+      const full = h - R * 0.62 - 0.42, lh = t ? full - R * 0.78 : full;
+      this.add(q, new T.BoxGeometry(t ? 0.06 : 0.05, lh, 0.012), this.std(0x0a090a, { roughness: 0.4 }), 0, 0.24 + lh / 2, R + 0.001, false);
+      const mat = new T.MeshBasicMaterial({ color: 0xffa050, toneMapped: !t }), bar = this.add(q, new T.BoxGeometry(t ? 0.04 : 0.028, 1, 0.016), mat, 0, 0.24, R + 0.004, false);
       bar.geometry.translate(0, 0.5, 0);
-      q.position.set(x, 0.28, z);
-      q.rotation.y = x < 0 ? 0.12 : -0.1;
-      p.add(q);
-      const pl = new T.PointLight(0xff8a3c, 0, 3.2, 1.7);
-      pl.position.set(x, 0.9, z + R + 0.45);
-      p.add(pl);
-      const cool = new T.Color(0x7a6248), warm = new T.Color(2.6, 1.05, 0.38);
-      let len = 0.4;
-      cols.push((t, v) => {
-        const on = v.on[j], tp = v.temp[j], to = tp == null ? 0.18 + 0.62 * on : clamp((tp - 20) / 50, 0.05, 1);
-        len += (to - len) * 0.06;
-        bar.scale.y = lh * len;
-        mat.color.lerpColors(cool, warm, on * (0.88 + 0.12 * Math.sin(t * 1.6)));
+      let mark = null, show = null;
+      if (t) {
+        mark = new T.Group();
+        { const tri = new T.Shape(); tri.moveTo(0.034, 0); tri.lineTo(0.105, 0.04); tri.lineTo(0.105, -0.04); tri.closePath(); const m = this.add(mark, new T.ExtrudeGeometry(tri, { depth: 0.014, bevelEnabled: false }), new T.MeshBasicMaterial({ color: 0xf3d39a, toneMapped: false }), 0, 0, -0.004, false); m.rotation.y = 0.06; }
+        mark.position.set(0, 0.24, R + 0.004); q.add(mark);
+        const c = document.createElement("canvas"); c.width = 512; c.height = 256;
+        const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8;
+        const a = 1.42, dh = (a * R) / 2;
+        this.add(q, new T.CylinderGeometry(R + 0.006, R + 0.006, dh, 40, 1, true, -a / 2, a), new T.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false, depthWrite: false }), 0, 0.24 + lh + R * 0.42, 0, false).renderOrder = 6;
+        let was = null;
+        show = (v) => { const s = v == null ? "" : v; if (s === was) return; was = s; const g = c.getContext("2d"); g.clearRect(0, 0, 512, 256); g.font = "300 214px Inter,Roboto,-apple-system,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff3e2"; g.shadowColor = "rgba(255,170,90,.75)"; g.shadowBlur = 20; g.fillText(s, 272, 138); tx.needsUpdate = true; };
+      }
+      q.position.set(x, 0.28, z); q.rotation.y = x < 0 ? 0.12 : -0.1; p.add(q);
+      const pl = new T.PointLight(0xff8a3c, 0, 3.2, 1.7); pl.position.set(x, 0.9, z + R + 0.45); p.add(pl);
+      const cool = new T.Color(0x7a6248), warm = new T.Color(2.6, 1.05, 0.38), cold = new T.Color(0x4fb0ee), mid = new T.Color(0xffc27c), hot = new T.Color(0xff8420); let len = 0.4, mk = null;
+      cols.push((tm, v) => {
+        const on = v.on[j], tp = v.temp[j], k = (x) => clamp((x - 20) / 55, 0.03, 1), to = tp == null ? 0.18 + 0.62 * on : t ? k(tp) : clamp((tp - 20) / 50, 0.05, 1);
+        len += (to - len) * 0.06; bar.scale.y = lh * len;
+        if (t) { if (tp != null) (tp < 45 ? mat.color.lerpColors(cold, mid, clamp((tp - 30) / 15, 0, 1)) : mat.color.lerpColors(mid, hot, clamp((tp - 45) / 12, 0, 1))).multiplyScalar(0.72 + on * (0.24 + 0.04 * Math.sin(tm * 1.6))); const w = (v.set || [])[j]; mark.visible = w != null; if (w != null) { const s = lh * k(w); mk = mk === null ? s : mk + (s - mk) * 0.18; mark.position.y = 0.24 + mk; } show(tp == null ? null : (v.say || [])[j]); }
+        else mat.color.lerpColors(cool, warm, on * (0.88 + 0.12 * Math.sin(tm * 1.6)));
         pl.intensity = 3.2 * on;
       });
     };
-    if (n === 1) col(0, 0, 0, 0.66, 2.3);
-    else if (n === 2) { col(0, -0.42, -0.12, 0.62, 2.3); col(1, 0.86, 0.5, 0.36, 1.32); }
-    else { col(0, -0.66, -0.2, 0.55, 2.3); col(1, 0.62, -0.5, 0.42, 1.75); col(2, 0.7, 0.72, 0.34, 1.2); }
+    if (n === 1) col(0, 0, 0, 0.66, 2.3); else if (n === 2) { col(0, -0.42, -0.12, 0.62, 2.3); col(1, 0.86, 0.5, 0.36, 1.32); } else { col(0, -0.56, 0.1, 0.62, 2.3); col(1, 0.74, -0.5, 0.42, 1.75); col(2, 0.86, 0.72, 0.34, 1.2); }
     return (t, v) => cols.forEach((f) => f(t, v));
   }
 
@@ -455,6 +461,8 @@ export default class Utilities3D {
       o.v.on = o.v.on.map((x, j) => { const y = x + ((a0[j] || 0) - x) * k; return Math.abs(y - (a0[j] || 0)) < 0.002 ? a0[j] || 0 : y; });
       o.v.temp = want.temp || [];
       o.v.level = want.level;
+      o.v.set = want.set;
+      o.v.say = want.say;
       const d = near(i, pos, n), a = Math.abs(d), sway = this.still ? 0 : 1;
       if (R) {
         const an = (d / n) * 2 * Math.PI, rr = 2.5;

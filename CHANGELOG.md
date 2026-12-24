@@ -1,5 +1,11 @@
 # Changelog
 
+- **8.3.0**: **Geysers with a thermostat.** In Setup, a geyser can now have a thermostat (a climate, water heater or number entity) and a water temperature sensor. Other geysers stay on / off.
+  - Set the temperature with a slider or − / +, in every Utilities design. It says what the geyser is doing: heating to 60°, ready, or off.
+  - In Sculpture and Gallery the water temperature is on the front of the geyser, its light rises and warms with the water, and a gold mark shows the set temperature.
+  - A climate or water heater entity can be added to Utilities by itself; it brings its own temperatures.
+  - Setting it under 55° shows a note: bacteria can grow in cooler water.
+  - Restart Home Assistant after updating.
 - **8.2.1**: **The live values are on the 3D house itself**: what the panels make, what goes to the house, in and out of the battery, and to and from the grid. The battery shows its percentage.
   - **Grid online / offline** (Setup › Solar): pick the sensor that says whether the grid is there: an on / off sensor, the inverter's grid status, or its grid voltage. The lamp on the pylon is green, or red and pulsing with **Grid off** on the picture, and the list says since when.
   - Restart Home Assistant after updating.

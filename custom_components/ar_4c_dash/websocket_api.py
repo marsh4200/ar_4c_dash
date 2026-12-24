@@ -56,7 +56,7 @@ from . import listen, live, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
-VERSION = "8.2.1"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
+VERSION = "8.3.0"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
 ROOM_LISTS = ("lights", "climate", "music", "watch", "shades", "scenes", "presence")
 HOUSE_LISTS = ("cameras", "security", "utilities", "garage")
 ICON_KEYS = ("lights", "climate", "music", "watch", "shades", "garage", "cameras", "utilities", "security", "scenes", "timers", "u_pool", "u_irrigation", "u_geyser", "u_more")
@@ -203,6 +203,11 @@ def clean(cfg: Any) -> dict[str, Any]:
     gs = cfg.get("garageSensors")
     if isinstance(gs, dict):
         out["garageSensors"] = {d: e for d, e in gs.items() if d in out.get("garage", []) and _ent(e)}
+    gy = cfg.get("geysers")
+    if isinstance(gy, dict):
+        # a geyser's thermostat ("set") and water temperature ("temp")
+        got = {u: {k: v[k] for k in ("set", "temp") if _ent(v.get(k))} for u, v in gy.items() if u in out.get("utilities", []) and isinstance(v, dict)}
+        out["geysers"] = {u: v for u, v in got.items() if v}
     people = cfg.get("people")
     if isinstance(people, dict):
         out["people"] = {"on": bool(people.get("on")), "list": _ids(people.get("list"))}

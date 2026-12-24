@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.2.1";
+const VERSION = "8.3.0";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -55,7 +55,7 @@ const SO_MODES = [["simple", "3D house", "The house in 3D with its panels, inver
 // Home Assistant's weather, as the sky over the 3D house shows it
 const SKY = { sunny: "sunny", "clear-night": "sunny", partlycloudy: "partlycloudy", cloudy: "cloudy", rainy: "rainy", pouring: "pouring", lightning: "lightning", "lightning-rainy": "storm", snowy: "snowy", "snowy-rainy": "sleet", hail: "pouring", fog: "fog", windy: "windy", "windy-variant": "windy", exceptional: "cloudy" };
 const INVERTERS = [["default", "Other"], ["sunsynk", "Sunsynk"], ["deye", "Deye"], ["inverex", "Inverex"], ["solis_hybrid", "Solis"], ["goodwe_hybrid", "GoodWe"], ["growatt", "Growatt"], ["victron", "Victron"], ["solaredge", "SolarEdge"], ["fronius_gen24", "Fronius"], ["huawei_luna", "Huawei"]];
-const PICK_DOM = { presence: ["binary_sensor", "input_boolean"], ptemp: ["sensor", "weather", "climate"], lights: ["light", "switch"], climate: ["climate"], music: ["media_player"], watch: ["media_player", "remote"], shades: ["cover"], scenes: ["scene", "script"], cameras: ["camera"], security: ["alarm_control_panel"], utilities: ["switch", "input_boolean", "sensor", "binary_sensor", "fan", "light", "valve", "water_heater", "lock"], weather: ["weather"], solar: ["sensor"], gsensor: ["binary_sensor", "sensor", "input_boolean"], garage: ["cover", "switch", "button", "input_button", "lock"], people: ["person", "device_tracker"] };
+const PICK_DOM = { presence: ["binary_sensor", "input_boolean"], ptemp: ["sensor", "weather", "climate"], lights: ["light", "switch"], climate: ["climate"], music: ["media_player"], watch: ["media_player", "remote"], shades: ["cover"], scenes: ["scene", "script"], cameras: ["camera"], security: ["alarm_control_panel"], gset: ["climate", "water_heater", "number", "input_number"], gtemp: ["sensor", "climate", "water_heater"], utilities: ["climate", "switch", "input_boolean", "sensor", "binary_sensor", "fan", "light", "valve", "water_heater", "lock"], weather: ["weather"], solar: ["sensor"], gsensor: ["binary_sensor", "sensor", "input_boolean"], garage: ["cover", "switch", "button", "input_button", "lock"], people: ["person", "device_tracker"] };
 const BASE = "/ar_4c_dash_static";
 const PREF_KEY = "ar_4c_dash";
 const DROP = '<svg viewBox="0 0 24 24"><path d="M12 3.5c3 3.6 5.5 6.9 5.5 10a5.5 5.5 0 0 1-11 0c0-3.1 2.5-6.4 5.5-10z"/></svg>';
@@ -142,7 +142,7 @@ const U_SECT = [["pool", "Pool", "r2_pool", "70,190,255"], ["irrigation", "Irrig
 const U_MODES = [["list", "Plain buttons", "Every switch and reading on one page"], ["sculpt", "Sculpture", "One 3D piece per section, swipe between them"], ["gallery", "Gallery", "All the 3D pieces together, turn them round"], ["glass", "Smoked glass", "Dark glass panels that turn over to their switches"], ["icons", "3D icons", "The big round icons to swipe through"]];
 // what a saved choice means: "slider" is the old "3D view" switch, now the sculptures
 const uPage = (m) => (m === "slider" ? "sculpt" : U_MODES.some((x) => x[0] === m) ? m : "");
-const U_TOG = ["switch", "light", "fan", "input_boolean"];
+const U_TOG = ["switch", "light", "fan", "input_boolean", "water_heater", "climate"];
 // where a utility goes when nothing has been sorted into sections yet: by its name
 const uGuess = (n) => (/pool|\bspa\b|jacuzzi|hot ?tub/i.test(n) ? "pool" : /irrigat|sprinkl|\blawn|garden|flower ?bed|\bdrip/i.test(n) ? "irrigation" : /geyser|boiler|water ?heater|hot ?water/i.test(n) ? "geyser" : "more");
 const uWave = (y) => "M-60 " + y + Array.from({ length: 13 }, (_, i) => "q15 " + (i % 2 ? 7 : -7) + " 30 0").join("");
@@ -800,6 +800,10 @@ svg{flex:none}
 @keyframes u5mv{to{transform:translateX(-60px)}}@keyframes u5dr{to{stroke-dashoffset:-20}}
 .u5x{position:absolute;left:24px;right:24px;bottom:24px;transform:translateZ(24px)}.u5x em{display:block;font-style:normal;font-size:60px;font-weight:200;line-height:1;min-height:60px;letter-spacing:-.02em}.u5x b{display:block;font-size:25px;font-weight:300;line-height:1.1;margin-top:10px}.u5x small{display:block;font-size:15px;color:var(--muted);margin-top:3px}
 @media(prefers-reduced-motion:reduce){.u5t .mv,.u5t .dr{animation:none}.u5i{transition:none}}
+.uth{display:flex;align-items:center;gap:10px;padding:0 0 12px}.uth .bt{width:48px;height:48px;flex:none;border-radius:24px;border:1px solid rgba(241,237,230,.25);display:grid;place-items:center;cursor:pointer}.uth .bt:active{background:rgba(var(--accrgb),.14);border-color:rgb(var(--accrgb))}.uth .bt svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;fill:none}
+.uths{flex:1;min-width:0;height:82px;position:relative;touch-action:none;cursor:pointer}.uths .k,.uths .f{position:absolute;left:0;right:0;top:44px;height:4px;border-radius:2px;background:rgba(241,237,230,.12)}.uths .f{right:auto;overflow:hidden;background:none;transition:width .4s}.uths .f::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--fw,100%);background:linear-gradient(90deg,#4fb0ee,#ffc27c 38%,#ff8420 72%)}
+.uths .n{position:absolute;top:36px;width:20px;height:20px;margin-left:-10px;border-radius:10px;background:rgb(var(--accrgb));box-shadow:0 0 0 5px #100e12}.uths .n em{position:absolute;left:50%;bottom:23px;transform:translateX(-50%);font-style:normal;font-size:24px;font-weight:300;white-space:nowrap}.uths .q{position:absolute;z-index:1;top:63px;font-size:13px;color:var(--muted);transform:translateX(-50%);white-space:nowrap}
+.ub.big{grid-column:span 2;display:block;padding:12px 16px 2px;cursor:default}.ub.big:active{transform:none}.ub.big .hd{display:flex;align-items:center;gap:14px;min-height:46px;cursor:pointer}.ub.big .hd.on>.u5s{border-color:rgb(var(--accrgb));background:rgba(var(--accrgb),.14)}.ub.big .hd.on>.u5s::after{transform:translateX(22px);background:rgb(var(--accrgb))}
 .s3{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end}
 .s3::before{content:"";position:absolute;inset:-180px 0 -120px;background:#0c0a0d;pointer-events:none}
 .s3v,.s3l{position:absolute;left:0;right:0;top:calc(var(--dash-top,0px)*-1);height:calc(56% + var(--dash-top,0px));overflow:hidden}
@@ -1717,6 +1721,7 @@ class Ar4cDash extends HTMLElement {
     const o = this.opt[e];
     if (o && o.until > Date.now() && o.on != null) return o.on;
     const s = this.st(e);
+    if (s && domain(e) === "water_heater") return ["off", "unavailable", "unknown"].indexOf(s.state) < 0;
     return !!s && (s.state === "on" || s.state === "playing" || s.state === "open" || s.state === "opening");
   }
   lightPct(e) {
@@ -1788,6 +1793,7 @@ class Ar4cDash extends HTMLElement {
     const hs = this.house || {};
     HOUSE_KEYS.forEach((k) => (hs[k] || []).forEach((e) => w.push(e)));
     Object.keys((this.conf && this.conf.garageSensors) || {}).forEach((k) => w.push(this.conf.garageSensors[k]));
+    Object.keys((this.conf && this.conf.geysers) || {}).forEach((k) => ["set", "temp"].forEach((x) => { if (this.conf.geysers[k][x]) w.push(this.conf.geysers[k][x]); }));
     ((this.li && this.li.maPlayers) || []).forEach((e) => w.push(e));
     const so = this.solarCfg(); if (so) { Object.keys(so.e).forEach((k) => w.push(so.e[k])); if (this.wxEnt()) w.push(this.wxEnt()); }
     if (this.peopleOn()) this.conf.people.list.forEach((e) => w.push(e));
@@ -2050,6 +2056,18 @@ class Ar4cDash extends HTMLElement {
       this._render(true);
     };
     this._mvStop = () => end(false);
+    let gt = null;
+    const gtAt = (ev) => { const r = gt.el.getBoundingClientRect(), t = this.uTh(gt.e); if (t) this.setT(gt.e, t.min + clamp((ev.clientX - r.left) / r.width, 0, 1) * (t.max - t.min)); };
+    R.addEventListener("pointerdown", (ev) => {
+      const el = ev.target.closest && ev.target.closest(".uths[data-e]");
+      if (!el || ev.button > 0) return;
+      ev.stopImmediatePropagation();
+      gt = { el, e: el.getAttribute("data-e"), id: ev.pointerId };
+      try { el.setPointerCapture(ev.pointerId); } catch (x) { /* a mouse without capture */ }
+      this.dragging = true; this._dragAt = Date.now(); gtAt(ev);
+    }, true);
+    R.addEventListener("pointermove", (ev) => { if (!gt || ev.pointerId !== gt.id) return; ev.stopImmediatePropagation(); this.dragging = true; this._dragAt = Date.now(); gtAt(ev); }, true);
+    ["pointerup", "pointercancel"].forEach((n) => R.addEventListener(n, (ev) => { if (!gt || ev.pointerId !== gt.id) return; gt = null; this.dragging = false; this._later = false; this._seen = {}; this._render(true); }, true));
     R.addEventListener("pointerdown", (ev) => {
       const row = this.ren && ev.target.closest && ev.target.closest(".lt.rn[data-rl]");
       if (!row || p || ev.button > 0 || ev.target.tagName === "INPUT") return;
@@ -2390,11 +2408,18 @@ class Ar4cDash extends HTMLElement {
   }
   toggle(e) {
     if (this.lightNa(e)) { this._toast(this.name(e) + " is unavailable"); this._render(true); return; }
-    const on = !this.isOn(e);
+    const on = !this.uOn(e);
     const d = domain(e);
     if (on && d === "light") { this.lightsOn([e]); this._render(true); return; }
     this.setOpt(e, { on });
     if (d === "light" || d === "switch" || d === "fan" || d === "input_boolean") this.call(d, on ? "turn_on" : "turn_off", { entity_id: e });
+    else if (d === "climate" || d === "water_heater") {
+      // a geyser that is a thermostat itself: its own on / off, or else its first mode
+      const a = this.st(e).attributes, ft = a.supported_features || 0;
+      if (d === "climate") { const m = (a.hvac_modes || []).filter((x) => x !== "off"); this.call(d, "set_hvac_mode", { entity_id: e, hvac_mode: on ? (m.indexOf("heat") >= 0 ? "heat" : m[0] || "heat") : "off" }); }
+      else if (ft & 8) this.call(d, on ? "turn_on" : "turn_off", { entity_id: e });
+      else this.call(d, "set_operation_mode", { entity_id: e, operation_mode: on ? (a.operation_list || []).filter((x) => x !== "off")[0] || "electric" : "off" });
+    }
     else this.call("homeassistant", on ? "turn_on" : "turn_off", { entity_id: e });
     this._render(true);
   }
@@ -3560,9 +3585,11 @@ class Ar4cDash extends HTMLElement {
   // temperatures (in °C) and the tank's level, and the big reading
   uPiece(g) {
     const nm = (e) => (this.name(e) + " " + e.replace(/[._]/g, " ")).toLowerCase();
-    const tog = g.list.filter((e) => U_TOG.indexOf(domain(e)) >= 0), read = g.list.filter((e) => tog.indexOf(e) < 0);
+    const tog = g.list.filter((e) => U_TOG.indexOf(domain(e)) >= 0);
+    if (g.k === "geyser") tog.sort((a, b) => (this.uTh(b) ? 1 : 0) - (this.uTh(a) ? 1 : 0));
+    const read = g.list.filter((e) => tog.indexOf(e) < 0);
     const unit = (e) => String(this.st(e).attributes.unit_of_measurement || ""), num = (e) => { const v = parseFloat(this.st(e).state); return isFinite(v) ? v : null; };
-    const on = (e) => (e && this.isOn(e) ? 1 : 0), any = tog.some((e) => this.isOn(e)) ? 1 : 0;
+    const on = (e) => (e && this.uOn(e) ? 1 : 0), any = tog.some((e) => this.uOn(e)) ? 1 : 0;
     const temps = read.filter((e) => /^°[CF]$/.test(unit(e)) && num(e) !== null), degC = (e) => (unit(e) === "°F" ? ((num(e) - 32) * 5) / 9 : num(e));
     const r = { spec: { kind: "plain" }, parts: [tog[0]], val: { on: [any] }, big: "" };
     if (g.k === "pool") {
@@ -3575,13 +3602,20 @@ class Ar4cDash extends HTMLElement {
       r.parts = [tog[0], tog.slice(1).filter((e) => this.isOn(e))[0] || tog[1]]; // a tap stops the zone that runs, else starts the second
       r.val = { on: [on(tog[0]), tog.slice(1).some((e) => this.isOn(e)) ? 1 : 0] };
     } else if (g.k === "geyser") {
-      const c = tog.slice(0, 3), left = temps.slice(), words = (e) => nm(e).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(geyser|switch|sensor|temp|temperature|water|boiler)$/.test(w));
+      const c = tog.slice(0, 3), ths = c.map((e) => this.uTh(e)), gc = (this.conf && this.conf.geysers) || {}, taken = c.map((e) => (gc[e] || {}).temp), left = temps.filter((t) => taken.indexOf(t) < 0), words = (e) => nm(e).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(geyser|switch|sensor|temp|temperature|water|boiler)$/.test(w));
       // each geyser gets the temperature that shares a word with its name, else the next one
-      const by = c.map((e) => { const w = words(e), i = left.findIndex((t) => words(t).some((x) => w.indexOf(x) >= 0)); return i < 0 ? null : left.splice(i, 1)[0]; }).map((t) => t || left.shift() || null);
+      const by = c.map((e) => { const w = words(e), i = left.findIndex((t) => words(t).some((x) => w.indexOf(x) >= 0)); return ths[c.indexOf(e)] || i < 0 ? null : left.splice(i, 1)[0]; }).map((t, i) => (ths[i] ? null : t || left.shift() || null));
+      const C = (v, t) => (v === null || !t.F ? v : ((v - 32) * 5) / 9);
       r.spec = { kind: "geyser", n: Math.max(1, c.length) };
+      if (ths.some((t) => t)) r.spec.th = ths.map((t) => (t ? (t.ent ? 2 : 1) : 0));
       r.parts = c;
-      if (by[0]) r.big = Math.round(num(by[0])) + "\u00b0"; // the first geyser's own reading
-      r.val = { on: c.length ? c.map(on) : [0], temp: c.length ? by.map((t) => (t ? degC(t) : null)) : [temps[0] ? degC(temps[0]) : null] };
+      if (!r.big && by[0]) r.big = Math.round(num(by[0])) + "\u00b0"; // the first geyser's own reading
+      r.val = { on: c.length ? c.map(on) : [0], temp: c.length ? by.map((t, i) => (ths[i] ? C(ths[i].water, ths[i]) : t ? degC(t) : null)) : [temps[0] ? degC(temps[0]) : null], set: ths.map((t) => (t ? C(t.set, t) : null)), say: ths.map((t) => (t && t.water !== null ? this.uDeg(t.water) : null)) };
+      ths.forEach((t, i) => { if (t && t.on && !t.heat && t.set !== null && t.water !== null) r.val.on[i] = 0.35; }); // hot enough: a softer glow
+      const w0 = ths.filter((t) => t && t.water !== null)[0];
+      if (w0) r.big = this.uDeg(w0.water);
+      const ht = c.filter((e, i) => ths[i] && ths[i].heat)[0];
+      if (ht && tog.filter((e) => this.uOn(e)).length === 1) r.say = this.name(ht) + " heating";
     } else if (g.list.some((e) => /borehole|\bwell\b|\btank|jojo|reservoir|\bwater\b/.test(nm(e)))) {
       const lv = read.filter((e) => unit(e) === "%" && num(e) !== null), l = lv.filter((e) => /tank|level|water|jojo|reservoir/.test(nm(e)))[0] || lv[0];
       const pump = tog.filter((e) => /borehole|pump|\bwell\b|tank|jojo|valve|fill/.test(nm(e)))[0];
@@ -3591,21 +3625,95 @@ class Ar4cDash extends HTMLElement {
       if (l) r.big = Math.round(num(l)) + "%";
     }
     if (!r.big && temps[0]) r.big = Math.round(num(temps[0])) + "\u00b0";
-    const run = tog.filter((e) => this.isOn(e));
-    r.say = run.length === 1 ? this.name(run[0]) + " on" : run.length ? (run.length === tog.length ? (run.length === 2 ? "Both on" : "All on") : run.length + " of " + tog.length + " on") : tog.length ? "Off" : g.txt;
+    const run = tog.filter((e) => this.uOn(e));
+    if (!r.say) r.say = run.length === 1 ? this.name(run[0]) + " on" : run.length ? (run.length === tog.length ? (run.length === 2 ? "Both on" : "All on") : run.length + " of " + tog.length + " on") : tog.length ? "Off" : g.txt;
     r.any = any;
     return r;
   }
+  uOn(e) { if (domain(e) !== "climate") return this.isOn(e); const o = this.opt[e], s = this.st(e); return o && o.until > Date.now() && o.on != null ? o.on : !!s && ["off", "unavailable", "unknown"].indexOf(s.state) < 0; }
+  // a geyser's thermostat and water temperature: the ones picked in Setup, or its own (a climate / water heater entity).
+  // null for a geyser that only switches on and off
+  uTh(e) {
+    const c = ((this.conf && this.conf.geysers) || {})[e] || {}, own = domain(e) === "climate" || domain(e) === "water_heater", ent = c.set || (own ? e : null), s = ent && this.st(ent), a = (s && s.attributes) || {};
+    const nr = (v) => { const x = parseFloat(v); return isFinite(x) ? x : null; }, thermo = ent && (domain(ent) === "climate" || domain(ent) === "water_heater");
+    const ts = c.temp && this.st(c.temp), hu = ((this._hass.config || {}).unit_system || {}).temperature || "°C", F = /F/.test(hu);
+    const water = ts ? nr(/^(climate|water_heater)$/.test(domain(c.temp)) ? ts.attributes.current_temperature : ts.state) : thermo ? nr(a.current_temperature) : null;
+    if (!s && water === null) return null;
+    const lo = nr(thermo ? a.min_temp : a.min), hi = nr(thermo ? a.max_temp : a.max), min = lo === null ? (F ? 85 : 30) : lo, max = hi === null || hi <= min ? min + (F ? 75 : 45) : hi, step = nr(thermo ? a.target_temp_step : a.step) || 1;
+    let set = s ? nr(thermo ? a.temperature : s.state) : null;
+    const p = (this._gt || {})[e];
+    if (p) { if (p.until > Date.now() && set !== p.v) set = p.v; else delete this._gt[e]; }
+    const on = this.uOn(e), act = thermo ? a.hvac_action : null, heat = on && (act ? act === "heating" || act === "preheating" : set !== null && water !== null && water < set - (F ? 1 : 0.5));
+    return { ent, set, water, min, max, step, on, heat, F: ts && /F/.test(ts.attributes.unit_of_measurement || "") ? true : F, thermo };
+  }
+  uDeg(v, step) { return (step && step < 1 ? Math.round(v * 10) / 10 : Math.round(v)) + "\u00b0"; }
+  // what it's doing, in words
+  uThSay(e, t) {
+    const s = this.st(e), w = t.water === null ? "" : this.uDeg(t.water);
+    if (s && s.state === "unavailable") return "Not answering";
+    if (!t.on) return "Off" + (w ? " \u00b7 water " + w : "");
+    if (t.heat && t.set !== null) return "Heating to " + this.uDeg(t.set, t.step);
+    if (t.set !== null && w) return "Ready at " + w;
+    return "On" + (w ? " \u00b7 water " + w : t.set !== null ? " \u00b7 set to " + this.uDeg(t.set, t.step) : "");
+  }
+  uThPos(t) { const f = (v) => clamp(((v - t.min) / (t.max - t.min)) * 100, 0, 100); return { set: t.set === null ? null : f(t.set), water: t.water === null ? null : f(t.water) }; }
+  // the slider and its buttons; only the numbers when there's nothing to set
+  uThHtml(e) {
+    const t = this.uTh(e); if (!t || !t.ent) return "";
+    const p = this.uThPos(t), b = (d) => '<div class="bt" data-act="gt" data-e="' + esc(e) + '" data-v="' + d + '"><svg viewBox="0 0 20 20"><path d="M4 10h12' + (d > 0 ? "M10 4v12" : "") + '"/></svg></div>';
+    return '<div class="uth">' + b(-1) + '<div class="uths" data-e="' + esc(e) + '"><div class="k"></div>' + (p.water === null ? "" : '<div class="f" style="width:' + p.water.toFixed(1) + "%;--fw:" + (10000 / Math.max(1, p.water)).toFixed(0) + '%"></div><div class="q" style="left:' + clamp(p.water, 16, 84).toFixed(1) + '%">Water ' + this.uDeg(t.water) + "</div>") +
+      (p.set === null ? "" : '<div class="n" style="left:' + p.set.toFixed(1) + '%"><em>' + this.uDeg(t.set, t.step) + "</em></div>") + "</div>" + b(1) + "</div>";
+  }
+  // set it: shown at once, sent when the finger rests
+  setT(e, v) {
+    const t = this.uTh(e); if (!t || !t.ent) return;
+    const x = clamp(Math.round(v / t.step) * t.step, t.min, t.max), nv = Math.round(x * 10) / 10;
+    if (nv === t.set) return;
+    (this._gt = this._gt || {})[e] = { v: nv, until: Date.now() + 9000 };
+    this._gtT = this._gtT || {};
+    clearTimeout(this._gtT[e]);
+    this._gtT[e] = setTimeout(() => {
+      const d = domain(t.ent), low = t.F ? 131 : 55;
+      if (this._gt[e]) this._gt[e].until = Date.now() + 9000;
+      this.call(d, t.thermo ? "set_temperature" : "set_value", t.thermo ? { entity_id: t.ent, temperature: nv } : { entity_id: t.ent, value: nv });
+      if (nv < low && t.max >= low) this._toast("Under " + low + "\u00b0 bacteria can grow in the water. " + (t.F ? 140 : 60) + "\u00b0 is the safe setting");
+    }, 700);
+    // on the page straight away, without a redraw under the finger
+    const n = this.uTh(e), p = this.uThPos(n), say = this.uThSay(e, n);
+    this.app.querySelectorAll(".uths").forEach((el) => {
+      if (el.getAttribute("data-e") !== e) return;
+      const k = el.querySelector(".n"); if (!k) return;
+      k.style.left = p.set.toFixed(1) + "%"; k.firstChild.textContent = this.uDeg(nv, t.step);
+      const w = el.closest(".u5w1,.ub.big"), sm = w && w.querySelector("small"); if (sm) sm.textContent = say;
+    });
+    if (this._u5 && this._u5.val) this._u5.val = this.uSecs().map((g) => this.uPiece(g).val);
+  }
+  // a sensor or number that already shows on its geyser isn't listed again
+  uShown(list) {
+    const g = (this.conf && this.conf.geysers) || {}, used = {};
+    list.forEach((e) => { const c = g[e]; if (c) { if (c.set && c.set !== e) used[c.set] = 1; if (c.temp && c.temp !== e) used[c.temp] = 1; } });
+    return list.filter((e) => !used[e]);
+  }
   uRow(e) {
-    const s = this.st(e), tog = U_TOG.indexOf(domain(e)) >= 0, na = s.state === "unavailable", on = tog && this.isOn(e);
+    const th = this.uTh(e);
+    if (th && U_TOG.indexOf(domain(e)) >= 0) {
+      const na = this.st(e).state === "unavailable";
+      return '<div class="u5w1" data-n="' + esc(e) + '"><div class="u5r' + (th.on ? " on" : "") + (na ? " na" : "") + '" data-act="toggle" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + esc(this.uThSay(e, th)) + '</small></div><i class="u5s"></i></div>' + this.uThHtml(e) + "</div>";
+    }
+    const s = this.st(e), tog = U_TOG.indexOf(domain(e)) >= 0, na = s.state === "unavailable", on = tog && this.uOn(e);
     return tog
       ? '<div class="u5r' + (on ? " on" : "") + (na ? " na" : "") + '" data-act="toggle" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + (na ? "Not answering" : on ? "On" : "Off") + '</small></div><i class="u5s"></i></div>'
       : '<div class="u5r rd" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b></div><em>" + esc(this.uVal(e)) + "</em></div>";
   }
   // plain buttons: everything on one page
   uTiles(items) {
-    return '<div class="ubs">' + items.map((e) => {
-      const s = this.st(e), tog = U_TOG.indexOf(domain(e)) >= 0, na = s.state === "unavailable", on = tog && this.isOn(e);
+    return '<div class="ubs">' + this.uShown(items).map((e) => {
+      const th = this.uTh(e);
+      if (th && U_TOG.indexOf(domain(e)) >= 0) {
+        const c = (th.on ? " on" : "") + (this.st(e).state === "unavailable" ? " na" : ""), in1 = '<div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + esc(this.uThSay(e, th)) + '</small></div><i class="u5s"></i>';
+        return th.ent ? '<div class="ub big' + c + '" data-n="' + esc(e) + '"><div class="hd' + c + '" data-act="toggle" data-e="' + esc(e) + '">' + in1 + "</div>" + this.uThHtml(e) + "</div>" : '<div class="ub' + c + '" data-act="toggle" data-e="' + esc(e) + '">' + in1 + "</div>";
+      }
+      const s = this.st(e), tog = U_TOG.indexOf(domain(e)) >= 0, na = s.state === "unavailable", on = tog && this.uOn(e);
       return tog
         ? '<div class="ub' + (on ? " on" : "") + (na ? " na" : "") + '" data-act="toggle" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + (na ? "Not answering" : on ? "On" : "Off") + '</small></div><i class="u5s"></i></div>'
         : '<div class="ub rd" data-e="' + esc(e) + '"><div class="nm"><b>' + esc(this.name(e)) + "</b></div><em>" + esc(this.uVal(e)) + "</em></div>";
@@ -3627,14 +3735,14 @@ class Ar4cDash extends HTMLElement {
         const g = gs[i % n], q = ps[i % n], l = this.u5Lay(i, pos, N), fl = this.uflp === g.k && Math.round(pos) === i;
         h += '<div class="u5p' + (q.any ? " on" : "") + (i % n === P ? " fnt" : "") + (fl ? " flip" : "") + '" style="transform:' + l[0] + ";opacity:" + l[1] + ";z-index:" + l[2] + ";pointer-events:" + l[3] + '"><div class="u5i">' + [-2, -4, -6].map((z) => '<div class="u5e" style="transform:translateZ(' + z + 'px)"></div>').join("") +
           '<div class="u5f fr" data-act="u-flip" data-i="' + i + '"><div class="u5t"><svg viewBox="0 0 286 280">' + U_ART[q.spec.kind]("u5c" + i) + '</svg></div><div class="u5x"><em>' + esc(q.big) + "</em><b>" + esc(g.title) + "</b><small>" + esc(q.say) + "</small></div></div>" +
-          '<div class="u5f bk"><div class="u5b" data-act="u-flip" data-i="' + i + '">' + line("chevl") + esc(g.title) + '</div><div class="u5l">' + g.list.map((e) => this.uRow(e)).join("") + "</div></div></div></div>";
+          '<div class="u5f bk"><div class="u5b" data-act="u-flip" data-i="' + i + '">' + line("chevl") + esc(g.title) + '</div><div class="u5l">' + this.uShown(g.list).map((e) => this.uRow(e)).join("") + "</div></div></div></div>";
       }
       return h + '</div><div class="u5c">' + dots + "</div></div>";
     }
     // the same height for every section, so the piece above stands still
-    const most = Math.max.apply(null, gs.map((x) => x.list.length)), rows = Math.round(Math.min(most, 4.5) * 59);
+    const tall = (x) => this.uShown(x.list).reduce((n, e) => n + 59 + (U_TOG.indexOf(domain(e)) >= 0 && (this.uTh(e) || {}).ent ? 95 : 0), 0), rows = Math.min(Math.max.apply(null, gs.map(tall)), 274);
     const g = gs[P], q = this.uPiece(g), ar = (d) => (n > 1 ? '<div class="u5a" data-act="u-go" data-v="' + d + '">' + line(d < 0 ? "chevl" : "chevr") + "</div>" : "<div></div>");
-    return '<div class="u5"><div class="u5v" data-act="u-pick"><div class="u5w">One moment\u2026</div></div><div class="u5c"><div class="u5h">' + ar(-1) + "<div><b>" + esc(g.title) + "</b><small>" + esc((q.big ? q.big + " \u00b7 " : "") + q.say) + "</small></div>" + ar(1) + '</div><div class="u5l" style="height:' + rows + 'px">' + g.list.map((e) => this.uRow(e)).join("") + "</div>" + dots + "</div></div>";
+    return '<div class="u5"><div class="u5v" data-act="u-pick"><div class="u5w">One moment\u2026</div></div><div class="u5c"><div class="u5h">' + ar(-1) + "<div><b>" + esc(g.title) + "</b><small>" + esc((q.big ? q.big + " \u00b7 " : "") + q.say) + "</small></div>" + ar(1) + '</div><div class="u5l" style="height:' + rows + 'px">' + this.uShown(g.list).map((e) => this.uRow(e)).join("") + "</div>" + dots + "</div></div>";
   }
   // after every redraw: the touch, the pieces' states and, for the 3D designs, the canvas
   u5Mount(host) {
@@ -3769,8 +3877,9 @@ class Ar4cDash extends HTMLElement {
     const items = this.house.utilities.filter((e) => this.st(e));
     return U_SECT.map((x) => {
       const list = items.filter((e) => this.uSecOf(e, this.conf && this.conf.utilGroups) === x[0]);
+      if (x[0] === "geyser") list.sort((a, b) => ((this.uTh(b) || {}).ent ? 1 : 0) - ((this.uTh(a) || {}).ent ? 1 : 0)); // the ones you can set come first
       const tog = list.filter((e) => U_TOG.indexOf(domain(e)) >= 0);
-      const on = tog.filter((e) => this.isOn(e)).length;
+      const on = tog.filter((e) => this.uOn(e)).length;
       return { k: x[0], title: x[1], def: x[2], col: x[3], list, on, txt: on ? on + " running" : tog.length ? "Off" : list.length + (list.length === 1 ? " reading" : " readings") };
     }).filter((g) => g.list.length);
   }
@@ -3890,8 +3999,10 @@ class Ar4cDash extends HTMLElement {
   }
   uRows(items) {
     let rows = "";
-    items.forEach((e) => {
-      const s = this.st(e), d = domain(e), tog = ["switch", "light", "fan", "input_boolean"].indexOf(d) >= 0;
+    this.uShown(items).forEach((e) => {
+      const th = this.uTh(e);
+      if (th && U_TOG.indexOf(domain(e)) >= 0) { rows += '<div class="u5w1" data-n="' + esc(e) + '"><div class="row urow"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + esc(this.uThSay(e, th)) + '</small></div><div class="sw' + (th.on ? " on" : "") + '" data-act="toggle" data-e="' + esc(e) + '"></div></div>' + this.uThHtml(e) + "</div>"; return; }
+      const s = this.st(e), d = domain(e), tog = U_TOG.indexOf(d) >= 0;
       const val = tog ? "" : s.state + (s.attributes.unit_of_measurement ? " " + s.attributes.unit_of_measurement : "");
       rows += '<div class="row urow"><div class="nm"><b>' + esc(this.name(e)) + "</b><small>" + esc(tog ? (this.isOn(e) ? "On" : "Off") : "") + "</small></div>" + (tog ? '<div class="sw' + (this.isOn(e) ? " on" : "") + '" data-act="toggle" data-e="' + esc(e) + '"></div>' : '<div class="pc" style="font-size:20px">' + esc(val) + "</div>") + "</div>";
     });
@@ -4516,7 +4627,12 @@ class Ar4cDash extends HTMLElement {
         h += '<div class="srow" style="flex-wrap:wrap;justify-content:flex-start"><b style="font-weight:500;flex:1 1 100%">Utilities page</b>' + U_MODES.map((x) => '<div class="chip' + (um === x[0] ? " on" : "") + '" data-act="u-page" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>";
         h += '<div class="hint" style="text-align:left;padding:0">' + U_MODES.filter((x) => x[0] === um)[0][2] + ". Each phone can pick its own in Settings &gt; Look." + (um === "icons" ? " The icons: Settings &gt; Icons (pick one or upload your own)." : "") + "</div>";
         h += '<div class="hint" style="text-align:left;padding:6px 0 0">Put each one in its section, for the 3D designs:</div>';
-        d.utilities.forEach((e) => { const g = this.uSecOf(e, d.utilGroups); h += '<div class="srow" style="flex-wrap:wrap"><small style="flex:1 1 100%">' + esc(this.name(e)) + "</small>" + U_SECT.map((x) => '<div class="chip' + (g === x[0] ? " on" : "") + '" data-act="u-sec" data-e="' + esc(e) + '" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>"; });
+        d.utilities.forEach((e) => { const g = this.uSecOf(e, d.utilGroups); h += '<div class="srow" style="flex-wrap:wrap"><small style="flex:1 1 100%">' + esc(this.name(e)) + "</small>" + U_SECT.map((x) => '<div class="chip' + (g === x[0] ? " on" : "") + '" data-act="u-sec" data-e="' + esc(e) + '" data-v="' + x[0] + '">' + x[1] + "</div>").join("") + "</div>";
+          if (g === "geyser" && U_TOG.indexOf(domain(e)) >= 0) {
+            const gc = (d.geysers || {})[e] || {}, own = domain(e) === "climate" || domain(e) === "water_heater";
+            h += [["set", "Thermostat, to set its temperature"], ["temp", "Water temperature"]].filter((x) => !own || x[0] === "temp").map((x) => '<div class="srow" style="padding-left:14px"><small>' + x[1] + "</small>" + (gc[x[0]] ? '<div class="chip" data-act="gt-clr" data-e="' + esc(e) + '" data-v="' + x[0] + '">' + esc(this.name(gc[x[0]])) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="h:g' + x[0] + ":" + esc(e) + '">' + line("plus") + (own ? "Its own" : "Choose") + "</div>") + "</div>").join("");
+          }
+        });
       }
       if (c[0] === "garage" && (d.garage || []).length) {
         // each door: an optional sensor that says open or closed
@@ -5145,6 +5261,7 @@ class Ar4cDash extends HTMLElement {
       if (w[1] === "weather") return d.weather ? [d.weather] : [];
       if (w[1] === "solar") { const v = ((d.solar || {}).e || {})[w[2]]; return v ? [v] : []; }
       if (w[1] === "ptemp") { const v = (d.status || {}).temp; return v ? [v] : []; }
+      if (w[1] === "gset" || w[1] === "gtemp") { const v = ((d.geysers || {})[w.slice(2).join(":")] || {})[w[1].slice(1)]; return v ? [v] : []; }
       if (w[1] === "gsensor") { const v = (d.garageSensors || {})[w.slice(2).join(":")]; return v ? [v] : []; }
       if (w[1] === "people") { d.people = d.people || { on: true, list: [] }; if (!Array.isArray(d.people.list)) d.people.list = []; return d.people.list; }
       if (create && !Array.isArray(d[w[1]])) d[w[1]] = [];
@@ -6154,7 +6271,7 @@ class Ar4cDash extends HTMLElement {
         else if (/^c\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.chk = e; }
         else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { ["v", "via", "label", "_typed", "offE", "offV", "tv"].forEach((x) => delete st[x]); if (w[2] === "tv" && isBtn(e)) st.offE = e; } st.e = e; }
         this.pick = null; this.dirty = true; break;
-      } else { const w = this.pick.split(":"); if (w[1] === "ptemp") { (this.draft.status = this.draft.status || {}).temp = e; this.pick = null; this.dirty = true; break; } if (w[1] === "gsensor") { (this.draft.garageSensors = this.draft.garageSensors || {})[w.slice(2).join(":")] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "solar") { const so = (this.draft.solar = this.draft.solar || { mode: "simple" }); so.e = so.e || {}; so.e[w[2]] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "weather") { this.draft.weather = e; this.pick = null; } else this.pickArr(true).push(e); this.dirty = true; break; }
+      } else { const w = this.pick.split(":"); if (w[1] === "ptemp") { (this.draft.status = this.draft.status || {}).temp = e; this.pick = null; this.dirty = true; break; } if (w[1] === "gset" || w[1] === "gtemp") { const gs = (this.draft.geysers = this.draft.geysers || {}), k = w.slice(2).join(":"); gs[k] = gs[k] || {}; gs[k][w[1].slice(1)] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "gsensor") { (this.draft.garageSensors = this.draft.garageSensors || {})[w.slice(2).join(":")] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "solar") { const so = (this.draft.solar = this.draft.solar || { mode: "simple" }); so.e = so.e || {}; so.e[w[2]] = e; this.pick = null; this.dirty = true; break; } if (w[1] === "weather") { this.draft.weather = e; this.pick = null; } else this.pickArr(true).push(e); this.dirty = true; break; }
       case "p-done": this.pick = null; break;
       case "s-whole": this.draft.rooms.unshift({ whole: true, name: "Whole House" }); this.sOpen = 0; this.dirty = true; break;
       case "s-lstart": this.draft.listenStart = v; this.dirty = true; break;
@@ -6242,6 +6359,8 @@ class Ar4cDash extends HTMLElement {
         break;
       }
       case "covg": { const g = (room.shadeGroups || [])[Number(t.getAttribute("data-g"))]; if (g) this.call("cover", v, { entity_id: g.shades }); return; }
+      case "gt": { const g = this.uTh(e); if (g && g.ent) { this.setT(e, (g.set === null ? clamp(g.F ? 140 : 60, g.min, g.max) - Number(v) * g.step : g.set) + Number(v) * g.step); this._render(true); } return; }
+      case "gt-clr": { const gs = this.draft.geysers || {}; if (gs[e]) { delete gs[e][v]; if (!Object.keys(gs[e]).length) delete gs[e]; } this.dirty = true; break; }
       case "gs-clr": delete this.draft.garageSensors[e]; this.dirty = true; break;
       case "s-stat": { const sc = (this.draft.status = this.draft.status || {}); sc[v] = t.getAttribute("data-on") === "1"; this.dirty = true; break; }
       case "s-names": this.namesOpen = !this.namesOpen; break;
