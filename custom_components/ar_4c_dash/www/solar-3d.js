@@ -4,7 +4,8 @@
 //
 //   const S = make(THREE, Utilities3D), v = new S();     v.el is the canvas
 //   v.set([{ kind: "villa", pv, bat, grid }], false)     which parts this house has
-//   v.sol = { pv, bat, grid, home, soc }                 kW (bat + charging, grid + buying), %
+//   v.sol = { pv, bat, grid, home, soc, online }         kW (bat + charging, grid + buying), %; online: false when the grid is off
+//   v.labels()                                           where each value belongs on the picture
 //   v.size(w, h); v.live(seconds, hour, weather); v.draw(seconds)
 //
 // hour: 5.5 is sunrise and 19 is sunset, whatever the season (the dash works it out)
@@ -72,10 +73,11 @@ class S extends Base {
     const arr2 = new T.Group(); { const g = new T.Mesh(new T.PlaneGeometry(0.285, 0.46), pv), f = new T.Mesh(new T.BoxGeometry(0.297, 0.472, 0.018), this.gold); g.position.z = 0.012; arr2.add(f, g); const g2 = g.clone(), f2b = f.clone(); g2.position.x = f2b.position.x = 0.3; arr2.add(g2, f2b); }
     arr2.rotation.x = -H + 0.5; arr2.position.set(hx + 0.52, y0 + 0.74, hz + 0.0); p.add(arr2);
     // the battery: a slim slab; the line of light is its level
-    const bx = 1.2, bz = 0.52, lm = new T.MeshBasicMaterial({ color: 0x6cc7f0, toneMapped: false }); let lv = { scale: {} };
+    const bx = 1.2, bz = 0.52, BW = 0.56, lm = new T.MeshBasicMaterial({ color: 0x6cc7f0, toneMapped: false }); let lv = { scale: {} };
     if (hasB) {
-    box(0.46, 0.9, 0.2, this.phy(0x6a6468, { roughness: 0.42, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.25 }), bx, y0, bz); box(0.475, 0.012, 0.215, this.gold, bx, y0 + 0.885, bz); box(0.475, 0.012, 0.215, this.gold, bx, y0 + 0.02, bz);
-    box(0.06, 0.7, 0.01, this.std(0x0a090a), bx, y0 + 0.1, bz + 0.102, false);
+    box(BW, 1.04, 0.2, this.phy(0x6a6468, { roughness: 0.42, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.25 }), bx, y0, bz); box(BW + 0.015, 0.012, 0.215, this.gold, bx, y0 + 1.025, bz); box(BW + 0.015, 0.012, 0.215, this.gold, bx, y0 + 0.02, bz);
+    this.digits(p, bx, y0 + 0.855, bz + 0.103, BW * 0.96);
+    box(0.06, 0.64, 0.01, this.std(0x0a090a), bx, y0 + 0.1, bz + 0.102, false);
     lv = this.add(p, new T.BoxGeometry(0.034, 1, 0.014), lm, bx, y0 + 0.11, bz + 0.106, false); lv.geometry.translate(0, 0.5, 0);
     }
     // the grid: a slender pylon and its wires
@@ -84,6 +86,9 @@ class S extends Base {
     const rod = (a, b, r = 0.011) => this.tube(p, [a, a.map((v, i) => (v + b[i]) / 2), b], r, this.graph2);
     const py = 1.75; for (const sx of [-1, 1]) for (const sz of [-1, 1]) rod([gx + sx * 0.15, y0, gz + sz * 0.15], [gx + sx * 0.025, y0 + py, gz + sz * 0.025]);
     for (let i = 0; i < 5; i++) { const a = 0.15 - 0.125 * (i / 5), b = 0.15 - 0.125 * ((i + 1) / 5), ya = y0 + (py * i) / 5, yb = y0 + (py * (i + 1)) / 5, s = i % 2 ? 1 : -1; rod([gx - s * a, ya, gz + a], [gx + s * b, yb, gz + b], 0.007); rod([gx + a, ya, gz - s * a], [gx + b, yb, gz + s * b], 0.007); }
+    // a lamp on top: green while the grid is there, red and slowly pulsing when it's off (only with a sensor for it)
+    this.lampM = new T.MeshBasicMaterial({ color: 0x5fe39a, toneMapped: false }); this.lampO = this.add(p, new T.SphereGeometry(0.036, 20, 14), this.lampM, gx, y0 + py + 0.045, gz, false);
+    this.lampH = new T.Sprite(new T.SpriteMaterial({ map: this.dot, color: 0x5fe39a, toneMapped: false, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); this.lampH.position.set(gx, y0 + py + 0.045, gz); p.add(this.lampH);
     for (const [h, w] of [[1.28, 0.34], [1.55, 0.25]]) { rod([gx - w, y0 + h, gz], [gx + w, y0 + h, gz], 0.012); for (const s of [-1, 1]) this.add(p, new T.SphereGeometry(0.022, 12, 8), this.gold, gx + s * w, y0 + h - 0.03, gz); }
     }
     // the inverter, on the wall: everything runs through it. Its dial shows what is feeding it
@@ -96,10 +101,10 @@ class S extends Base {
     const f = y0 + 0.012, sl = y0 + 0.062, w1 = f1 + 0.03;
     const sPV = !hasP ? none : this.stream(p, [[0.3, y0 + 1.03, -0.14], [0.36, y0 + 1.0, -0.1], [0.36, y0 + 0.66, -0.08], [0.4, y0 + 0.615, 0], [ix, y0 + 0.615, 0.1], [ix, y0 + 0.612, 0.185], [ix, y0 + 0.5, 0.187], [ix, y0 + 0.485, 0.12], [ix, iy + ih, iz]], 0xffb648);
     const sGR = !hasG ? none : this.stream(p, [[gx, f, gz + 0.02], [gx + 0.02, f, 0.72], [gx + 0.2, f, 0.78], [ix - 0.32, f, 0.78], [ix - 0.12, f, 0.74], [ix - 0.08, f, 0.5], [ix - 0.08, f, 0.17], [ix - 0.08, sl, 0.15], [ix - 0.08, sl, w1 + 0.03], [ix - 0.08, iy, iz]], 0x7fe0ae);
-    const sBT = !hasB ? none : this.stream(p, [[ix + 0.08, iy, iz], [ix + 0.08, sl, w1 + 0.03], [ix + 0.08, sl, 0.15], [ix + 0.08, f, 0.17], [ix + 0.08, f, 0.46], [ix + 0.14, f, bz], [bx - 0.22, f, bz]], 0x63c4f2);
+    const sBT = !hasB ? none : this.stream(p, [[ix + 0.08, iy, iz], [ix + 0.08, sl, w1 + 0.03], [ix + 0.08, sl, 0.15], [ix + 0.08, f, 0.17], [ix + 0.08, f, 0.46], [ix + 0.14, f, bz], [bx - BW / 2, f, bz]], 0x63c4f2);
     const sHM = this.stream(p, [[ix - 0.15, iy + 0.24, iz - 0.01], [ix - 0.19, iy + 0.29, w1 - 0.012], [ix - 0.23, iy + 0.305, w1 - 0.012], [hx + 0.14, iy + 0.305, w1 - 0.012], [hx + 0.06, iy + 0.29, w1 - 0.02]], 0xfff0d8);
     const warm = this.add(p, new T.PlaneGeometry(2.3, 0.95), new T.MeshBasicMaterial({ map: this.dot, color: 0xff9a3c, toneMapped: false, transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false }), hx - 0.1, y0 + 0.004, 0.3, false); warm.rotation.x = -H; warm.renderOrder = 1;
-    this.lawn(p, y0, [[hx, hz + 0.02, 1.0, 0.62]].concat(hasB ? [[bx, bz, 0.3, 0.17]] : [], hasG ? [[gx, gz, 0.2, 0.2]] : []));
+    this.lawn(p, y0, [[hx, hz + 0.02, 1.0, 0.62]].concat(hasB ? [[bx, bz, 0.33, 0.17]] : [], hasG ? [[gx, gz, 0.2, 0.2]] : []));
     const st = { pv: 0, home: 0, soc: null }; let last = null;
     return (t, v) => {
       const d = this.sol, dt = last === null ? 0 : Math.min(0.1, t - last); last = t; const e = 0.05;
@@ -109,8 +114,25 @@ class S extends Base {
       const src = d.pv >= Math.max(-d.bat, d.grid) && d.pv > 0.02 ? 0xffb648 : -d.bat >= d.grid && d.bat < -0.02 ? 0x63c4f2 : 0x7fe0ae; dm.color.lerp(this._c.set(src), 0.08); dg.material.color.copy(dm.color); dg.material.opacity = (0.16 + 0.2 * this.dark) * (0.9 + 0.1 * Math.sin(t * 2)); dial.rotation.z = t * 0.4;
       const w = clamp(0.35 + st.home * 0.32, 0.3, 1.25); const dk = this.dark; win.color.setRGB(0.03 + clamp(w, 0.35, 1) * dk * 0.97, 0.045 + clamp(w, 0.35, 1) * dk * 0.95, 0.075 + clamp(w, 0.35, 1) * dk * 0.92); warm.material.opacity = 0.36 * clamp(w, 0, 1) * dk;
       pv.emissiveIntensity = clamp(st.pv * 0.13, 0, 0.55) * (0.92 + 0.08 * Math.sin(t * 1.4));
-      lv.scale.y = 0.68 * clamp((st.soc === null ? 60 : st.soc) / 100, 0.03, 1); const act = Math.abs(d.bat) > 0.02 ? 0.85 + 0.35 * Math.sin(t * 2.2) : 0.7; lm.color.setRGB(0.36 * act, 0.74 * act, 0.98 * act);
+      lv.scale.y = 0.62 * clamp((st.soc === null ? 60 : st.soc) / 100, 0.03, 1); if (this.show) this.show(d.soc);
+      if (hasG && this.lampO) { const k = d.online !== undefined && d.online !== null, off = d.online === false, b = off ? 0.62 + 0.38 * Math.sin(t * 3.2) : 1; this.lampO.visible = this.lampH.visible = k; this.lampM.color.set(off ? 0xff4a3d : 0x5fe39a).multiplyScalar(off ? 0.45 + 0.55 * b : 1); this.lampH.material.color.set(off ? 0xff3a2c : 0x5fe39a); this.lampH.scale.setScalar(off ? 0.55 : 0.26); this.lampH.material.opacity = off ? 0.85 * b : 0.5; } const act = Math.abs(d.bat) > 0.02 ? 0.85 + 0.35 * Math.sin(t * 2.2) : 0.7; lm.color.setRGB(0.36 * act, 0.74 * act, 0.98 * act);
     };
+  }
+  // the battery's own display: its level in figures
+  digits(p, x, y, z, w) {
+    const c = document.createElement("canvas"); c.width = 384; c.height = 176;
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+    this.add(p, new T.PlaneGeometry(w, (w * 176) / 384), new T.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, depthWrite: false }), x, y, z, false).renderOrder = 6;
+    this.show = (v) => {
+      const s = v == null ? "" : Math.round(v) + "%"; if (s === this.shown) return; this.shown = s;
+      const g = c.getContext("2d"); g.clearRect(0, 0, 384, 176); g.font = "500 " + (s.length > 3 ? 138 : 158) + "px Inter,Roboto,-apple-system,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#eaf7ff"; g.shadowColor = "rgba(108,199,240,.8)"; g.shadowBlur = 16; g.fillText(s, 192, 94); t.needsUpdate = true;
+    };
+    this.shown = null;
+  }
+  // where the values belong on the picture, in its pixels: over the panels, on the grid's and the battery's line, on the house
+  labels() {
+    const o = this.pieces[0], q = this._q || (this._q = new T.Vector3()); if (!o) return [];
+    return [["pv", -0.32, 1.93, -0.5], ["home", -0.45, 0.585, 0], ["grid", -0.62, 0.29, 1.12], ["bat", 0.82, 0.29, 0.98]].map((a) => { q.set(a[1], a[2], a[3]).applyMatrix4(o.matrixWorld).project(this.cam); return { k: a[0], x: ((q.x + 1) / 2) * this._w, y: ((1 - q.y) / 2) * this._h }; });
   }
   // a short lawn round the house; the power lines and the buildings stay clear of it
   lawn(p, y0, keep) {
@@ -183,7 +205,7 @@ class Sky extends S {
     for (let i = 0; i < 90; i++) { const a = r(i) * 2 - 1, cx = 128 + a * 88, R = (16 + 26 * r(i + 200)) * (1 - Math.abs(a) * 0.55), cy = 82 - r(i + 400) * 42 * (1 - a * a), l = Math.round(196 + 59 * clamp((92 - cy) / 48, 0, 1)), g = x.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, `rgba(${l},${l},${l},.2)`); g.addColorStop(1, `rgba(${l},${l},${l},0)`); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2); }
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
   // the height where a drop lands: roofs, battery, lawn, floor
-  top(x, z) { const i = (a, b, w, d) => Math.abs(x - a) < w / 2 && Math.abs(z - b) < d / 2; return i(-0.32, -0.47, 1.32, 0.98) ? 1.37 : i(-0.12, -0.4, 1.96, 1.14) ? 0.89 : this.hasB !== false && i(1.2, 0.52, 0.46, 0.2) ? 1.18 : Math.hypot(x, z) < 1.9 ? 0.29 : 0.01; }
+  top(x, z) { const i = (a, b, w, d) => Math.abs(x - a) < w / 2 && Math.abs(z - b) < d / 2; return i(-0.32, -0.47, 1.32, 0.98) ? 1.37 : i(-0.12, -0.4, 1.96, 1.14) ? 0.89 : this.hasB !== false && i(1.2, 0.52, 0.56, 0.2) ? 1.32 : Math.hypot(x, z) < 1.9 ? 0.29 : 0.01; }
   seeds(n, two) { const A = [], B = [], P = []; for (let i = 0; i < n; i++) { const r = (k) => { const q = Math.sin(i * k + 0.7) * 43758.5; return q - Math.floor(q); }, x = r(12.9) * 5.2 - 2.6, z = r(78.2) * 3.6 - 1.7, a = [x, z, this.top(x, z), r(37.7)]; for (let j = 0; j < (two ? 2 : 1); j++) { A.push(...a); B.push(j); P.push(0, 0, 0); } } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("a", new T.Float32BufferAttribute(A, 4)); g.setAttribute("b", new T.Float32BufferAttribute(B, 1)); return g; }
   fm(sp, vs, fs) { return new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, k: { value: 0 }, wind: { value: 0 }, sp: { value: sp }, amt: { value: 1 }, px: { value: this.dpr } }, vertexShader: vs, fragmentShader: fs }); }
   put(o) { o.frustumCulled = false; o.renderOrder = 11; this.wx.add(o); return o; }

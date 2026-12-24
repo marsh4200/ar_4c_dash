@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.2.0";
+const VERSION = "8.2.1";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -49,7 +49,7 @@ const MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const SETUP_CATS = [["lights", "Lights"], ["climate", "Comfort"], ["music", "Listen"], ["watch", "Watch"], ["shades", "Shades"], ["scenes", "Scenes"], ["presence", "Presence / motion sensor"]];
 const HOUSE_CATS = [["cameras", "Cameras"], ["security", "Alarm"], ["garage", "Garage doors"], ["utilities", "Utilities"]];
 const HOUSE_KEYS = ["cameras", "security", "utilities", "garage"]; // whole home, the same in every room
-const SOLAR_KEYS = [["solar_power", "Solar power"], ["grid_power", "Grid power (+ in, \u2212 out)"], ["battery_power", "Battery power (+ charging)"], ["battery_soc", "Battery %"], ["home_power", "Home use"], ["solar_daily", "Solar today"], ["grid_import_daily", "Grid in today"], ["grid_export_daily", "Grid out today"], ["home_daily", "Home today"]];
+const SOLAR_KEYS = [["solar_power", "Solar power"], ["grid_power", "Grid power (+ in, \u2212 out)"], ["battery_power", "Battery power (+ charging)"], ["battery_soc", "Battery %"], ["home_power", "Home use"], ["solar_daily", "Solar today"], ["grid_import_daily", "Grid in today"], ["grid_export_daily", "Grid out today"], ["home_daily", "Home today"], ["grid_online", "Grid online / offline"]];
 // the solar page: "simple" is what older setups have saved for the dash's own view
 const SO_MODES = [["simple", "3D house", "The house in 3D with its panels, inverter, battery and grid, under your own sky and weather"], ["lines", "Gold lines", "The same in fine gold lines, light on any phone"], ["classic", "Classic", "The four round icons with dots running between them"]];
 // Home Assistant's weather, as the sky over the 3D house shows it
@@ -806,6 +806,7 @@ svg{flex:none}
 .s3v canvas{position:absolute;inset:0;width:100%;height:100%;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
 .s3v::after{content:"";position:absolute;left:0;right:0;top:0;height:150px;background:linear-gradient(rgba(8,8,14,.5),rgba(8,8,14,0));pointer-events:none}
 .pg>.seg.s3s{background:rgba(12,11,16,.55)}.pg>.seg.s3s>div:not(.on){color:#e9e4dc}
+.s3g{position:absolute;left:0;top:0;z-index:1;pointer-events:none;display:flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 9px;border-radius:13px;background:rgba(12,11,16,.66);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .5s;will-change:transform}.s3g i{width:7px;height:7px;border-radius:4px;background:var(--c);box-shadow:0 0 8px var(--c)}
 .s3w{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:15px}
 .s3l{padding:104px 14px 30px;box-sizing:border-box}.s3l svg{width:100%;height:100%;overflow:visible}
 .s3t{position:relative;align-self:flex-start;margin:14px 0 auto 20px;text-shadow:0 1px 14px rgba(0,0,0,.6),0 0 3px rgba(0,0,0,.4);pointer-events:none}.s3t.up{margin-top:-43px;max-width:100px}.s3t b{display:block;font-size:30px;font-weight:200;line-height:1}.s3t small{display:block;font-size:14px;line-height:1.2;margin-top:2px}
@@ -3989,6 +3990,7 @@ class Ar4cDash extends HTMLElement {
     let grid = this.kw(e.grid_power), bat = this.kw(e.battery_power), home = this.kw(e.home_power);
     if (grid != null && so.invGrid) grid = -grid;
     if (bat != null && so.invBat) bat = -bat;
+    if (grid != null && this.soGrid(so) === false) grid = 0;
     const f = (v) => (v == null ? "–" : Math.abs(v) < 1 ? Math.round(Math.abs(v) * 1000) + " W" : Math.abs(v).toFixed(1) + " kW");
     const on = (v) => v != null && Math.abs(v) > 0.02;
     const COL = { pv: "242,184,75", gr: "95,211,160", hm: "201,182,255", bt: "108,199,240" };
@@ -4027,7 +4029,7 @@ class Ar4cDash extends HTMLElement {
     ln += '</svg><i class="sohub" style="left:50%;top:' + cy + '%"></i>';
     h += '<div class="sofc' + (nob ? " nob" : "") + '">' + ln;
     if (e.solar_power) h += node("pv", "sun", f(pv), "Solar", !on(pv));
-    if (e.grid_power) h += node("gr", "pyl", f(grid), on(grid) ? (grid < 0 ? "Selling" : "Buying") : "Grid", !on(grid));
+    if (e.grid_power) h += node("gr", "pyl", this.soGrid(so) === false ? "Off" : f(grid), this.soGrid(so) === false ? "Grid is off" : on(grid) ? (grid < 0 ? "Selling" : "Buying") : "Grid", !on(grid));
     if (e.home_power) h += node("hm", "hse", f(home), "Home", false);
     if (e.battery_power || e.battery_soc) h += node("bt", "bat", e.battery_power ? f(bat) : Math.round(soc || 0) + "%", on(bat) ? (bat > 0 ? "Charging" : "In use") : "Battery", !on(bat));
     h += "</div>";
@@ -4060,8 +4062,21 @@ class Ar4cDash extends HTMLElement {
     let grid = this.kw(e.grid_power), bat = this.kw(e.battery_power), home = this.kw(e.home_power);
     if (grid != null && so.invGrid) grid = -grid;
     if (bat != null && so.invBat) bat = -bat;
+    const online = this.soGrid(so);
+    if (online === false && so.e.grid_power) grid = 0; // off is off, whatever a slow meter still says
     if (home == null && (pv != null || grid != null)) home = Math.max(0, z(pv) + z(grid) - z(bat));
-    return { pv, grid, bat, home, soc: isFinite(n) ? Math.max(0, Math.min(100, n)) : null };
+    return { pv, grid, bat, home, online, soc: isFinite(n) ? Math.max(0, Math.min(100, n)) : null };
+  }
+  // is the grid there? true, false, or null: no sensor for it, or the sensor doesn't say
+  soGrid(so) {
+    const e = so.e.grid_online, s = e && this.st(e); if (!s) return null;
+    const v = String(s.state).trim().toLowerCase(), u = String(s.attributes.unit_of_measurement || "").toLowerCase(), dc = s.attributes.device_class;
+    if (!v || v === "unavailable" || v === "unknown" || v === "none") return null;
+    let on;
+    if (/^-?[\d.]+$/.test(v)) on = parseFloat(v) > (u === "v" ? 80 : u === "hz" ? 40 : 0); // the inverter's grid voltage or frequency
+    else if (/^(on|off)$/.test(v)) on = (v === "on") !== (dc === "problem");
+    else on = !/off|disconnect|not |no |fault|fail|out|lost|loss|absent|island|down|false|shed/.test(v);
+    return on !== !!so.invOnline;
   }
   // the hour for the sky, with sunrise always at 5.5 and sunset at 19
   soHour() {
@@ -4074,7 +4089,7 @@ class Ar4cDash extends HTMLElement {
   s3Html(so, mode) {
     const e = so.e, d = this.soNow(so), z = (v) => (v == null ? 0 : v), on = (v) => v != null && Math.abs(v) > 0.02;
     const f = (v) => (v == null ? "\u2013" : Math.abs(v) < 0.995 ? Math.round(Math.abs(v) * 1000) + " W" : Math.abs(v).toFixed(1) + " kW");
-    const hasB = !!(e.battery_power || e.battery_soc), hasG = !!e.grid_power, hasP = !!e.solar_power;
+    const hasB = !!(e.battery_power || e.battery_soc), hasG = !!(e.grid_power || e.grid_online), hasP = !!e.solar_power, off = d.online === false;
     const sun = on(d.pv) && d.pv > 0, inn = on(d.bat) && d.bat > 0, out = on(d.bat) && d.bat < 0, buy = on(d.grid) && d.grid > 0, sell = on(d.grid) && d.grid < 0;
     const and = (l) => (l.length > 2 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l.join(" and "));
     let say = "";
@@ -4082,6 +4097,7 @@ class Ar4cDash extends HTMLElement {
     else if (sun) say = "The sun is running " + "the house" + (inn && sell ? ", charging the battery and selling " + f(d.grid) : inn ? " and charging the battery" : sell ? " and selling " + f(d.grid) : "") + ".";
     else if (out) say = "The battery is running the house" + (buy ? ", with help from the grid" : sell ? " and selling " + f(d.grid) : "") + ".";
     else if (buy) say = "The house is on the grid" + (inn ? ", which is charging the battery too" : "") + ".";
+    if (off) say = "The grid is off." + (say ? " " + say : "");
     const big = f(sun || d.home == null ? d.pv : d.home).split(" ");
     const w = this.soSky(), t = w.s && w.s.attributes.temperature;
     let h = '<div class="s3">' + (mode === "simple" ? '<div class="s3v"><div class="s3w">One moment\u2026</div></div>' : this.s3Lines(d, { hasB, hasG, hasP, f, on }, w)) +
@@ -4095,7 +4111,8 @@ class Ar4cDash extends HTMLElement {
     }
     if (d.home != null) h += row("rgb(var(--accrgb))", "Home", "Using now", f(d.home), on(d.home));
     if (hasB) h += row("#6cc7f0", "Battery", (d.bat == null && d.soc == null ? "Not answering" : inn ? "Charging" : out ? "In use" : d.soc != null && d.soc > 98 ? "Full" : "Resting") + (on(d.bat) ? " \u00b7 " + f(d.bat) : ""), d.soc == null ? f(d.bat) : Math.round(d.soc) + "%", on(d.bat), d.soc);
-    if (hasG) h += row("#7fe0ae", "Grid", d.grid == null ? "Not answering" : buy ? "Buying" : sell ? "Selling" : "Not in use", f(d.grid), on(d.grid));
+    if (hasG && off) { const t = Date.parse((this.st(e.grid_online) || {}).last_changed); h += row("#ff6b5e", "Grid", "Offline" + (isFinite(t) ? " since " + new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : ""), "Off", true); }
+    else if (hasG) h += row("#7fe0ae", "Grid", buy ? "Buying" : sell ? "Selling" : d.online ? "Online, not in use" : d.grid == null ? "Not answering" : "Not in use", e.grid_power ? f(d.grid) : d.online ? "On" : "\u2013", on(d.grid) || (!e.grid_power && d.online));
     const tot = [["solar_daily", "Solar made"], ["home_daily", "Home used"], ["grid_import_daily", "From the grid"], ["grid_export_daily", "Sold to the grid"]].filter((x) => e[x[0]]);
     if (tot.length) h += '<div class="s3h">Today</div><div class="s3d">' + tot.map((x) => { const v = this.kwh(e[x[0]]); return "<div><b>" + (v == null ? "\u2013" : v.toFixed(1)) + "<i>kWh</i></b><small>" + x[1] + "</small></div>"; }).join("") + "</div>";
     const hd = this.kwh(e.home_daily), gi = this.kwh(e.grid_import_daily);
@@ -4116,7 +4133,7 @@ class Ar4cDash extends HTMLElement {
     if (cl) s += '<g class="cd ln" stroke="#c9d3da" opacity=".7"><path d="M132 92h62a15 15 0 0 0 1-30 22 22 0 0 0-41-9 17 17 0 0 0-26 13 13 13 0 0 0 4 26z" style="stroke:#c9d3da"/></g>';
     if (wet) s += [136, 152, 168, 184].map((x, i) => '<path class="rn" d="M' + x + " " + (100 + (i % 2) * 6) + "l-9 " + 46 + '" style="animation-delay:-' + i * 0.23 + 's"/>').join("");
     s += '<path d="M12 250H348" class="wr"/>';
-    if (o.hasG) s += '<path class="ln" d="M42 250l12-66 12 66M36 200h36M40 214h28M48 220l14 14M60 220l-15 18M46 236l19 14"/>';
+    if (o.hasG) s += '<path class="ln" d="M42 250l12-66 12 66M36 200h36M40 214h28M48 220l14 14M60 220l-15 18M46 236l19 14"' + (d.online === false ? ' opacity=".45"' : "") + "/>" + (d.online == null ? "" : '<circle cx="54" cy="179" r="3.4" fill="' + (d.online ? "#5fe39a" : "#ff4a3d") + '"/>');
     s += '<path class="ln" d="M112 250v-34h108v34M104 216h124M128 216v-28h54v28M120 188h70M148 250v-20h14v20"/>' + (o.hasP ? '<path class="ln" style="stroke:#8fb4ec" d="M128 183l14-20h50l-14 20zM145 183l14-20M162 183l14-20M135 173h50"/>' : "") +
       '<g fill="#f4ac58" opacity="' + lit.toFixed(2) + '"><rect x="119" y="224" width="22" height="17"/><rect x="136" y="196" width="15" height="13"/><rect x="159" y="196" width="15" height="13"/></g>' +
       '<rect x="188" y="222" width="20" height="21" rx="2" fill="#17141a" class="ln" style="fill:#17141a"/><circle cx="198" cy="231" r="5" fill="none" stroke="' + dial + '" stroke-width="1.6"/>';
@@ -4125,7 +4142,7 @@ class Ar4cDash extends HTMLElement {
     if (o.hasB) s += fl("#6cc7f0", "M202 244V256H286", d.bat, d.bat < 0) + '<rect x="288" y="185" width="34" height="65" rx="3" class="ln"/><rect x="291" y="' + (188 + 59 * (1 - lv / 100)).toFixed(1) + '" width="28" height="' + ((59 * lv) / 100).toFixed(1) + '" fill="#6cc7f0" opacity=".85"/>';
     s += fl("#fff0d8", "M188 234H164", d.home, false);
     const cap = (x, a, b) => '<text class="cp" x="' + x + '" y="282">' + a + '</text><text class="sb" x="' + x + '" y="300">' + b + "</text>";
-    if (o.hasG) s += cap(54, f(d.grid), on(d.grid) ? (d.grid < 0 ? "Selling" : "Buying") : "Grid");
+    if (o.hasG) s += d.online === false ? cap(54, "Off", "Grid") : cap(54, d.grid == null ? (d.online ? "On" : "\u2013") : f(d.grid), on(d.grid) ? (d.grid < 0 ? "Selling" : "Buying") : "Grid");
     s += cap(166, f(d.home), "Home");
     if (o.hasB) s += cap(305, d.soc == null ? f(d.bat) : Math.round(d.soc) + "%", on(d.bat) ? (d.bat > 0 ? "Charging" : "In use") : "Battery");
     return s + "</svg></div>";
@@ -4158,12 +4175,12 @@ class Ar4cDash extends HTMLElement {
       if (st.last && ts - st.last < 29) return; // 30 pictures a second is plenty, and easy on the battery
       const dt = st.last ? ts - st.last : 33;
       st.last = ts;
-      if (v.el.parentNode !== st.host) { st.host.innerHTML = ""; st.host.appendChild(v.el); }
+      if (v.el.parentNode !== st.host) { st.host.innerHTML = ""; st.host.appendChild(v.el); st.tags = null; }
       const d = this.soNow(so), e = so.e;
-      v.sol = { pv: Math.max(0, d.pv || 0), bat: d.bat || 0, grid: d.grid || 0, home: d.home || 0, soc: d.soc };
-      v.set([{ kind: "villa", pv: !!e.solar_power, bat: !!(e.battery_power || e.battery_soc), grid: !!e.grid_power }], false);
+      v.sol = { pv: Math.max(0, d.pv || 0), bat: d.bat || 0, grid: d.grid || 0, home: d.home || 0, soc: d.soc, online: d.online };
+      v.set([{ kind: "villa", pv: !!e.solar_power, bat: !!(e.battery_power || e.battery_soc), grid: !!(e.grid_power || e.grid_online) }], false);
       const T = v.still ? 1 : ts / 1000; // "reduce motion" on the phone: nothing drifts, falls or flashes
-      try { v.size(st.host.clientWidth, st.host.clientHeight); v.live(T, this.soHour(), this.soSky().k); v.draw(T, 0); } catch (er) { console.warn("AR 4C Dash: 3D house", er); this._no3s = true; this._render(true); return; }
+      try { v.size(st.host.clientWidth, st.host.clientHeight); v.live(T, this.soHour(), this.soSky().k); v.draw(T, 0); this.s3Tags(st, v, d); } catch (er) { console.warn("AR 4C Dash: 3D house", er); this._no3s = true; this._render(true); return; }
       // a phone that can't keep up gives up detail, and in the end shows the gold lines
       if (this._keep3d) return;
       if (!st.eased) st.eased = ts + 2000; // the first moments are always slow
@@ -4172,6 +4189,23 @@ class Ar4cDash extends HTMLElement {
       if (st.slow > 62) { st.eased = ts + 2500; st.slow = 33; if (!v.lighter()) { this._no3s = true; this._render(true); } }
     };
     st.raf = requestAnimationFrame(step);
+  }
+  // the live values on the picture itself: by the panels, on the grid's and the battery's line, on the house
+  s3Tags(st, v, d) {
+    if (!st.tags) {
+      st.tags = {};
+      [["pv", "#ffb648"], ["grid", "#7fe0ae"], ["bat", "#6cc7f0"], ["home", "rgb(var(--accrgb))"]].forEach((x) => { const e = document.createElement("div"); e.className = "s3g"; e.innerHTML = "<i></i><span></span>"; e.style.setProperty("--c", x[1]); st.host.appendChild(e); st.tags[x[0]] = e; });
+    }
+    const W = st.host.clientWidth;
+    v.labels().forEach((l) => {
+      const e = st.tags[l.k], n = d[l.k], off = l.k === "grid" && d.online === false, show = off || (n != null && Math.abs(n) > 0.02);
+      const tx = off ? "Grid off" : !show ? "" : Math.abs(n) < 0.995 ? Math.round(Math.abs(n) * 1000) + " W" : Math.abs(n).toFixed(1) + " kW";
+      e.style.opacity = show ? 1 : 0;
+      if (l.k === "grid") e.style.setProperty("--c", off ? "#ff5a4d" : "#7fe0ae");
+      if (tx && e.__t !== tx) { e.lastChild.textContent = e.__t = tx; e.__w = e.offsetWidth; }
+      const w = e.__w || 70;
+      e.style.transform = "translate(" + clamp(l.x - w / 2, 6, W - w - 6).toFixed(1) + "px," + (l.y - 13).toFixed(1) + "px)";
+    });
   }
   // the Energy Flow Card (HACS), kept alive across redraws and fed this dash's entities
   efcMount() {
@@ -4195,6 +4229,7 @@ class Ar4cDash extends HTMLElement {
       return;
     }
     const cfg = Object.assign({ type: "custom:energy-flow-card", inverter_preset: so.preset || "default", theme_mode: "dark", sun_entity: "sun.sun", show_totals: false, compact: true }, so.e);
+    delete cfg.grid_online;
     if (this.conf.weather) cfg.weather_entity = this.conf.weather;
     if (so.invGrid) cfg.invert_grid_sign = true;
     if (so.invBat) cfg.invert_battery_sign = true;
@@ -4506,7 +4541,8 @@ class Ar4cDash extends HTMLElement {
       h += '<div class="hint" style="text-align:left;padding:0">' + (sm === "card" ? "Your Energy Flow Card (HACS), sized for the phone, fed with these sensors." : (SO_MODES.filter((x) => x[0] === sm)[0] || SO_MODES[0])[2] + ". The sky follows your weather and your sunrise. Each phone can pick its own in Settings &gt; Look.") + " Leave out what you don't have.</div>";
       SOLAR_KEYS.forEach((k) => { const v = (so.e || {})[k[0]]; h += '<div class="srow"><small>' + k[1] + "</small>" + (v ? '<div class="chip" data-act="so-clr" data-v="' + k[0] + '">' + esc(this.name(v)) + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="h:solar:' + k[0] + '">' + line("plus") + "Choose</div>") + "</div>"; });
       if (sm === "card") h += '<div class="lbl">Inverter</div><select class="sel" data-in="so-preset">' + INVERTERS.map((x) => '<option value="' + x[0] + '"' + ((so.preset || "default") === x[0] ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>";
-      h += '<div class="wrapc" style="justify-content:flex-start"><div class="chip' + (so.invGrid ? " on" : "") + '" data-act="so-inv" data-v="invGrid">Flip grid direction</div><div class="chip' + (so.invBat ? " on" : "") + '" data-act="so-inv" data-v="invBat">Flip battery direction</div></div>';
+      h += '<div class="wrapc" style="justify-content:flex-start"><div class="chip' + (so.invGrid ? " on" : "") + '" data-act="so-inv" data-v="invGrid">Flip grid direction</div><div class="chip' + (so.invBat ? " on" : "") + '" data-act="so-inv" data-v="invBat">Flip battery direction</div>' + ((so.e || {}).grid_online ? '<div class="chip' + (so.invOnline ? " on" : "") + '" data-act="so-inv" data-v="invOnline">Flip online / offline</div>' : "") + "</div>";
+      if ((so.e || {}).grid_online) { const g = this.soGrid({ e: so.e, invOnline: so.invOnline }); h += '<div class="hint" style="text-align:left;padding:0">The grid reads as <b>' + (g == null ? "unknown" : g ? "online" : "offline") + "</b> right now. If that's the wrong way round, flip it. An on / off sensor, the inverter's grid status or its grid voltage all work.</div>"; }
     }
     h += '<div class="lbl">RTSP cameras</div><div class="hint" style="text-align:left;padding:0">Cameras that aren\'t in Home Assistant: their address, e.g. rtsp://admin:password@192.168.1.64:554/Streaming/Channels/102. Only admins ever see the address.</div>';
     (d.rtsp || []).forEach((c, i) => (h += '<div class="rtr"><input class="inp" data-in="rname" data-v="' + i + '" value="' + esc(c.name || "") + '" placeholder="Name" maxlength="40"><input class="inp" data-in="rurl" data-v="' + i + '" value="' + esc(c.url || "") + '" placeholder="rtsp://\u2026" autocapitalize="off" autocomplete="off" spellcheck="false"><div class="chip" data-act="rtsp-rm" data-v="' + i + '">' + line("x") + "Remove</div></div>"));
@@ -5053,6 +5089,7 @@ class Ar4cDash extends HTMLElement {
   pickList() {
     const w = this.pick.split(":"), k = w[1];
     let doms = PICK_DOM[k] || [];
+    if (this.pick === "h:solar:grid_online") doms = ["binary_sensor", "sensor", "input_boolean", "switch"];
     let have = w[0] === "w" || w[0] === "t" ? [] : this.pickArr() || [];
     if (w[0] === "t") doms = w[2] === "tv" ? ["media_player"] : ["sensor", "binary_sensor", "switch", "input_boolean"]; // is the TV on?
     if (w[0] === "w") {

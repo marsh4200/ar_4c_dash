@@ -1,5 +1,8 @@
 # Changelog
 
+- **8.2.1**: **The live values are on the 3D house itself**: what the panels make, what goes to the house, in and out of the battery, and to and from the grid. The battery shows its percentage.
+  - **Grid online / offline** (Setup › Solar): pick the sensor that says whether the grid is there: an on / off sensor, the inverter's grid status, or its grid voltage. The lamp on the pylon is green, or red and pulsing with **Grid off** on the picture, and the list says since when.
+  - Restart Home Assistant after updating.
 - **8.2.0**: **New solar page: your house in 3D.** It has panels on the roof, an inverter on the wall, the battery and the grid, and light runs along the lines the way the power is going.
   - **Wired like the real thing**: solar and grid go into the inverter, and the house and battery are fed from it. The ring on the inverter takes the colour of what feeds it most: gold for solar, blue for the battery, green for the grid.
   - **Your own sky**: the sun crosses it from your sunrise to your sunset and the shadows move with it. At night there's a moon and stars, and the lights in the house come on. Clouds, rain, storms, fog, wind and snow follow Home Assistant's weather.
