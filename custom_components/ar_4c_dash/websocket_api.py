@@ -7,7 +7,7 @@ ar_4c_dash/save       admins: replace the setup (from the dash's Setup page)
 ar_4c_dash/set_icon   any logged-in user: one home button's icon, for every phone
 ar_4c_dash/set_look   any logged-in user: Rings or Icons only, and the Home Assistant menu button, for every phone
 ar_4c_dash/set_names  any logged-in user: the dash's own names for lights (and the order of a room's lights), for every phone
-ar_4c_dash/set_access admins: who sees Timers and Scenes (kept from the kids, say)
+ar_4c_dash/set_access admins: which rooms and pages someone sees (kept from the kids, say)
 ar_4c_dash/set_scene_pic  any logged-in user: a scene's picture on the Scenes page, for every phone
 ar_4c_dash/logo       upload, list and delete pictures: Watch logos (admins), icons, backgrounds and scene photos
 ar_4c_dash/stream     any logged-in user: live video of an RTSP camera (HLS address, the slow way)
@@ -28,6 +28,10 @@ stored config); further homes are in ``homes``, each with its own rooms, cameras
 alarm, garage, utilities and so on. Icons, look, names and light types are shared.
 A home with users only shows to those users (and admins); without, to everyone.
 
+Rooms: someone can be given only some rooms of a home (``onlyRooms``, by room id, so a
+room can be renamed and moved). A room they weren't given keeps its place in the list
+they're sent, with nothing in it ({"hid": true}): Watch goes by a room's place.
+
 RTSP addresses carry the camera's password, so only admins are sent them; phones
 get the names and ask Home Assistant for the stream or a snapshot by number.
 """
@@ -39,6 +43,7 @@ import binascii
 import hashlib
 from pathlib import Path
 import re
+import secrets
 from typing import Any
 
 import voluptuous as vol
@@ -56,7 +61,7 @@ from . import listen, live, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
-VERSION = "8.3.0"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
+VERSION = "8.4.0"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
 ROOM_LISTS = ("lights", "climate", "music", "watch", "shades", "scenes", "presence")
 HOUSE_LISTS = ("cameras", "security", "utilities", "garage")
 ICON_KEYS = ("lights", "climate", "music", "watch", "shades", "garage", "cameras", "utilities", "security", "scenes", "timers", "u_pool", "u_irrigation", "u_geyser", "u_more")
@@ -69,8 +74,9 @@ SIGNAL = f"{DOMAIN}_changed"
 FIRST_HOME = "h1"
 MAX_HOMES = 10
 # shared by every home; everything else in a config belongs to one home
-GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand", "scenePics", "haMenu", "hideFrom")
-HIDEABLE = ("timers", "scenes")  # what can be kept from some people (admins always see both)
+GLOBAL_KEYS = ("icons", "look", "statusScale", "names", "lightTypes", "lightTone", "listenStart", "brand", "scenePics", "haMenu", "hideFrom", "onlyRooms")
+HIDEABLE = ("timers", "scenes", *HOUSE_LISTS)  # pages that can be kept from some people (admins always see them all)
+_ROOM_ID = re.compile(r"[a-z0-9]{1,16}")
 _SCENE_KEY = re.compile(r"[a-z0-9_.]{1,120}")
 _HOME_ID = re.compile(r"h\d{1,3}")
 SNAP_URL = "/api/ar_4c_dash/snap/{index}"
@@ -86,24 +92,31 @@ def _text(v: Any, n: int = 200) -> str:
     return v.strip()[:n] if isinstance(v, str) else ""
 
 
+def _room_id(v: Any, rooms: list[dict[str, Any]]) -> str:
+    """A room's own id, kept when it's renamed or moved; a new one if it has none (never one used before)."""
+    if isinstance(v, str) and _ROOM_ID.fullmatch(v) and not any(r["id"] == v for r in rooms):
+        return v
+    return secrets.token_hex(4)
+
+
 def clean(cfg: Any) -> dict[str, Any]:
     """Keep only what the dash understands."""
     cfg = cfg if isinstance(cfg, dict) else {}
-    rooms = []
+    rooms: list[dict[str, Any]] = []
     for r in (cfg.get("rooms") or [])[:MAX_ROOMS]:
         if not isinstance(r, dict):
             continue
         if r.get("whole"):
             # Whole House: everything from every room; it only has a name and a place in the order
             if not any(x.get("whole") for x in rooms):
-                whole = {"whole": True, "name": _text(r.get("name"), 40) or "Whole House"}
+                whole = {"id": _room_id(r.get("id"), rooms), "whole": True, "name": _text(r.get("name"), 40) or "Whole House"}
                 if isinstance(r.get("listen"), bool):
                     whole["listen"] = r["listen"]
                 if _ids(r.get("scenes")):
                     whole["scenes"] = _ids(r.get("scenes"))  # whole-house scenes: shown in every room
                 rooms.append(whole)
             continue
-        room: dict[str, Any] = {"name": _text(r.get("name"), 40) or f"Room {len(rooms) + 1}"}
+        room: dict[str, Any] = {"id": _room_id(r.get("id"), rooms), "name": _text(r.get("name"), 40) or f"Room {len(rooms) + 1}"}
         if isinstance(r.get("listen"), bool):
             room["listen"] = r["listen"]  # Listen shows in this room
         sp = r.get("spotify")  # this room's Spotify speaker: chosen in Setup, "none", or found by name (left out)
@@ -265,6 +278,23 @@ def clean_all(cfg: Any) -> dict[str, Any]:
         homes.append(home)
     if homes:
         out["homes"] = homes
+    only = _only_rooms(cfg.get("onlyRooms"), out)
+    if only:
+        out["onlyRooms"] = only
+    return out
+
+
+def _only_rooms(v: Any, cfg: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
+    """{user: {home: [room ids]}}: the only rooms someone sees in a home. Homes and rooms that are gone
+    are left out; if none are left the list stays, empty, so they never get all the rooms by accident."""
+    ids = {FIRST_HOME: [r["id"] for r in cfg["rooms"]], **{h["id"]: [r["id"] for r in h["rooms"]] for h in cfg.get("homes", [])}}
+    out: dict[str, dict[str, list[str]]] = {}
+    for user, homes in list(v.items())[:200] if isinstance(v, dict) else ():
+        if not (isinstance(user, str) and 0 < len(user) < 80 and isinstance(homes, dict)):
+            continue
+        got = {hid: [i for i in ids[hid] if i in rooms] for hid, rooms in homes.items() if hid in ids and isinstance(rooms, list)}
+        if got:
+            out[user] = got
     return out
 
 
@@ -285,11 +315,13 @@ def may_use(home: dict[str, Any], user: Any) -> bool:
     return bool(user.is_admin or not home["users"] or user.id in home["users"])
 
 
-def home_conf(cfg: dict[str, Any], hid: str, user: Any) -> dict[str, Any] | None:
-    """One home's config, if this user may use it."""
+def home_conf(cfg: dict[str, Any], hid: str, user: Any, full: bool = False) -> dict[str, Any] | None:
+    """One home's config, if this user may use it: only the rooms and pages they see (full: all of it)."""
     for h in all_homes(cfg):
         if h["id"] == hid:
-            return h["conf"] if may_use(h, user) else None
+            if not may_use(h, user):
+                return None
+            return h["conf"] if full else _seen(cfg, hid, h["conf"], user)
     return None
 
 
@@ -413,24 +445,68 @@ def _hide_rtsp(conf: dict[str, Any], admin: bool) -> dict[str, Any]:
 
 
 def hidden(cfg: dict[str, Any], user: Any) -> list[str]:
-    """What's kept from this person: "timers" and / or "scenes". Never from an admin."""
+    """The pages kept from this person (from HIDEABLE). Never from an admin."""
     if user is None or user.is_admin:
         return []
     return [k for k in HIDEABLE if user.id in cfg.get("hideFrom", {}).get(k, [])]
 
 
-def _hide_kept(conf: dict[str, Any], hide: list[str]) -> dict[str, Any]:
-    """No scenes for someone they're kept from; only admins get the list of people."""
-    conf = {k: v for k, v in conf.items() if k != "hideFrom"}
+def room_hidden(conf: dict[str, Any], i: int) -> bool:
+    """Is room number ``i`` kept from the person this config is for?"""
+    rooms = conf.get("rooms", [])
+    return 0 <= i < len(rooms) and bool(rooms[i].get("hid"))
+
+
+def _seen(cfg: dict[str, Any], hid: str, conf: dict[str, Any], user: Any) -> dict[str, Any]:
+    """A home's config with only the rooms and pages this person sees; only admins get the lists of people."""
+    conf = {k: v for k, v in conf.items() if k not in ("hideFrom", "onlyRooms")}
+    if user is None or user.is_admin:
+        return conf
+    hide = set(hidden(cfg, user))
+    only = cfg.get("onlyRooms", {}).get(user.id, {}).get(hid)
+    if only is not None:
+        rooms = conf.get("rooms", [])
+        conf["rooms"] = [r if r["id"] in only else {"hid": True, **({"whole": True} if r.get("whole") else {})} for r in rooms]
+        if any(r.get("whole") and r["id"] not in only for r in rooms):
+            # these are on Whole House (Utilities can be in every room): without it, they go too
+            hide.add("garage")
+            if not conf.get("utilRooms"):
+                hide.add("utilities")
     if "scenes" in hide:
         conf["rooms"] = [{k: v for k, v in r.items() if k != "scenes"} for r in conf.get("rooms", [])]
+    for page, keys in (("cameras", ("rtsp",)), ("security", ()), ("garage", ("garageSensors",)), ("utilities", ("solar", "geysers", "utilGroups"))):
+        if page in hide:
+            conf[page] = []
+            for k in keys:
+                conf.pop(k, None)
     return conf
+
+
+def _entities(conf: dict[str, Any]) -> set[str]:
+    """Every device in a home's rooms and pages."""
+    return {e for r in conf.get("rooms", []) for k in ROOM_LISTS for e in r.get(k, [])} | {e for k in HOUSE_LISTS for e in conf.get(k, [])}
+
+
+def kept_entities(cfg: dict[str, Any], user: Any) -> set[str]:
+    """Devices that are only in rooms or pages this person doesn't see."""
+    if user is None or user.is_admin or not (hidden(cfg, user) or cfg.get("onlyRooms", {}).get(user.id)):
+        return set()
+    every: set[str] = set()
+    seen: set[str] = set()
+    for h in all_homes(cfg):
+        every |= _entities(h["conf"])
+        if may_use(h, user):
+            seen |= _entities(_seen(cfg, h["id"], h["conf"], user))
+    return every - seen
 
 
 def for_user(cfg: dict[str, Any], user: Any) -> dict[str, Any]:
     """What a phone is sent: the shared keys, and the homes this user may use."""
     admin = bool(user and user.is_admin)
-    out: dict[str, Any] = {k: cfg[k] for k in GLOBAL_KEYS if k in cfg and (admin or k != "hideFrom")}
+    kept = kept_entities(cfg, user)
+    if kept:  # not the names of devices they don't see either
+        cfg = {**cfg, **{k: {e: v for e, v in cfg[k].items() if e not in kept} for k in ("names", "lightTypes") if k in cfg}}
+    out: dict[str, Any] = {k: cfg[k] for k in GLOBAL_KEYS if k in cfg and (admin or k not in ("hideFrom", "onlyRooms"))}
     hide = hidden(cfg, user)
     if hide:
         out["hide"] = hide
@@ -438,7 +514,7 @@ def for_user(cfg: dict[str, Any], user: Any) -> dict[str, Any]:
     for h in all_homes(cfg):
         if not may_use(h, user):
             continue
-        one = {"id": h["id"], "name": h["name"], "conf": _hide_kept(_hide_rtsp(h["conf"], admin), hide)}
+        one = {"id": h["id"], "name": h["name"], "conf": _seen(cfg, h["id"], _hide_rtsp(h["conf"], admin), user)}
         if admin:
             one["users"] = h["users"]
         homes.append(one)
@@ -597,7 +673,21 @@ async def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     """Save one home's setup (the Setup page edits the home that's open)."""
     st = await async_store(hass)
     old = st["config"]
-    got = clean(dict(msg["config"]))
+    new = dict(msg["config"])
+    # rooms without an id (copied from a panel again): a room of the same name is still that room
+    was = {r["name"]: r["id"] for h in all_homes(old) if h["id"] == msg["home"] for r in reversed(h["conf"].get("rooms", []))}
+    if isinstance(new.get("rooms"), list):
+        used = {r.get("id") for r in new["rooms"] if isinstance(r, dict)}
+        rooms = []
+        for r in new["rooms"]:
+            if isinstance(r, dict) and not r.get("id"):
+                rid = was.get(_text(r.get("name"), 40))
+                if rid and rid not in used:
+                    used.add(rid)
+                    r = {**r, "id": rid}
+            rooms.append(r)
+        new["rooms"] = rooms
+    got = clean(new)
     part = home_part(got)
     cfg = {k: v for k, v in old.items() if k in ("homes", "homeName", "homeUsers") or k in GLOBAL_KEYS}
     # light types / tone / Listen start come from Setup; icons, names and look stay the newest from the store
@@ -776,14 +866,36 @@ def _reorder(cfg: dict[str, Any], hid: str, order: list[dict[str, Any]]) -> bool
 @websocket_api.websocket_command({
     vol.Required("type"): "ar_4c_dash/set_access",
     vol.Required("user"): str,
-    vol.Required("what"): vol.In(HIDEABLE),
-    vol.Required("show"): bool,
+    vol.Required("what"): vol.In((*HIDEABLE, "rooms")),
+    vol.Optional("show", default=True): bool,
+    vol.Optional("home", default=FIRST_HOME): str,
+    vol.Optional("rooms"): vol.Any([str], None),
 })
 @websocket_api.async_response
 async def ws_set_access(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Keep Timers or Scenes from someone, or let them see it again."""
+    """Keep a page from someone, or let them see it again. what "rooms": the ids of the only rooms they
+    see in a home, or none given: all of them."""
     st = await async_store(hass)
     cfg = dict(st["config"])
+    if msg["what"] == "rooms":
+        home = next((h for h in all_homes(cfg) if h["id"] == msg["home"]), None)
+        if home is None:
+            connection.send_error(msg["id"], "not_found", "That home is gone")
+            return
+        ids, want = [r["id"] for r in home["conf"].get("rooms", [])], msg.get("rooms")
+        if want is not None and not any(i in ids for i in want):
+            connection.send_error(msg["id"], "invalid", "Choose at least one room")
+            return
+        only = {u: dict(h) for u, h in cfg.get("onlyRooms", {}).items()}
+        mine = only.setdefault(msg["user"], {})
+        if want is None:
+            mine.pop(msg["home"], None)
+        else:
+            mine[msg["home"]] = want
+        cfg["onlyRooms"] = only
+        cfg = await _store_and_tell(hass, clean_all(cfg))
+        connection.send_result(msg["id"], {"config": for_user(cfg, connection.user)})
+        return
     hf = {k: list(v) for k, v in cfg.get("hideFrom", {}).items()}
     who = [u for u in hf.get(msg["what"], []) if u != msg["user"]]
     if not msg["show"]:
@@ -805,9 +917,11 @@ async def ws_set_names(hass: HomeAssistant, connection: websocket_api.ActiveConn
     """Rename lights on the dash (an empty name goes back to Home Assistant's), and move them up or down in their room."""
     st = await async_store(hass)
     cfg = dict(st["config"])
+    kept = kept_entities(cfg, connection.user)
     if msg.get("order"):
-        if home_conf(cfg, msg["home"], connection.user) is None:
-            connection.send_error(msg["id"], "unauthorized", "You can't use that home")
+        conf = home_conf(cfg, msg["home"], connection.user)
+        if conf is None or any(room_hidden(conf, o["room"]) for o in msg["order"]):
+            connection.send_error(msg["id"], "unauthorized", "You can't use that home or room")
             return
         if not _reorder(cfg, msg["home"], msg["order"]):
             connection.send_error(msg["id"], "changed", "The lights in this room were just changed: try again")
@@ -815,7 +929,7 @@ async def ws_set_names(hass: HomeAssistant, connection: websocket_api.ActiveConn
     names = dict(cfg.get("names", {}))
     for e, n in list(msg["names"].items())[:200]:
         n = _text(n, 40)
-        if not _ent(e):
+        if not _ent(e) or e in kept:
             continue
         if n:
             names[e] = n
@@ -823,7 +937,7 @@ async def ws_set_names(hass: HomeAssistant, connection: websocket_api.ActiveConn
             names.pop(e, None)
     cfg["names"] = names
     cfg = await _store_and_tell(hass, clean_all(cfg))
-    connection.send_result(msg["id"], {"names": cfg.get("names", {})})
+    connection.send_result(msg["id"], {"names": {e: n for e, n in cfg.get("names", {}).items() if e not in kept}})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/set_scene_pic", vol.Required("key"): str, vol.Optional("value"): vol.Any(str, None)})
@@ -937,6 +1051,9 @@ async def ws_watch(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     if conf is None:
         connection.send_error(msg["id"], "unauthorized", "You can't use that home")
         return
+    if room_hidden(conf, msg["room"]):
+        connection.send_error(msg["id"], "unauthorized", "You can't use that room")
+        return
     try:
         await watch.async_action(hass, conf, msg["action"], msg)
         connection.send_result(msg["id"])
@@ -944,14 +1061,39 @@ async def ws_watch(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_error(msg["id"], "watch", str(err) or "That didn't work")
 
 
+def _watch_seen(hass: HomeAssistant, user: Any) -> dict[str, Any]:
+    """What's on in each room, without the rooms kept from this person."""
+    out = watch.state(hass)
+    st = hass.data.get(_DATA)
+    if st is None or user is None or user.is_admin or not st["config"].get("onlyRooms", {}).get(user.id):
+        return out
+    gone = set()
+    for h in all_homes(st["config"]):
+        conf = _seen(st["config"], h["id"], h["conf"], user)
+        gone |= {str(i) if h["id"] == FIRST_HOME else f"{h['id']}:{i}" for i in range(len(conf.get("rooms", []))) if room_hidden(conf, i)}
+    for k in ("active", "cur", "left", "tv", "runs"):
+        out[k] = {key: v for key, v in out[k].items() if key not in gone}
+    if out.get("run") and out["run"].get("key") in gone:
+        out["run"] = None
+    return out
+
+
 @websocket_api.websocket_command({vol.Required("type"): "ar_4c_dash/watch_subscribe"})
 @callback
 def ws_watch_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     @callback
     def send() -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], watch.state(hass)))
+        connection.send_message(websocket_api.event_message(msg["id"], _watch_seen(hass, connection.user)))
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, watch.SIGNAL_WATCH, send)
+    # again when the setup changes: someone may have been given another room
+    subs = [async_dispatcher_connect(hass, s, send) for s in (watch.SIGNAL_WATCH, SIGNAL)]
+
+    @callback
+    def stop() -> None:
+        for unsub in subs:
+            unsub()
+
+    connection.subscriptions[msg["id"]] = stop
     connection.send_result(msg["id"])
     send()
 

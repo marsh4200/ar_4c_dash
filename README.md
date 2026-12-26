@@ -47,7 +47,7 @@
 | **Security** | Arm and disarm, with a keypad when the alarm needs a code |
 | **Solar and utilities** | Your house in 3D with the live energy flow, your own weather and today's totals; pool, geysers, irrigation and borehole as plain buttons or in 3D |
 | **Timers and scenes** | Anyone can make them on their phone, no admin needed |
-| **Homes and people** | Several homes on one Home Assistant, each with its own people |
+| **Homes and people** | Several homes on one Home Assistant, each with its own people. Choose which rooms and pages each person sees |
 | **Your brand** | Your logo on the home screen, your own icons and backgrounds |
 
 ## Install
@@ -183,7 +183,22 @@ They are ordinary Home Assistant automations and scenes, so they also show in Se
 
 Coming from **Auto & Scenes**: its timers and scenes show in the first home here. Remove the Auto & Scenes integration (Settings › Devices & services) so there is one place; what it made keeps working.
 
-**Keeping them from the kids:** Gear › Setup › **Who sees Timers & Scenes** is a drop-down of everyone who logs in (admins are listed, but always see both). Choose a person, switch Timers and / or Scenes off for them and they don't see them at all; everyone else still does. Each kid needs their own Home Assistant login that isn't an administrator.
+**Keeping them from the kids:** Gear › Setup › **Who sees what**. See below.
+
+</details>
+
+<details>
+<summary><b>Who sees what: rooms and pages for each person</b></summary>
+
+Everyone sees everything, until you change it for someone. Gear › Setup › **Who sees what** is a drop-down of everyone who logs in (admins are listed, but always see everything). Choose a person; it saves straight away and their phone follows.
+
+- **Rooms:** **All rooms**, or **Only chosen rooms** and tap the ones they may see. The other rooms aren't on their dash at all, and their devices aren't offered in Timers, Scenes or Listen. A timer or scene that uses one of those rooms isn't shown to them.
+- **Whole House** is one of the choices. With it, it only has the rooms chosen for them. Without it, they have no whole-house scenes or garage, and no utilities unless Utilities shows in every room.
+- **Pages:** switch Timers, Scenes, Cameras, Security, Garage or Utilities off for them.
+- A room you add later stays hidden from someone with **Only chosen rooms** until you choose it for them. Renaming or moving a room changes nothing.
+- With several homes, rooms are chosen for the home that's open in Setup. Pages are the same in every home.
+
+Each person needs their own Home Assistant login that isn't an administrator. This is about the 4C Dash: someone who can open other Home Assistant dashboards can still reach the devices there.
 
 </details>
 

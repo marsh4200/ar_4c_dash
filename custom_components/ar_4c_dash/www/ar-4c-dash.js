@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.3.0";
+const VERSION = "8.4.0";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -718,7 +718,7 @@ svg{flex:none}
 .grip{width:38px;height:64px;flex:none;display:grid;place-items:center;color:var(--muted);touch-action:none;cursor:grab}.grip svg{width:20px;height:20px}
 .lt.rn.arm{transform:scale(.985);border-color:rgba(var(--accrgb),.6)}
 .lt.rn.shift{transition:transform .18s ease}.lt.rn.mv{z-index:4;transition:none;cursor:grabbing;background:rgb(40,36,42);border-color:rgba(var(--accrgb),.95);box-shadow:0 18px 34px -8px rgba(0,0,0,.85)}.lt.rn.mv .grip{color:var(--acc)}
-.accp{padding:10px 0;border-top:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:8px}.accp:first-child{border-top:0}.accp b{flex:1;min-width:0;font-weight:400;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.accp .chip svg{width:14px;height:14px}.accp .chip.no{color:var(--muted);border-style:dashed;text-decoration:line-through}
+.accp .chip{max-width:100%}.accp .chip svg{width:14px;height:14px;flex:none}.accp .chip.no{color:var(--muted);border-style:dashed;text-decoration:line-through}
 .sw{position:relative;width:46px;height:28px;border-radius:14px;background:rgba(255,255,255,.14);flex:none;cursor:pointer}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#bbb;transition:transform .15s}
 .sw.on{background:rgba(var(--accrgb),.9)}
@@ -1646,7 +1646,7 @@ class Ar4cDash extends HTMLElement {
           this.admin = !!(m && m.admin);
           this.srv = (m && m.version) || "";
           this.err = null;
-          if (first) { first = false; this._hid = list(this.all.hide).join(); ok(); return; }
+          if (first) { first = false; this._hid = this._hidden(); ok(); return; }
           this._setup();
           this._gone();
           this._toCache();
@@ -1656,14 +1656,19 @@ class Ar4cDash extends HTMLElement {
         .catch(() => { this.err = "AR 4C Dash isn't set up in Home Assistant yet: add it under Settings > Devices & services."; ok(); });
     });
   }
-  // Timers and Scenes can be kept from some people (Setup > Who sees Timers & Scenes)
+  // pages can be kept from some people (Setup > Who sees what); Home Assistant leaves out what they don't see
   kept(k) { return list(this.all && this.all.hide).indexOf(k) >= 0; }
+  // what's kept from this person: pages, and rooms (which keep their place in the list, empty)
+  _hidden() { return list(this.all && this.all.hide).join() + "|" + ((this.conf && this.conf.rooms) || []).map((r) => (r.hid ? 0 : 1)).join(""); }
   // the setup changed while this phone is open: leave a page that isn't this person's (or this room's) any more
   _gone() {
-    const now = list(this.all && this.all.hide).join();
-    if (this._hid !== undefined && this._hid !== now && !this.noHome) { this.rt = {}; this.rtLoad(); }
+    const now = this._hidden();
+    if (this._hid !== undefined && this._hid !== now && !this.noHome) {
+      this.rt = {}; this.rtLoad();
+      this.cl = null; this.csh = null;
+    }
     this._hid = now;
-    if (["timers", "scenes", "utilities"].indexOf(this.page) >= 0 && this.cats().indexOf(this.page) < 0) { this.page = "home"; this.usec = null; }
+    if (this.page !== "home" && this.cats().indexOf(this.page) < 0) { this.page = "home"; this.usec = null; }
     if ((this.sheet === "r-timer" && this.kept("timers")) || (this.sheet === "r-scene" && this.kept("scenes"))) { this.sheet = null; this.tdraft = null; this.sdraft = null; }
   }
   _setup() {
@@ -1675,6 +1680,7 @@ class Ar4cDash extends HTMLElement {
     const hs = list((cr.filter((x) => x.whole)[0] || {}).scenes);
     this.houseScenes = hs;
     this.rooms = cr.map((r, i) => {
+      if (r.hid) { const o = { name: "", hid: true, whole: !!r.whole, sources: [], listen: false }; ROOM_KEYS.forEach((k) => (o[k] = [])); return o; }
       if (r.whole) {
         // Whole House: everything from every room (no Watch sources of its own)
         const o = { name: r.name || "Whole House", whole: true, sources: [], listen: r.listen !== false };
@@ -1698,10 +1704,14 @@ class Ar4cDash extends HTMLElement {
       hs.forEach((e) => { if (o.scenes.indexOf(e) < 0) o.scenes.push(e); });
       return o;
     });
-    this.empty = !this.rooms.length;
+    this.someRooms = this.rooms.some((r) => r.hid); // this person sees only some rooms
+    this.noRooms = this.someRooms && this.rooms.every((r) => r.hid);
+    this.empty = !this.rooms.length || this.noRooms;
     if (this.empty) this.rooms = [{ name: "Home", image: "", lights: [], climate: [], music: [], watch: [], shades: [], scenes: [], sources: [] }];
     this.house = { cameras: list(c.cameras).concat((Array.isArray(c.rtsp) ? c.rtsp : []).map((x, i) => "rtsp:" + i)), security: list(c.security), utilities: list(c.utilities), garage: list(c.garage) };
     this.ri = clamp(typeof this.P.room === "number" ? this.P.room : 0, 0, this.rooms.length - 1);
+    // a room this person doesn't see (any more): their first one
+    if (this.rooms[this.ri].hid) { const n = this.rooms.findIndex((r) => !r.hid && !r.whole); this.ri = n >= 0 ? n : this.rooms.findIndex((r) => !r.hid); }
   }
   _save() {
     clearTimeout(this._saveT);
@@ -1903,7 +1913,7 @@ class Ar4cDash extends HTMLElement {
     return (
       this.menuStrip() + '<div class="top' + (nm ? " nomenu" : "") + '">' + this.menuHtml() + roomEl + '<div class="sp"></div>' + '<div class="ib" data-act="settings" title="Settings">' + line("gear") + "</div>" + "</div>" +
       '<div class="hero"><div class="clock"><div class="t">' + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) + '</div><div class="d' + (ws ? ' wxl" data-act="wx' : "") + '">' + now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) + (wtxt ? "<i> \u00b7 " + wxPic(ws.state, 18) + esc(wtxt.slice(3)) + "</i>" : "") + "</div></div>" + this.statusHtml() + "</div>" + this.peopleHtml() +
-      (this.empty ? '<div class="empty" style="margin-top:auto">' + (this.admin ? 'Nothing set up yet.<br><br><span class="pill" style="display:inline-flex" data-act="setup">' + line("rooms") + "Set up rooms</span>" : "Nothing set up yet. Ask the person who looks after Home Assistant to set up the 4C Dash.") + "</div>" : '<div class="grid">' + (g || '<div class="empty" style="grid-column:1/-1">Nothing set up for this room yet.</div>') + "</div>") +
+      (this.empty ? '<div class="empty" style="margin-top:auto">' + (this.admin ? 'Nothing set up yet.<br><br><span class="pill" style="display:inline-flex" data-act="setup">' + line("rooms") + "Set up rooms</span>" : this.noRooms ? '<span style="color:var(--fg)">No rooms have been chosen for you yet. Ask the person who looks after Home Assistant.</span>' : "Nothing set up yet. Ask the person who looks after Home Assistant to set up the 4C Dash.") + "</div>" : '<div class="grid">' + (g || '<div class="empty" style="grid-column:1/-1">Nothing set up for this room yet.</div>') + "</div>") +
       (this.houseScenes && this.houseScenes.length && !this.empty ? '<div class="chips hsc">' + this.houseScenes.map((e) => '<div class="chip dot sc" data-act="scene" data-e="' + esc(e) + '"><i></i>' + esc(this.name(e)) + "</div>").join("") + "</div>" : "") +
       this.watchBar() +
       '<div class="bot">' + (hasLights && !this.room().whole ? '<div class="pill" data-act="roomoff">' + line("power") + "Room Off</div>" : "<span></span>") + this.brandHtml() + "</div>"
@@ -2594,8 +2604,10 @@ class Ar4cDash extends HTMLElement {
       (o.vol != null ? '<div class="row">' + line("vol") + (o.zone ? '<span class="lbl">Zone · ' + o.zone + "</span>" : "") + this.slider(o.volKey, o.volKind, o.vol) + '<span class="vpc">' + o.vol + "%</span></div>" : "") + "</div>";
   }
   // ---- Music Assistant (Home Assistant's Music Assistant integration) ----
+  // the speakers this person can play on: everyone's, or only the ones in their rooms
+  maPs() { const ps = (this.li && this.li.maPlayers) || []; if (!this.someRooms) return ps; const m = this.musicAll(); return ps.filter((e) => m.indexOf(e) >= 0); }
   maTarget() {
-    const ps = (this.li && this.li.maPlayers) || [];
+    const ps = this.maPs();
     if (this.maT && ps.indexOf(this.maT) >= 0) return this.maT;
     const mine = this.room().music.filter((e) => ps.indexOf(e) >= 0)[0];
     return mine || ps.filter((e) => this.st(e) && this.st(e).state === "playing")[0] || ps[0] || null;
@@ -2603,7 +2615,7 @@ class Ar4cDash extends HTMLElement {
   maMembers(t) { const s = this.st(t); return ((s && s.attributes.group_members) || []).filter((x) => x !== t); }
   maHtml() {
     const t = this.maTarget();
-    if (!t) return '<div class="empty">No Music Assistant speakers found in Home Assistant.</div>';
+    if (!t) return '<div class="empty">' + (this.someRooms ? "No Music Assistant speakers in your rooms." : "No Music Assistant speakers found in Home Assistant.") + "</div>";
     const s = this.st(t) || { state: "off", attributes: {} }, a = s.attributes;
     const mem = this.maMembers(t);
     const vol = this.opt[t + "#mvol"] && this.opt[t + "#mvol"].until > Date.now() ? this.opt[t + "#mvol"].v : a.volume_level != null ? Math.round(a.volume_level * 100) : null;
@@ -2617,7 +2629,7 @@ class Ar4cDash extends HTMLElement {
   }
   maSpeakers(t, mem) {
     let h = '<div class="spk">';
-    (this.li.maPlayers || []).forEach((x) => {
+    this.maPs().forEach((x) => {
       const on = x === t, g = mem.indexOf(x) >= 0, xs = this.st(x);
       h += '<div class="sk' + (on ? " on" : g ? " grp" : "") + '" data-act="mpick" data-e="' + esc(x) + '">' + line("speaker") + "<b>" + esc(this.name(x)) + "</b><small>" + (on ? "Playing on" : g ? "Joined" : xs && xs.state === "playing" ? "Playing" : "Tap to switch") + "</small>" + (on ? "" : '<div class="jn" data-act="mjoin" data-e="' + esc(x) + '">' + (g ? "✓" : "+") + "</div>") + "</div>";
     });
@@ -2626,7 +2638,7 @@ class Ar4cDash extends HTMLElement {
   maLib(t, tab, mem) {
     if (tab === "group") {
       let h = '<div class="lbl" style="padding:2px 4px 6px">Play in more rooms with ' + esc(this.name(t)) + "</div>";
-      (this.li.maPlayers || []).filter((x) => x !== t).forEach((x) => {
+      this.maPs().filter((x) => x !== t).forEach((x) => {
         const g = mem.indexOf(x) >= 0;
         h += '<div class="li" data-act="mjoin" data-e="' + esc(x) + '"><div class="a">' + line("speaker") + "</div><div><b>" + esc(this.name(x)) + "</b><small>" + (g ? "In the group" : "Not in the group") + '</small></div><span class="chip' + (g ? " on" : "") + '" style="height:30px">' + (g ? "Joined" : "Add") + "</span></div>";
       });
@@ -2748,6 +2760,7 @@ class Ar4cDash extends HTMLElement {
     });
     return best;
   }
+  spDevs() { const ds = this.spot().devices; return this.someRooms ? ds.filter((d) => this.spDevRoom(d)) : ds; }
   spDevRoom(d) { return d ? this.rooms.filter((r) => !r.whole && this.spRoomDev(r) === d)[0] || null : null; }
   // the room's speaker in Home Assistant, for playing along with another room
   spRoomEnt(r, d) {
@@ -2800,20 +2813,20 @@ class Ar4cDash extends HTMLElement {
     if (tab !== "group" && tab !== "search") {
       const ren = !!this.spRen;
       const back = this.spAll && !this.room().whole && this.room().spotify !== "none";
-      h += '<div class="lblr"><span class="lbl">Spotify speakers</span><span style="display:flex;gap:14px">' + (back ? '<span class="lnk" data-act="spall">' + line("chevl") + "Just " + esc(this.room().name) + "</span>" : "") + (!ren && this.spLead() ? '<span class="lnk" data-act="sall">' + line("rooms") + "All rooms</span>" : "") + (sp.devices.length ? (ren ? '<span class="lnk" data-act="spren-done">Done</span>' : '<span class="lnk" data-act="spren">' + line("pencil") + "Rename</span>") : "") + "</span></div>";
+      h += '<div class="lblr"><span class="lbl">Spotify speakers</span><span style="display:flex;gap:14px">' + (back ? '<span class="lnk" data-act="spall">' + line("chevl") + "Just " + esc(this.room().name) + "</span>" : "") + (!ren && this.spLead() ? '<span class="lnk" data-act="sall">' + line("rooms") + "All rooms</span>" : "") + (this.spDevs().length ? (ren ? '<span class="lnk" data-act="spren-done">Done</span>' : '<span class="lnk" data-act="spren">' + line("pencil") + "Rename</span>") : "") + "</span></div>";
       if (ren) {
         // some amps tell Spotify a code instead of their name: name them here (every phone);
         // Play here sends the music to it, so you can hear which one it is
         h += '<div class="hint" style="text-align:left;padding:0 2px 6px">Tap Play here to hear which speaker it is, then type its name. Empty goes back to Spotify\'s name.</div>';
-        sp.devices.forEach((d) => {
+        this.spDevs().forEach((d) => {
           const k = "spotify." + d.id, v = this.spDraft && k in this.spDraft ? this.spDraft[k] : (this.conf.names || {})[k] || "";
           h += '<div class="spr' + (d.is_active ? " on" : "") + '">' + line("speaker") + '<div class="nm"><input data-in="spname" data-k="' + esc(k) + '" value="' + esc(v) + '" placeholder="' + esc(d.name) + '" maxlength="40"><small>' + (d.is_active ? "Playing now" : esc(d.type || "Speaker")) + '</small></div><div class="chip" data-act="spick" data-v="' + esc(d.id) + '">Play here</div></div>';
         });
       } else {
         h += '<div class="spk">';
-        if (!sp.devices.length) h += '<div class="hint" style="text-align:left;padding:8px 2px">' + (sp.err ? "Spotify: " + esc(sp.err) : "No Spotify speakers awake: open Spotify on one first.") + "</div>";
+        if (!this.spDevs().length) h += '<div class="hint" style="text-align:left;padding:8px 2px">' + (sp.err ? "Spotify: " + esc(sp.err) : "No Spotify speakers awake: open Spotify on one first.") + "</div>";
         const lead = this.spLead(), mem = lead ? this.maMembers(lead) : [];
-        sp.devices.forEach((d) => {
+        this.spDevs().forEach((d) => {
           const rm = this.spDevRoom(d), along = !d.is_active && rm && mem.indexOf(this.spRoomEnt(rm, d)) >= 0;
           h += '<div class="sk' + (d.is_active || along ? " on" : "") + '" data-act="spick" data-v="' + esc(d.id) + '">' + line("speaker") + "<b>" + esc(rm ? rm.name : this.spName(d)) + "</b><small>" + (rm ? esc(this.spName(d)) + " \u00b7 " : "") + (d.is_active ? "Playing" : along ? "Playing along" : "Tap to play here") + "</small></div>";
         });
@@ -4450,6 +4463,7 @@ class Ar4cDash extends HTMLElement {
     if (this.sheet === "rooms-old") {
       let h = "";
       this.rooms.forEach((r, i) => {
+        if (r.hid) return;
         const n = r.lights.filter((e) => this.isOn(e)).length;
         h += '<div class="rm' + (i === this.ri ? " on" : "") + '" data-act="room" data-v="' + i + '"><b>' + esc(r.name) + "</b><small>" + (r.lights.length ? (n ? n + " on" : "Lights off") : "") + "</small></div>";
       });
@@ -5390,12 +5404,13 @@ class Ar4cDash extends HTMLElement {
     if (this.multiHome()) {
       h += '<div class="ghd">Home</div>';
       this.homes.forEach((hm) => {
-        const on = hm.id === this.homeId(), n = ((hm.conf && hm.conf.rooms) || []).filter((r) => !r.whole).length;
+        const on = hm.id === this.homeId(), n = ((hm.conf && hm.conf.rooms) || []).filter((r) => !r.whole && !r.hid).length;
         h += '<div class="hcard' + (on ? " on" : "") + '" data-act="r-home" data-v="' + esc(hm.id) + '" style="background-image:url(&quot;' + esc(this.homeImg(hm)) + '&quot;)"><div class="av">' + line("home") + "</div><div><b>" + esc(hm.name) + "</b><small>" + n + (n === 1 ? " room" : " rooms") + "</small></div>" + (on ? '<div class="ck">' + line("chevr") + "</div>" : "") + "</div>";
       });
       h += '<div class="ghd">Rooms in ' + esc(this.hm.name) + "</div>";
     }
     this.rooms.forEach((r, i) => {
+      if (r.hid) return;
       const n = r.lights.filter((e) => this.isOn(e)).length;
       h += '<div class="rm' + (i === this.ri ? " on" : "") + '" data-act="room" data-v="' + i + '"><b>' + esc(r.name) + "</b><small>" + (r.lights.length ? (n ? n + " on" : "Lights off") : "") + "</small></div>";
     });
@@ -5432,25 +5447,53 @@ class Ar4cDash extends HTMLElement {
     h += '<div class="chip" style="border-style:dashed;margin-top:10px;align-self:flex-start" data-act="r-hadd">' + line("plus") + "Add a home</div>";
     return h;
   }
-  // Setup: who sees Timers and Scenes (admins always do): pick a person, then
-  // what they see. Saves straight away.
+  // Setup: who sees what (admins always see everything): pick a person, then the
+  // rooms and pages they see. Saves straight away.
+  accPages() {
+    const c = this.conf || {};
+    return [["timers", "Timers"], ["scenes", "Scenes"], ["cameras", "Cameras"], ["security", "Security"], ["garage", "Garage"], ["utilities", "Utilities"]]
+      .filter((k) => HOUSE_KEYS.indexOf(k[0]) < 0 || list(c[k[0]]).length || (k[0] === "cameras" && (c.rtsp || []).length) || (k[0] === "utilities" && this.solarCfg()));
+  }
+  // the ids of the only rooms someone sees in this home, or null: all of them
+  accOnly(uid) { const o = ((this.all && this.all.onlyRooms) || {})[uid]; return (o && o[this.homeId()]) || null; }
+  // in the drop-down: "2 of 6 rooms, no Scenes"
+  accSees(u) {
+    const hf = (this.all && this.all.hideFrom) || {}, only = this.accOnly(u.id), rs = (this.conf && this.conf.rooms) || [], a = [];
+    if (only) {
+      const on = rs.filter((r) => only.indexOf(r.id) >= 0);
+      a.push(!on.length ? "no rooms" : on.length === 1 ? on[0].name + " only" : on.filter((r) => !r.whole).length + " of " + rs.filter((r) => !r.whole).length + " rooms");
+    }
+    const no = this.accPages().filter((k) => list(hf[k[0]]).indexOf(u.id) >= 0).map((k) => k[1]);
+    if (no.length) a.push(no.length > 2 ? no.length + " pages hidden" : "no " + no.join(" or "));
+    return a.join(", ") || "sees everything";
+  }
   accessHtml() {
     const all = this.haUsers, hf = (this.all && this.all.hideFrom) || {}, hint = (x) => '<div class="hint" style="text-align:left;padding:6px 4px 0">' + x + "</div>";
-    const K = [["timers", "Timers"], ["scenes", "Scenes"]], kept = (u, k) => list(hf[k]).indexOf(u.id) >= 0;
-    let h = '<div class="lbl" style="padding:18px 4px 2px">Who sees Timers &amp; Scenes</div><div class="hint" style="text-align:left;padding:2px 4px 6px">Everyone does, until you keep someone (the kids, a guest) out. Choose a person, then tap what to hide or show. Saves straight away.</div>';
-    if (!all) return h + hint("Reading the people who log in…");
-    if (!all.length) return h + hint("Couldn’t read the people who log in. Close Setup and open it again.");
+    let h = '<div class="lbl" style="padding:18px 4px 2px">Who sees what</div><div class="hint" style="text-align:left;padding:2px 4px 6px">Everyone sees everything, until you change it for someone (the kids, a guest). Choose a person, then their rooms and pages. Saves straight away.</div>';
+    if (!all) return h + hint("Reading the people who log in\u2026");
+    if (!all.length) return h + hint("Couldn\u2019t read the people who log in. Close Setup and open it again.");
     const us = all.filter((u) => !u.admin), ad = all.filter((u) => u.admin), me = us.filter((u) => u.id === this.accU)[0];
-    const sees = (u) => { const s = K.filter((k) => !kept(u, k[0])).map((k) => k[1]); return s.length === 2 ? "sees both" : s.length ? "sees " + s[0] + " only" : "sees neither"; };
-    h += '<select class="inp sel" style="width:100%" aria-label="Choose a person" data-in="accu"><option value="">Choose a person…</option>' +
-      us.map((u) => '<option value="' + esc(u.id) + '"' + (u === me ? " selected" : "") + ">" + esc(u.name) + " · " + sees(u) + "</option>").join("") +
-      (ad.length ? '<optgroup label="Admins always see both">' + ad.map((u) => "<option disabled>" + esc(u.name) + "</option>").join("") + "</optgroup>" : "") + "</select>";
-    if (!us.length) return h + hint("Everyone who logs in is an admin, and admins always see both. Give each kid their own login that isn’t an administrator (Home Assistant › Settings › People), then choose them here.");
-    if (me) h += '<div class="card" style="background:transparent;padding:4px 12px;gap:0;margin-top:8px"><div class="accp"><b>' + esc(me.name) + "</b>" + K.map((k) => {
-      const no = kept(me, k[0]);
-      return '<div class="chip' + (no ? " no" : " on") + '" data-act="r-acc" data-v="' + k[0] + '" data-e="' + esc(me.id) + '">' + line(no ? "x" : "check") + k[1] + "</div>";
-    }).join("") + "</div></div>";
-    return h;
+    h += '<select class="inp sel" style="width:100%" aria-label="Choose a person" data-in="accu"><option value="">Choose a person\u2026</option>' +
+      us.map((u) => '<option value="' + esc(u.id) + '"' + (u === me ? " selected" : "") + ">" + esc(u.name) + " \u00b7 " + esc(this.accSees(u)) + "</option>").join("") +
+      (ad.length ? '<optgroup label="Admins always see everything">' + ad.map((u) => "<option disabled>" + esc(u.name) + "</option>").join("") + "</optgroup>" : "") + "</select>";
+    if (!us.length) return h + hint("Everyone who logs in is an admin, and admins always see everything. Give each kid their own login that isn\u2019t an administrator (Home Assistant \u203a Settings \u203a People), then choose them here.");
+    if (!me) return h;
+    const rs = ((this.conf && this.conf.rooms) || []).filter((r) => r.id), only = this.accOnly(me.id), pend = !only && this.accPend === me.id, some = !!only || pend;
+    const whole = rs.filter((r) => r.whole)[0], noWhole = !!only && !!whole && only.indexOf(whole.id) < 0;
+    const chip = (no, act, v, name) => '<div class="chip' + (no ? " no" : " on") + '" data-act="' + act + '" data-v="' + esc(v) + '" data-e="' + esc(me.id) + '">' + line(no ? "x" : "check") + esc(name) + "</div>";
+    h += '<div class="card" style="background:transparent;padding:14px 12px;gap:10px;margin-top:8px">';
+    if (rs.length) {
+      h += '<div class="lbl" style="padding:0">Rooms' + (this.multiHome() ? " in " + esc(this.hm.name) : "") + "</div>" +
+        '<div class="segf"><div class="' + (some ? "" : "on") + '" data-act="r-accr" data-v="all" data-e="' + esc(me.id) + '">All rooms</div><div class="' + (some ? "on" : "") + '" data-act="r-accr" data-v="some" data-e="' + esc(me.id) + '">Only chosen rooms</div></div>';
+      if (some) {
+        h += '<div class="wrapc accp" style="justify-content:flex-start">' + rs.map((r) => chip(!(only && only.indexOf(r.id) >= 0), "r-accroom", r.id, r.name)).join("") + "</div>" +
+          '<div class="hint" style="text-align:left;padding:0">' + (pend ? "Tap the rooms " + esc(me.name) + " may see. Nothing changes until you choose the first one."
+            : (!whole ? "" : noWhole ? "Without Whole House, " + esc(me.name) + " has no whole-house scenes" + ((this.conf || {}).utilRooms ? " or garage" : ", garage or utilities") + ". " : "Whole House only has the rooms chosen here. ") + "A room you add later stays hidden until you choose it.") + "</div>";
+      }
+    }
+    // garage and utilities are on Whole House: without it there is nothing to choose
+    const pages = this.accPages().filter((k) => !(noWhole && (k[0] === "garage" || (k[0] === "utilities" && !(this.conf || {}).utilRooms))));
+    return h + '<div class="lbl" style="padding:' + (rs.length ? "6px" : "0") + ' 0 0">Pages</div><div class="wrapc accp" style="justify-content:flex-start">' + pages.map((k) => chip(list(hf[k[0]]).indexOf(me.id) >= 0, "r-acc", k[0], k[1])).join("") + "</div></div>";
   }
   homesOp(msg, done) {
     this._hass.callWS(Object.assign({ type: "ar_4c_dash/homes" }, msg)).then((res) => {
@@ -5813,11 +5856,27 @@ class Ar4cDash extends HTMLElement {
         if (j >= 0) us.splice(j, 1); else us.push(e);
         this.homesOp({ op: "users", home: v, users: us }); return;
       }
-      case "r-acc": {
-        const no = list(((this.all && this.all.hideFrom) || {})[v]).indexOf(e) >= 0, u = (this.haUsers || []).filter((x) => x.id === e)[0];
-        this._hass.callWS({ type: "ar_4c_dash/set_access", user: e, what: v, show: no }).then((res) => {
+      case "r-acc": case "r-accr": case "r-accroom": {
+        const u = (this.haUsers || []).filter((x) => x.id === e)[0], who = u ? u.name : "They", only = this.accOnly(e);
+        let msg, say;
+        if (act === "r-acc") {
+          const no = list(((this.all && this.all.hideFrom) || {})[v]).indexOf(e) >= 0;
+          msg = { what: v, show: no };
+          say = who + (no ? " sees " : " doesn\u2019t see ") + TITLES[v] + (no ? " again" : " any more");
+        } else if (act === "r-accr") {
+          if (v === "some") { if (!only) this.accPend = e; break; }
+          this.accPend = null;
+          if (!only) break;
+          msg = { what: "rooms", home: this.homeId(), rooms: null }; say = who + " sees all rooms";
+        } else {
+          const on = !!only && only.indexOf(v) >= 0, next = on ? only.filter((x) => x !== v) : (only || []).concat(v), rm = (this.conf.rooms || []).filter((r) => r.id === v)[0];
+          if (!next.length) { this._toast("Leave at least one room on, or choose All rooms"); return; }
+          msg = { what: "rooms", home: this.homeId(), rooms: next }; say = who + (on ? " doesn\u2019t see " : " sees ") + (rm ? rm.name : "that room") + (on ? " any more" : "");
+        }
+        this._hass.callWS(Object.assign({ type: "ar_4c_dash/set_access", user: e }, msg)).then((res) => {
           if (res && res.config) { this.all = res.config; this.pickHome(); }
-          ok((u ? u.name : "They") + (no ? " sees " : " doesn\u2019t see ") + (v === "timers" ? "Timers" : "Scenes") + (no ? " again" : " any more"));
+          this.accPend = null;
+          ok(say);
           this._render(true);
         }).catch(err);
         return;

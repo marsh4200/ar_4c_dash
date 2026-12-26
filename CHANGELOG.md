@@ -1,5 +1,11 @@
 # Changelog
 
+- **8.4.0**: **Choose which rooms each person sees.** Setup › **Who sees what** (it was Who sees Timers & Scenes) now has rooms too. Everyone still sees everything until you change it.
+  - Choose a person, then **All rooms** or **Only chosen rooms**. Whole House is one of the choices, and only has the rooms chosen for them.
+  - Cameras, Security, Garage and Utilities can be switched off for someone as well, like Timers and Scenes.
+  - The rooms they don't see aren't sent to their phone, and aren't in their timers, scenes or speakers.
+  - What you set for Timers and Scenes before stays as it was.
+  - Restart Home Assistant after updating.
 - **8.3.0**: **Geysers with a thermostat.** In Setup, a geyser can now have a thermostat (a climate, water heater or number entity) and a water temperature sensor. Other geysers stay on / off.
   - Set the temperature with a slider or − / +, in every Utilities design. It says what the geyser is doing: heating to 60°, ready, or off.
   - In Sculpture and Gallery the water temperature is on the front of the geyser, its light rises and warms with the water, and a gold mark shows the set temperature.

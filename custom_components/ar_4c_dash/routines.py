@@ -98,6 +98,17 @@ def home_devices(conf: dict[str, Any]) -> set[str]:
     return {e for e in out if e.split(".")[0] in TIMER_SERVICES}
 
 
+def uses_any(v: Any, ents: set[str]) -> bool:
+    """Does a timer or scene use one of these devices?"""
+    if isinstance(v, str):
+        return v in ents
+    if isinstance(v, dict):
+        return any(uses_any(k, ents) or uses_any(x, ents) for k, x in v.items())
+    if isinstance(v, list):
+        return any(uses_any(x, ents) for x in v)
+    return False
+
+
 # ---- checks ---------------------------------------------------------------------
 
 
@@ -358,6 +369,8 @@ async def ws_routines(hass: HomeAssistant, connection: websocket_api.ActiveConne
         connection.send_error(msg["id"], "unauthorized", f"{kind.capitalize()}s aren't set up for you")
         return
     devices = home_devices(conf)
+    # devices in rooms and pages this person doesn't see: a timer or scene with one of them isn't theirs either
+    kept = home_devices(home_conf(st["config"], home, connection.user, full=True) or {}) - devices
     check = check_timer if kind == "timer" else check_scene
     reg = er.async_get(hass)
     dom, platform = ENTITY[kind]
@@ -366,7 +379,7 @@ async def ws_routines(hass: HomeAssistant, connection: websocket_api.ActiveConne
             out = []
             for x in await _items(hass, kind):
                 iid = str(x.get("id", ""))
-                if home_of(kind, iid) != home:
+                if home_of(kind, iid) != home or uses_any(x, kept):
                     continue
                 try:
                     check(x, devices)
@@ -386,6 +399,9 @@ async def ws_routines(hass: HomeAssistant, connection: websocket_api.ActiveConne
         iid = msg.get("item_id")
         if iid is not None and home_of(kind, iid) != home:
             connection.send_error(msg["id"], "unauthorized", "The dash didn't make that one")
+            return
+        if iid is not None and kept and any(str(x.get("id", "")) == iid and uses_any(x, kept) for x in await _items(hass, kind)):
+            connection.send_error(msg["id"], "unauthorized", f"That {kind} uses a room you can't use")
             return
         if op == "delete":
             if iid is None or not await _delete(hass, kind, lambda i: i != iid):
