@@ -14,6 +14,7 @@ ar_4c_dash/stream     any logged-in user: live video of an RTSP camera (HLS addr
 ar_4c_dash/live       any logged-in user: the path of an RTSP camera's go2rtc WebSocket (WebRTC / MSE),
                       or an error when there's no go2rtc (then the dash uses ar_4c_dash/stream)
 ar_4c_dash/watch      any logged-in user: start a Watch source, remote keys, volume, "No picture?", TV off
+ar_4c_dash/watch_keys any logged-in user: which number and channel buttons a source's remote has
 ar_4c_dash/watch_subscribe  which source is on in each room, whether its TV is on, and the steps of the last start
 ar_4c_dash/listen     any logged-in user: what Listen can use; Music Assistant library and
                       search; a Spotify token
@@ -61,7 +62,7 @@ from . import listen, live, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
-VERSION = "8.4.0"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
+VERSION = "8.5.0"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
 ROOM_LISTS = ("lights", "climate", "music", "watch", "shades", "scenes", "presence")
 HOUSE_LISTS = ("cameras", "security", "utilities", "garage")
 ICON_KEYS = ("lights", "climate", "music", "watch", "shades", "garage", "cameras", "utilities", "security", "scenes", "timers", "u_pool", "u_irrigation", "u_geyser", "u_more")
@@ -361,6 +362,8 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
         out["exit"] = _steps(s.get("exit"))  # run when leaving the source (another source, TV off)
     if _remote(s.get("remote"), watch.ADB_KEYS):
         out["remote"] = _remote(s.get("remote"), watch.ADB_KEYS)
+    if s.get("keypad") is False:
+        out["keypad"] = False  # no number keypad on this source's remote
     # volume: the device's own command, or IR buttons (unset: worked out, watch.py)
     if s.get("volBy") in ("ir", "device"):
         out["volBy"] = s["volBy"]
@@ -631,6 +634,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_stream)
     websocket_api.async_register_command(hass, ws_live)
     websocket_api.async_register_command(hass, ws_watch)
+    websocket_api.async_register_command(hass, ws_watch_keys)
     websocket_api.async_register_command(hass, ws_watch_subscribe)
     websocket_api.async_register_command(hass, ws_listen)
     websocket_api.async_register_command(hass, ws_step_options)
@@ -1059,6 +1063,26 @@ async def ws_watch(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_result(msg["id"])
     except Exception as err:  # noqa: BLE001
         connection.send_error(msg["id"], "watch", str(err) or "That didn't work")
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ar_4c_dash/watch_keys",
+    vol.Required("room"): int,
+    vol.Required("src"): str,
+    vol.Optional("home", default=FIRST_HOME): str,
+})
+@websocket_api.async_response
+async def ws_watch_keys(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The number and channel buttons a source's remote can send (never the codes themselves)."""
+    st = await async_store(hass)
+    conf = home_conf(st["config"], msg["home"], connection.user)
+    if conf is None or room_hidden(conf, msg["room"]):
+        connection.send_error(msg["id"], "unauthorized", "You can't use that room")
+        return
+    try:
+        connection.send_result(msg["id"], await watch.pad_keys(hass, watch._source(conf, msg["room"], msg["src"])))
+    except Exception as err:  # noqa: BLE001
+        connection.send_error(msg["id"], "watch", str(err) or "Couldn't read that remote")
 
 
 def _watch_seen(hass: HomeAssistant, user: Any) -> dict[str, Any]:

@@ -1,5 +1,12 @@
 # Changelog
 
+- **8.5.0**: **A number keypad on the Watch remote.** Tap **123** beside the arrows for 1 to 9, 0, OK and channel up / down; tap the same spot to go back to the arrows.
+  - IR: the numbers and channel buttons are in Setup with the other buttons. Learned codes with the usual names (1, KEY_1, Num 1, CH+) are found by themselves, or choose any code, button, script or scene.
+  - Android TV (also over ADB) and Roku work without choosing anything. An Apple TV has no number buttons.
+  - Numbers are sent one after the other, so a quick 1 0 1 arrives in order.
+  - Setup › a source › **Number keypad** hides it for sources that don't need it.
+  - Learned volume codes named "Volume +" / "Volume -" are found by themselves too.
+  - Restart Home Assistant after updating.
 - **8.4.0**: **Choose which rooms each person sees.** Setup › **Who sees what** (it was Who sees Timers & Scenes) now has rooms too. Everyone still sees everything until you change it.
   - Choose a person, then **All rooms** or **Only chosen rooms**. Whole House is one of the choices, and only has the rooms chosen for them.
   - Cameras, Security, Garage and Utilities can be switched off for someone as well, like Timers and Scenes.

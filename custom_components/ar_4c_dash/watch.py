@@ -90,6 +90,13 @@ KEYS: dict[str, dict[str, str]] = {
     "ir": {"up": "up", "down": "down", "left": "left", "right": "right", "ok": "ok", "back": "back", "home": "home", "menu": "menu", "rew": "rewind", "ff": "fast_forward", "play": "play_pause", "vup": "volume_up", "vdn": "volume_down", "mute": "mute"},
 }
 
+#: the number keypad: n1 is 1 (NUM_KEYS in ar-4c-dash.js). An Apple TV has no number buttons
+DIGITS = tuple(f"n{i}" for i in range(10))
+PAD_KEYS = (*DIGITS, "chup", "chdn")
+KEYS["androidtv"].update({**{k: k[1] for k in DIGITS}, "chup": "CHANNEL_UP", "chdn": "CHANNEL_DOWN"})
+KEYS["roku"].update({**{k: f"Lit_{k[1]}" for k in DIGITS}, "chup": "channel_up", "chdn": "channel_down"})
+KEYS["ir"].update({**{k: k[1] for k in DIGITS}, "chup": "channel_up", "chdn": "channel_down"})
+
 #: the volume buttons of an IR / RF device (VOL_KEYS in ar-4c-dash.js)
 VOL_KEYS = ("vup", "vdn", "mute")
 
@@ -99,11 +106,13 @@ REMOTE_PLATFORM_KIND: dict[str, str] = {"androidtv_remote": "androidtv", "apple_
 
 #: what a key is called on the phone, for "no code chosen"
 KEY_NAMES: dict[str, str] = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "ok": "OK", "back": "Back", "home": "Home", "menu": "Menu", "rew": "Rewind", "ff": "Fast forward", "play": "Play / pause", "vup": "Volume up", "vdn": "Volume down", "mute": "Mute"}
+KEY_NAMES.update({**{k: k[1] for k in DIGITS}, "chup": "Channel up", "chdn": "Channel down"})
 
 #: ADB (the Android Debug Bridge integration, media_player.* of platform
 #: androidtv) has no remote entity: keys go through androidtv.adb_command as
 #: plain Android key codes, which every Android box understands
 ADB_KEYS: dict[str, int] = {"up": 19, "down": 20, "left": 21, "right": 22, "ok": 23, "back": 4, "home": 3, "menu": 82, "rew": 89, "ff": 90, "play": 85}
+ADB_KEYS.update({**{k: 7 + int(k[1]) for k in DIGITS}, "chup": 166, "chdn": 167})
 
 
 def _platform(hass: Any, e: str) -> str:
@@ -192,6 +201,12 @@ IR_NAMES: dict[str, tuple[str, ...]] = {
     "ff": ("fastforward", "ff", "forward", "fwd", "fastfwd", "skipforward", "next"),
     "vup": ("volumeup", "volup", "volumeplus"), "vdn": ("volumedown", "voldown", "voldn", "volumeminus"), "mute": ("mute", "volumemute"),
 }
+_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+IR_NAMES.update({f"n{i}": (str(i), w, *(p + str(i) for p in ("num", "number", "numeric", "digit", "numpad", "kp"))) for i, w in enumerate(_WORDS)})
+IR_NAMES.update({
+    k: tuple(c + d for c in ("channel", "ch", "chan", "program", "programme", "prog", "pr") for d in ends)
+    for k, ends in (("chup", ("up", "plus")), ("chdn", ("down", "dn", "minus")))
+})
 
 
 def _ir_match(cmds: list[tuple[str, str]], k: str) -> str | None:
@@ -199,7 +214,8 @@ def _ir_match(cmds: list[tuple[str, str]], k: str) -> str | None:
     cmds: (command, name)."""
 
     def flat(x: str) -> str:
-        return re.sub(r"[^a-z0-9]", "", x.lower())
+        x = re.sub(r"-\s*$", "minus", x.lower().replace("+", "plus"))  # "CH+" and "CH -"
+        return re.sub(r"[^a-z0-9]", "", x)
 
     def bare(x: str) -> str:
         x = re.sub(r"^(key|btn|button|cursor|arrow|dpad|nav)+(?=.)", "", flat(x))
@@ -297,17 +313,15 @@ async def _direct_send(hass: Any, cmd: str) -> None:
         await _call(hass, "homeassistant", "toggle", {"entity_id": e})
 
 
-async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
-    """A button on the Watch page's remote. Learned codes are kept per learned device,
-    so the device ("dev") goes with the command chosen for the button. What wasn't
-    chosen in Setup is worked out: the picked / only device, the command by its name."""
-    if k not in KEY_NAMES:
-        return
+async def _ir_cmd(hass: Any, e: str, rem: dict[str, Any], k: str) -> tuple[str, str | None]:
+    """What a button on the Watch page's remote sends: (command, learned device). Learned
+    codes are kept per learned device, so the device ("dev") goes with the command chosen
+    for the button. What wasn't chosen in Setup is worked out: the picked / only device,
+    the command by its name. ValueError (says why): nothing to send."""
     keys = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
     cmd, dev = keys.get(k), rem.get("dev")
     if isinstance(cmd, str) and cmd.startswith("b64:"):
-        await _code_send(hass, e, cmd)
-        return
+        return cmd, None
     if not dev or not cmd:
         # a held arrow repeats a few times a second: the lists are read once, then kept a moment
         seen = hass.data.setdefault(f"{DOMAIN}_ir_codes", {})
@@ -328,15 +342,59 @@ async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
                 cmd = KEYS["ir"][k]  # an IR remote with fixed names: up, down, ok...
     if not cmd:
         raise ValueError(f"No code chosen for {KEY_NAMES[k]}. Pick one in Setup.")
-    if _direct(hass, cmd):
-        await _direct_send(hass, cmd)
-        return
-    if dev and dev.startswith(step_options.BUILT):
-        await _built_send(hass, dev, cmd)
-        return
-    if _dom(e) != "remote":
+    if not _direct(hass, cmd) and not (dev and dev.startswith(step_options.BUILT)) and _dom(e) != "remote":
         raise ValueError(f"Nothing chosen for {KEY_NAMES[k]}. Pick it in Setup › Watch sources › Remote")
-    await _code_send(hass, e, cmd, dev)
+    return cmd, dev or None
+
+
+async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
+    """A button on the Watch page's remote."""
+    if k not in KEY_NAMES:
+        return
+    cmd, dev = await _ir_cmd(hass, e, rem, k)
+    if cmd.startswith("b64:"):
+        await _code_send(hass, e, cmd)
+    elif _direct(hass, cmd):
+        await _direct_send(hass, cmd)
+    elif dev and dev.startswith(step_options.BUILT):
+        await _built_send(hass, dev, cmd)
+    else:
+        await _code_send(hass, e, cmd, dev)
+
+
+def _by_codes(hass: Any, re_: str, rem: dict[str, Any], plat: str) -> bool:
+    """Do this remote's buttons send learned / chosen codes, not a streaming box's own keys?"""
+    other = str(rem.get("dev") or "").startswith((step_options.BUILT, step_options.SIR, step_options.MP, "dev:", "own:"))
+    return bool(
+        (rem.get("kind") == "ir" and other)
+        or (_dom(re_) == "remote" and not REMOTE_PLATFORM_KIND.get(plat) and (rem.get("kind") == "ir" or step_options.learns(hass, re_)))
+        or (_dom(re_) == "media_player" and plat != "androidtv")
+        or _dom(re_) not in ("remote", "media_player")
+    )
+
+
+async def pad_keys(hass: Any, src: dict[str, Any] | None) -> list[str]:
+    """The keypad buttons a source's remote can send (none: the phone shows no keypad)."""
+    rem = src.get("remote") if src and isinstance(src.get("remote"), dict) else {}
+    re_ = _ent(rem.get("e"))
+    if not re_ or not src or src.get("keypad") is False:
+        return []
+    plat = _platform(hass, re_)
+    mine = rem.get("keys") if isinstance(rem.get("keys"), dict) else {}
+    if _by_codes(hass, re_, rem, plat):
+        out = []
+        for k in PAD_KEYS:
+            try:
+                if not _direct(hass, mine.get(k)):
+                    await _ir_cmd(hass, re_, rem, k)
+            except ValueError:
+                continue
+            out.append(k)
+        return out
+    if _dom(re_) == "media_player":
+        return list(PAD_KEYS)  # over ADB
+    kind = REMOTE_PLATFORM_KIND.get(plat, "") or str(rem.get("kind") or "appletv")
+    return [k for k in PAD_KEYS if mine.get(k) or k in KEYS.get(kind, KEYS["appletv"])]
 
 
 async def _press(hass: Any, e: str) -> None:
@@ -1737,13 +1795,7 @@ async def async_action(hass: HomeAssistant, cfg: dict[str, Any], action: str, v:
         if _direct(hass, chosen):
             await _direct_send(hass, chosen)
             return
-        other = str(rem.get("dev") or "").startswith((step_options.BUILT, step_options.SIR, step_options.MP, "dev:", "own:"))
-        if re_ and (
-            (rem.get("kind") == "ir" and other)
-            or (_dom(re_) == "remote" and not kind and (rem.get("kind") == "ir" or step_options.learns(hass, re_)))
-            or (_dom(re_) == "media_player" and plat != "androidtv")
-            or _dom(re_) not in ("remote", "media_player")
-        ):
+        if re_ and _by_codes(hass, re_, rem, plat):
             await _ir_key(hass, re_, rem, k)
             return
         kind = kind or str(rem.get("kind") or "appletv")

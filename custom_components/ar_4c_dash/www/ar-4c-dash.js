@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.4.0";
+const VERSION = "8.5.0";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -29,12 +29,18 @@ const wxPic = (c, px) => '<svg viewBox="0 0 24 24" width="' + (px || 24) + '" he
 const wxName = (c) => (WXC[c] ? WXC[c][1] : String(c || "").replace(/-/g, " "));
 // a Broadlink's remote keys: [key, name, the usual names of its learned code]
 const IR_KEYS = [["up", "Up", ["up"]], ["down", "Down", ["down"]], ["left", "Left", ["left"]], ["right", "Right", ["right"]], ["ok", "OK", ["ok", "enter", "select", "okenter", "enterok", "okselect", "selectok", "center", "centre", "confirm"]], ["back", "Back", ["back", "return", "goback"]], ["home", "Home", ["home", "smarthub"]], ["menu", "Menu", ["menu", "mainmenu"]], ["rew", "Rewind", ["rewind", "rew", "fastrewind", "reverse", "skipback", "skipbackward", "previous"]], ["play", "Play / pause", ["playpause", "pauseplay", "play"]], ["ff", "Fast forward", ["fastforward", "ff", "forward", "fwd", "fastfwd", "skipforward", "next"]]];
+// the number keypad: "1", "KEY_1", "Num 1", "Digit 1" and "One" are all 1; then channel up and down
+// (the same names as IR_NAMES in watch.py)
+const NUM_KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((i) => ["n" + i, String(i), [String(i), ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][i]].concat(["num", "number", "numeric", "digit", "numpad", "kp"].map((p) => p + i))]);
+const CH_KEYS = [["chup", "Channel up", ["up", "plus"]], ["chdn", "Channel down", ["down", "dn", "minus"]]].map((k) => [k[0], k[1], [].concat(...["channel", "ch", "chan", "program", "programme", "prog", "pr"].map((c) => k[2].map((d) => c + d)))]);
+const PAD_KEYS = NUM_KEYS.concat(CH_KEYS);
+const ARROWS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.5l3-3 3 3M9 17.5l3 3 3-3M6.5 9l-3 3 3 3M17.5 9l3 3-3 3"/><circle cx="12" cy="12" r="1.6"/></svg>';
 // the volume buttons of an IR / RF device
 const VOL_KEYS = [["vup", "Volume up", ["volumeup", "volup", "volumeplus"]], ["vdn", "Volume down", ["volumedown", "voldown", "voldn", "volumeminus"]], ["mute", "Mute", ["mute", "volumemute"]]];
 // the learned codes that go with the remote's keys, by name: "Cursor Up", "KEY_UP" and "up" are all Up
 // (cmds: [command, name])
 const irMatch = (cmds, list) => {
-  const flat = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const flat = (x) => String(x).toLowerCase().replace(/\+/g, "plus").replace(/-\s*$/, "minus").replace(/[^a-z0-9]/g, ""); // "CH+" and "CH -"
   const bare = (x) => flat(x).replace(/^(key|btn|button|cursor|arrow|dpad|nav)+(?=.)/, "").replace(/(.)(key|btn|button|arrow)$/, "$1");
   const out = {};
   (list || IR_KEYS).forEach((k) => {
@@ -1010,6 +1016,14 @@ svg{flex:none}
 .dk svg{width:26px;height:26px}
 .dk.u{top:4px;left:75px}.dk.d{bottom:4px;left:75px}.dk.l{left:4px;top:75px}.dk.r{right:4px;top:75px}
 .okk{position:absolute;left:56px;top:56px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;font-size:17px;letter-spacing:.08em;cursor:pointer}
+.wpad{position:relative}
+.wpt{position:absolute;right:-4px;top:0;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.06);display:grid;place-items:center;font-size:15px;cursor:pointer;z-index:1}.wpt svg{width:24px;height:24px}.wpt:active{background:rgba(var(--accrgb),.35)}
+.wpn{position:absolute;left:0;top:11px;font-size:19px;color:var(--acc);letter-spacing:.04em}
+.wch{position:absolute;right:-4px;bottom:0;width:46px;height:150px;border-radius:23px;border:1px solid var(--line);background:rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:stretch;text-align:center;font-size:12.5px;color:var(--muted);overflow:hidden;user-select:none;-webkit-user-select:none}
+.wch div{flex:1;display:grid;place-items:center;cursor:pointer;color:var(--fg)}.wch svg{width:22px;height:22px}.wch div:active{background:rgba(var(--accrgb),.35)}
+.npad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(212px,100% - 104px);margin:4px auto 0;touch-action:manipulation}
+.npad div{height:47px;border-radius:16px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);display:grid;place-items:center;font-size:23px;font-weight:300;cursor:pointer;user-select:none;-webkit-user-select:none}
+.npad div:active{background:rgba(var(--accrgb),.35)}.npad .k{font-size:16px;font-weight:400;letter-spacing:.06em}.npad .no,.wch .no{opacity:.28;pointer-events:none}.npad .z{visibility:hidden}
 .okk:active{background:rgba(var(--accrgb),.35)}
 .wkeys{display:flex;justify-content:space-between;padding:0 4px}
 .wkeys .ib{width:46px;height:46px}
@@ -1673,6 +1687,7 @@ class Ar4cDash extends HTMLElement {
   }
   _setup() {
     this._watch = null;
+    Object.keys(this._nums || {}).forEach((k) => (this._nums[k].t = 0)); // the remotes may have other buttons now: ask again
     const c = this.conf || { rooms: [] };
     this.rc = { lightTypes: c.lightTypes || {}, lightTone: c.lightTone, houseImage: c.houseImage };
     const cr = Array.isArray(c.rooms) ? c.rooms : [];
@@ -1853,6 +1868,7 @@ class Ar4cDash extends HTMLElement {
     let h = this.page === "home" ? this.home() : this.inner();
     if (this.sheet) h += this.sheetHtml();
     if (this.viewCam) h += this.camView();
+    if (this.page !== "watch") this.npad = null; // the remote opens with its arrows
     if (this.csh && (this.page !== "lights" || this.sheet || this.lightNa(this.csh))) this.csh = null;
     if (this.csh) h += this.cshHtml();
     if (this.efcEl && this.efcEl.isConnected) this.efcEl.hass = this._hass;
@@ -3093,7 +3109,14 @@ class Ar4cDash extends HTMLElement {
     if (mine.length > 1) h += '<div class="wsrc">' + mine.map((x) => '<div data-act="wgo" data-v="' + esc(x.id) + '" class="' + (x.id === s.id ? "on" : "") + (x.hideName ? " bare" : "") + '" aria-label="' + esc(x.name) + '"><div class="lg">' + this.logo(x) + "</div>" + (x.hideName ? "" : "<span>" + esc(x.name) + "</span>") + "</div>").join("") + "</div>";
     if (hasRemote || hasPlayer) {
       h += '<div class="card">';
-      if (hasRemote) h += '<div class="dpad"><div class="dk u" data-hold="key" data-v="up">' + line("up") + '</div><div class="dk l" data-hold="key" data-v="left">' + line("chevl") + '</div><div class="dk r" data-hold="key" data-v="right">' + line("chevr") + '</div><div class="dk d" data-hold="key" data-v="down">' + line("down") + '</div><div class="okk" data-act="wkey" data-v="ok">OK</div></div>';
+      const nums = hasRemote ? this.padKeys(s) : [], has = nums.some((k) => k.charAt(0) === "n"), pad = has && this.npad === s.id;
+      if (has) h += '<div class="wpad"><div class="wpt" data-act="wpad" data-v="' + esc(s.id) + '" role="button" aria-label="' + (pad ? "Back to the arrows" : "Number keypad") + '">' + (pad ? ARROWS : "123") + "</div>";
+      if (pad) {
+        const nk = (k, x, al) => '<div class="' + (nums.indexOf(k) < 0 ? "no" : "") + '" data-act="wnum" data-v="' + k + '"' + (al ? ' role="button" aria-label="' + al + '"' : "") + ">" + (x || k.charAt(1)) + "</div>";
+        h += '<div class="wpn" aria-live="polite">' + esc(this.nk || "") + "</div>" + (nums.indexOf("chup") < 0 && nums.indexOf("chdn") < 0 ? "" : '<div class="wch">' + nk("chup", line("up"), "Channel up") + "<span>CH</span>" + nk("chdn", line("down"), "Channel down") + "</div>") +
+          '<div class="npad">' + NUM_KEYS.slice(0, 9).map((k) => nk(k[0])).join("") + '<div class="z"></div>' + nk("n0") + '<div class="k" data-act="wnum" data-v="ok">OK</div></div>';
+      } else if (hasRemote) h += '<div class="dpad"><div class="dk u" data-hold="key" data-v="up">' + line("up") + '</div><div class="dk l" data-hold="key" data-v="left">' + line("chevl") + '</div><div class="dk r" data-hold="key" data-v="right">' + line("chevr") + '</div><div class="dk d" data-hold="key" data-v="down">' + line("down") + '</div><div class="okk" data-act="wkey" data-v="ok">OK</div></div>';
+      if (has) h += "</div>";
       const keys = hasRemote ? [["back", line("chevl")], ["home", line("home")], ["menu", MENU], ["rew", line("prev")], ["play", PLAY], ["ff", line("next")]] : [["rew", line("prev")], ["play", PLAY], ["ff", line("next")]];
       h += '<div class="wkeys">' + keys.map((k) => '<div class="ib' + (k[0] === "play" ? " big" : "") + '" data-act="wkey" data-v="' + k[0] + '">' + k[1] + "</div>").join("") + "</div></div>";
     }
@@ -3105,9 +3128,31 @@ class Ar4cDash extends HTMLElement {
     if (this.room().whole) h += '<div class="whelp" data-act="wchange">All rooms</div>';
     return '<div class="scroll">' + h + "</div>";
   }
+  // the number and channel buttons this source's remote can send, from Home Assistant (no
+  // numbers: no keypad). Asked again after a minute, and when the setup changes
+  padKeys(s) {
+    if (s.keypad === false) return [];
+    const c = this._nums || (this._nums = {}), tg = this.wTarget(s.id), id = this.wkey(tg.room) + "|" + tg.src, x = c[id] || (c[id] = { t: 0, k: [] });
+    if (Date.now() - x.t > 60000) {
+      x.t = Date.now();
+      this._hass.callWS({ type: "ar_4c_dash/watch_keys", room: tg.room, src: tg.src, home: this.homeId() }).then((r) => {
+        const was = x.k.join(); x.k = list(r);
+        if (x.k.join() !== was) this._render(true);
+      }).catch(() => {});
+    }
+    return x.k;
+  }
+  // a keypad button: the number shows for a moment. Each is sent after the one before it, a
+  // moment apart, so 1 0 1 arrives in that order and 1 1 isn't taken for one long press
+  numKey(k) {
+    const show = (x) => { this.nk = x; const n = this.shadowRoot.querySelector(".wpn"); if (n) n.textContent = x; };
+    if (/^n\d$/.test(k)) { show(((this.nk || "") + k.charAt(1)).slice(-4)); clearTimeout(this._nkT); this._nkT = setTimeout(() => show(""), 2500); }
+    const was = this.wv && this.wv.src;
+    this._nq = (this._nq || Promise.resolve()).then(() => (this.wv && this.wv.src === was ? this.watchCmd("key", k) : null)).then(() => new Promise((res) => setTimeout(res, 200)));
+  }
   watchCmd(kind, v) {
     const tg = this.wTarget(this.wv && this.wv.src), room = tg.room, src = tg.src || undefined; // src: after a restart Home Assistant no longer knows what's on
-    if (kind === "key") this._hass.callWS({ type: "ar_4c_dash/watch", action: "key", room, src, k: v, home: this.homeId() }).catch((er) => {
+    if (kind === "key") return this._hass.callWS({ type: "ar_4c_dash/watch", action: "key", room, src, k: v, home: this.homeId() }).catch((er) => {
       // say why a button wasn't sent (no code chosen, not learned, offline)
       this._toast((er && er.message) || "That didn't work");
     });
@@ -4710,6 +4755,7 @@ class Ar4cDash extends HTMLElement {
         const re = sc.remote && sc.remote.e, kind = re && this.irKind(re) ? "ir" : (sc.remote && sc.remote.kind) || "appletv"; // a remote that learns codes is always IR
         h += one("Remote", "remote", re, re && !(this.irKind(re) && domain(re) !== "remote") ? '<select class="inp sel" data-in="rkind" data-v="' + key + '">' + [["appletv", "Apple TV"], ["androidtv", "Android TV"], ["roku", "Roku"], ["ir", "IR / other"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === kind ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" : "");
         if (re && kind === "ir") h += this.irHtml(sc.remote, key);
+        else if (re && (domain(re) === "media_player" || /^(androidtv_remote|roku)$/.test(this.plat(re)) || (kind !== "appletv" && this.plat(re) !== "apple_tv"))) h += this.padHtml(key); // Android TV and Roku have their own numbers
         h += one("Player (play / pause)", "player", sc.player);
         const vb = this.volBy(sc);
         h += '<div class="lbl">Volume</div><div class="wrapc" style="justify-content:flex-start">' + [["device", "Smart device"], ["ir", "IR buttons"]].map((o) => '<div class="chip' + (vb === o[0] ? " on" : "") + '" data-act="w-volby" data-v="' + key + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div>";
@@ -4756,6 +4802,10 @@ class Ar4cDash extends HTMLElement {
     if (!r) out.name = "Picked by hand";
     return out;
   }
+  padHtml(key) {
+    const off = this.srcAt(key).keypad === false, b = (on, k, l) => '<div class="' + (on ? "on" : "") + '" data-act="w-pad" data-v="' + key + '" data-k="' + k + '">' + l + "</div>";
+    return '<div class="lbl" style="padding-top:8px">Number keypad</div><div class="segf">' + b(!off, "on", "On the remote") + b(off, "off", "Hidden") + "</div>";
+  }
   irHtml(rem, key, list) {
     const hint = (x) => '<div class="hint" style="text-align:left;padding:0">' + x + "</div>", nm = esc(rem.name || this.name(rem.e));
     const r = this.stepOpts(rem.e, "ir"), opts = r.opts.filter((o) => o.d && o.c), T = this._irType || (this._irType = {}), keys = rem.keys || {};
@@ -4775,7 +4825,7 @@ class Ar4cDash extends HTMLElement {
     const mine = opts.filter((o) => o.d === dev), auto = irMatch(mine.map((o) => [o.c, o.cl || o.c]), list);
     const cl = (c) => { const o = mine.filter((x) => x.c === c)[0] || opts.filter((x) => x.c === c && /[.:]/.test(c))[0]; return o ? o.cl || o.c : this.isEnt(c) ? this.name(c) : c; };
     h += '<div class="lbl">What each button sends</div>' + (typing ? "" : hint("Choose from the device’s buttons, or take any button, script, scene or switch in Home Assistant."));
-    (list || IR_KEYS).forEach((k) => {
+    const row = (k) => {
       const c = keys[k[0]] || "", w = "w:" + key.split(":").slice(0, 2).join(":") + ":k" + k[0], lab = ' data-k="' + k[0] + '"';
       h += '<div class="stp">' + rowL(k[1]);
       if (typing) h += '<input class="inp"' + at("irkey", k[1], lab) + ' value="' + esc(c) + '" placeholder="Command name" autocapitalize="off" autocomplete="off" spellcheck="false">';
@@ -4783,7 +4833,19 @@ class Ar4cDash extends HTMLElement {
         (c && !mine.some((o) => o.c === c) ? opt(c, cl(c), c) : "") + mine.map((o) => opt(o.c, o.cl || o.c, c)).join("") + '<option value="__pick">Any other button, script or scene…</option></select>';
       else h += c ? '<div class="chip" data-act="s-pick" data-w="' + w + '">' + esc(cl(c)) + '</div><div class="chip" data-act="ir-clr" data-v="' + key + '"' + lab + ">" + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="' + w + '">' + line("plus") + "Choose</div>";
       h += "</div>";
-    });
+    };
+    (list || IR_KEYS).forEach(row);
+    if (!list) {
+      h += this.padHtml(key);
+      if (this.srcAt(key).keypad !== false) {
+        Object.assign(auto, irMatch(mine.map((o) => [o.c, o.cl || o.c]), PAD_KEYS));
+        const open = this.padsOpen === key, got = (l) => l.filter((k) => keys[k[0]] || auto[k[0]]).length, n = got(NUM_KEYS), ch = got(CH_KEYS);
+        // a remote with no list of codes takes the usual names (watch.py)
+        const own = !dev && domain(rem.e) === "remote" && !this.learns(rem.e) && !opts.some((o) => /^(Learned on the remote|AR Smart IR Builder)$/.test(o.g));
+        h += '<div class="wfix" style="border-top:0" data-act="w-pads" data-v="' + key + '"><div><b>Numbers and channels</b><small>' + (own && n < 10 ? "Sent by name (1, 2, 3\u2026), unless you choose one" : n ? (n === 10 ? "All 10 numbers" : n + " of 10 numbers") + (ch === 2 ? ", channel up and down" : "") : "No codes yet. 123 shows on the remote once a number has one") + "</small></div>" + line(open ? "up" : "down") + "</div>";
+        if (open) PAD_KEYS.forEach(row);
+      }
+    }
     return h;
   }
   stepHtml(st, key) {
@@ -6292,6 +6354,10 @@ class Ar4cDash extends HTMLElement {
         break;
       }
       case "wkey": this.watchCmd("key", v); return;
+      case "wnum": this.numKey(v); return;
+      case "wpad": this.npad = this.npad === v ? null : v; this.nk = ""; break;
+      case "w-pad": { const sc = this.srcAt(v); if (t.getAttribute("data-k") === "off") sc.keypad = false; else delete sc.keypad; this.dirty = true; break; }
+      case "w-pads": this.padsOpen = this.padsOpen === v ? null : v; break;
       case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, src: this.wTarget(this.wv && this.wv.src).src || undefined, home: this.homeId() }).then(() => this._toast("Mute")).catch((er) => this._toast((er && er.message) || "That didn't work")); return;
       case "stab": this.setTab = v; if (v === "setup") { this._sopt = null; this.haUsers = null; this._usersAsked = false; this.draftStart(); } break;
       case "ir-again": if (this._sopt) { delete this._sopt["ir|" + v]; delete this._sopt["cmd|" + v]; } break;
