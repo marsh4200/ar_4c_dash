@@ -1,5 +1,13 @@
 # Changelog
 
+- **8.5.2**: **Info, Exit, Record, Play and Pause on the number keypad**, for DStv and other decoders. They're in a row under the numbers.
+  - Learned codes with the usual names are found by themselves, or choose any button of any device in Setup, as for the numbers. A button without a code isn't shown.
+  - Restart Home Assistant after updating.
+- **8.5.1**: **Any button from any device.** The buttons of a Watch remote aren't tied to one device any more.
+  - Up, OK, the numbers, channel and volume up / down / mute: choose **From another device…** and take any IR code on any blaster, or any button, script, scene, media player or other remote in Home Assistant. Search by device and button.
+  - The TV in this room: **Switched on by** and **Switched off by** can be different devices, on different blasters.
+  - Android TV, Apple TV and Roku remotes: single buttons can control another device (the numbers on the TV's IR, say); the rest stay as they are.
+  - What you set before stays as it was. Restart Home Assistant after updating.
 - **8.5.0**: **A number keypad on the Watch remote.** Tap **123** beside the arrows for 1 to 9, 0, OK and channel up / down; tap the same spot to go back to the arrows.
   - IR: the numbers and channel buttons are in Setup with the other buttons. Learned codes with the usual names (1, KEY_1, Num 1, CH+) are found by themselves, or choose any code, button, script or scene.
   - Android TV (also over ADB) and Roku work without choosing anything. An Apple TV has no number buttons.

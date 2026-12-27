@@ -62,7 +62,7 @@ from . import listen, live, routines, step_options, watch
 from .const import DOMAIN, MAX_ROOMS, SCENE_PICS, STORE_KEY, STORE_VERSION, UPLOADS
 
 _DATA = f"{DOMAIN}_store"
-VERSION = "8.5.0"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
+VERSION = "8.5.2"  # the same as the dash's: Setup says so when Home Assistant still runs an older one
 ROOM_LISTS = ("lights", "climate", "music", "watch", "shades", "scenes", "presence")
 HOUSE_LISTS = ("cameras", "security", "utilities", "garage")
 ICON_KEYS = ("lights", "climate", "music", "watch", "shades", "garage", "cameras", "utilities", "security", "scenes", "timers", "u_pool", "u_irrigation", "u_geyser", "u_more")
@@ -360,8 +360,8 @@ def _source(s: dict[str, Any]) -> dict[str, Any] | None:
     out["steps"] = _steps(s.get("steps"))
     if _steps(s.get("exit")):
         out["exit"] = _steps(s.get("exit"))  # run when leaving the source (another source, TV off)
-    if _remote(s.get("remote"), watch.ADB_KEYS):
-        out["remote"] = _remote(s.get("remote"), watch.ADB_KEYS)
+    if _remote(s.get("remote"), watch.REMOTE_NAMES):
+        out["remote"] = _remote(s.get("remote"), watch.REMOTE_NAMES)
     if s.get("keypad") is False:
         out["keypad"] = False  # no number keypad on this source's remote
     # volume: the device's own command, or IR buttons (unset: worked out, watch.py)

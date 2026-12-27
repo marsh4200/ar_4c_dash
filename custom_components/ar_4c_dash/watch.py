@@ -92,10 +92,12 @@ KEYS: dict[str, dict[str, str]] = {
 
 #: the number keypad: n1 is 1 (NUM_KEYS in ar-4c-dash.js). An Apple TV has no number buttons
 DIGITS = tuple(f"n{i}" for i in range(10))
-PAD_KEYS = (*DIGITS, "chup", "chdn")
-KEYS["androidtv"].update({**{k: k[1] for k in DIGITS}, "chup": "CHANNEL_UP", "chdn": "CHANNEL_DOWN"})
-KEYS["roku"].update({**{k: f"Lit_{k[1]}" for k in DIGITS}, "chup": "channel_up", "chdn": "channel_down"})
-KEYS["ir"].update({**{k: k[1] for k in DIGITS}, "chup": "channel_up", "chdn": "channel_down"})
+#: under the numbers (MORE_KEYS in ar-4c-dash.js). Play and Pause apart, for a decoder that has both
+MORE_KEYS = {"info": "Info", "exit": "Exit", "rec": "Record", "pplay": "Play", "ppause": "Pause"}
+PAD_KEYS = (*DIGITS, "chup", "chdn", *MORE_KEYS)
+KEYS["androidtv"].update({**{k: k[1] for k in DIGITS}, "info": "INFO", "chup": "CHANNEL_UP", "chdn": "CHANNEL_DOWN"})
+KEYS["roku"].update({**{k: f"Lit_{k[1]}" for k in DIGITS}, "info": "info", "chup": "channel_up", "chdn": "channel_down"})
+KEYS["ir"].update({**{k: k[1] for k in DIGITS}, "info": "info", "exit": "exit", "rec": "record", "pplay": "play", "ppause": "pause", "chup": "channel_up", "chdn": "channel_down"})
 
 #: the volume buttons of an IR / RF device (VOL_KEYS in ar-4c-dash.js)
 VOL_KEYS = ("vup", "vdn", "mute")
@@ -106,13 +108,15 @@ REMOTE_PLATFORM_KIND: dict[str, str] = {"androidtv_remote": "androidtv", "apple_
 
 #: what a key is called on the phone, for "no code chosen"
 KEY_NAMES: dict[str, str] = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "ok": "OK", "back": "Back", "home": "Home", "menu": "Menu", "rew": "Rewind", "ff": "Fast forward", "play": "Play / pause", "vup": "Volume up", "vdn": "Volume down", "mute": "Mute"}
-KEY_NAMES.update({**{k: k[1] for k in DIGITS}, "chup": "Channel up", "chdn": "Channel down"})
+KEY_NAMES.update({**{k: k[1] for k in DIGITS}, **MORE_KEYS, "chup": "Channel up", "chdn": "Channel down"})
 
 #: ADB (the Android Debug Bridge integration, media_player.* of platform
 #: androidtv) has no remote entity: keys go through androidtv.adb_command as
 #: plain Android key codes, which every Android box understands
 ADB_KEYS: dict[str, int] = {"up": 19, "down": 20, "left": 21, "right": 22, "ok": 23, "back": 4, "home": 3, "menu": 82, "rew": 89, "ff": 90, "play": 85}
-ADB_KEYS.update({**{k: 7 + int(k[1]) for k in DIGITS}, "chup": 166, "chdn": 167})
+ADB_KEYS.update({**{k: 7 + int(k[1]) for k in DIGITS}, "chup": 166, "chdn": 167, "info": 165})
+#: every button of the remote but volume, which has its own
+REMOTE_NAMES = tuple(k for k in KEY_NAMES if k not in VOL_KEYS)
 
 
 def _platform(hass: Any, e: str) -> str:
@@ -202,6 +206,13 @@ IR_NAMES: dict[str, tuple[str, ...]] = {
     "vup": ("volumeup", "volup", "volumeplus"), "vdn": ("volumedown", "voldown", "voldn", "volumeminus"), "mute": ("mute", "volumemute"),
 }
 _WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+IR_NAMES.update({
+    "info": ("info", "information", "i", "moreinfo", "programinfo", "programmeinfo"),
+    "exit": ("exit", "quit"),
+    "rec": ("record", "rec", "recording", "mediarecord", "pvrrecord"),
+    "pplay": ("play", "mediaplay"),
+    "ppause": ("pause", "mediapause"),
+})
 IR_NAMES.update({f"n{i}": (str(i), w, *(p + str(i) for p in ("num", "number", "numeric", "digit", "numpad", "kp"))) for i, w in enumerate(_WORDS)})
 IR_NAMES.update({
     k: tuple(c + d for c in ("channel", "ch", "chan", "program", "programme", "prog", "pr") for d in ends)
@@ -269,15 +280,30 @@ async def _vol_key(hass: Any, vol: dict[str, Any], k: str) -> None:
 
 
 def _direct(hass: Any, cmd: Any) -> bool:
-    """A command that says by itself what to do: a button, a script, a media player's action."""
+    """A command that says by itself what to do: a button, a script, a media player's action,
+    a code on any blaster or of any device in AR Smart IR Builder."""
     if not isinstance(cmd, str):
         return False
     if cmd.startswith((step_options.MP, step_options.SIR)):
         return True
+    if cmd.startswith((step_options.IRC, step_options.BUILT)):
+        return cmd.count("|") >= 2
     return bool(re.fullmatch(r"(%s)\.[a-z0-9_]+" % "|".join(step_options.HA_PRESS), cmd))
 
 
 async def _direct_send(hass: Any, cmd: str) -> None:
+    if cmd.startswith(step_options.BUILT):
+        await _built_send(hass, *cmd.rsplit("|", 1))
+        return
+    if cmd.startswith(step_options.IRC):
+        e, dev, code = cmd[len(step_options.IRC):].split("|", 2)
+        st = hass.states.get(e)
+        if st is None:
+            raise ValueError(_name(hass, e) + " isn't in Home Assistant any more. Pick another button in Setup.")
+        if st.state == "unavailable":
+            raise ValueError(_name(hass, e) + " is offline in Home Assistant")
+        await _code_send(hass, e, code, dev or None)
+        return
     if cmd.startswith((step_options.MP, step_options.SIR)):
         e, act = cmd.split(":", 1)[1].split("|", 1)
     else:
@@ -325,9 +351,11 @@ async def _ir_cmd(hass: Any, e: str, rem: dict[str, Any], k: str) -> tuple[str, 
     if not dev or not cmd:
         # a held arrow repeats a few times a second: the lists are read once, then kept a moment
         seen = hass.data.setdefault(f"{DOMAIN}_ir_codes", {})
-        if e not in seen or time.monotonic() - seen[e][0] > 10:
-            seen[e] = (time.monotonic(), await step_options.ir_codes(hass, e))
-        codes, auto = seen[e][1]
+        far = str(dev or "").startswith(step_options.IRC)  # a device learned on another blaster
+        at = (e, far)
+        if at not in seen or time.monotonic() - seen[at][0] > 10:
+            seen[at] = (time.monotonic(), await step_options.ir_codes(hass, e, far))
+        codes, auto = seen[at][1]
         own = any(c["g"] == "Learned on the remote" for c in codes)
         dev = dev or auto
         cmd = cmd or _ir_match([(c["c"], c.get("cl") or c["c"]) for c in codes if c["d"] == dev], k)
@@ -364,7 +392,7 @@ async def _ir_key(hass: Any, e: str, rem: dict[str, Any], k: Any) -> None:
 
 def _by_codes(hass: Any, re_: str, rem: dict[str, Any], plat: str) -> bool:
     """Do this remote's buttons send learned / chosen codes, not a streaming box's own keys?"""
-    other = str(rem.get("dev") or "").startswith((step_options.BUILT, step_options.SIR, step_options.MP, "dev:", "own:"))
+    other = str(rem.get("dev") or "").startswith((step_options.BUILT, step_options.SIR, step_options.MP, step_options.IRC, "dev:", "own:"))
     return bool(
         (rem.get("kind") == "ir" and other)
         or (_dom(re_) == "remote" and not REMOTE_PLATFORM_KIND.get(plat) and (rem.get("kind") == "ir" or step_options.learns(hass, re_)))
@@ -392,7 +420,7 @@ async def pad_keys(hass: Any, src: dict[str, Any] | None) -> list[str]:
             out.append(k)
         return out
     if _dom(re_) == "media_player":
-        return list(PAD_KEYS)  # over ADB
+        return [k for k in PAD_KEYS if mine.get(k) or k in ADB_KEYS]
     kind = REMOTE_PLATFORM_KIND.get(plat, "") or str(rem.get("kind") or "appletv")
     return [k for k in PAD_KEYS if mine.get(k) or k in KEYS.get(kind, KEYS["appletv"])]
 
@@ -650,13 +678,14 @@ def _turned_on(src: dict[str, Any], steps: list[dict[str, Any]], not_net: Any = 
         d = _dom(e)
         if not e or d in ("scene", "script"):
             continue
+        off = tv.off_btn(st)
         if d in ("button", "input_button"):
-            if _ent(st.get("offE")):
-                add(["press", st["offE"], None, e])
+            if off:
+                add([*off, e])
         elif d == "remote":
-            if st.get("t") != "on" and not st.get("offV"):
+            if st.get("t") != "on" and not off:
                 continue  # an input sent through a remote: the remote itself stays
-            add(["cmd", e, st["offV"], e] if isinstance(st.get("offV"), str) and st["offV"] else ["off", e, None, e])
+            add([*off, e] if off else ["off", e, None, e])
         else:
             add(["off", e, None, e])
     for e in (src.get("player"), src.get("volume")):
@@ -672,6 +701,8 @@ def _uses(src: dict[str, Any] | None) -> set[str]:
         return out
     for st in _steps(src.get("steps")):
         for k in ("e", "via", "offE"):
+            if k == "offE" and st.get("offV"):
+                continue  # a code sent through a blaster: that doesn't make the blaster's devices in use
             if _ent(st.get(k)):
                 out.add(st[k])
     for k in ("player", "volume"):
@@ -1278,10 +1309,8 @@ def _off_btns(hass: Any, room: dict[str, Any], sen: str | None) -> list[tuple[st
                 r = "projector"
             if tv.ir_player(hass, st.get("e")):
                 out.append((r, tv.pid(st), _off_key("off", st["e"], None)))
-            elif _ent(st.get("offE")):
-                out.append((r, tv.pid(st), _off_key("press", st["offE"], None)))
-            elif st.get("offV"):
-                out.append((r, tv.pid(st), _off_key("cmd", st.get("e"), st["offV"])))
+            elif tv.off_btn(st):
+                out.append((r, tv.pid(st), _off_key(*tv.off_btn(st))))
     return out
 
 
@@ -1748,10 +1777,9 @@ async def _off_again(hass: HomeAssistant, cfg: dict[str, Any], v: dict[str, Any]
     if out is None and st:
         if tv.ir_player(hass, st.get("e")):
             out = {"t": "_off", "how": "off", "e": st["e"]}
-        elif _ent(st.get("offE")):
-            out = {"t": "_off", "how": "press", "e": st["offE"]}
-        elif st.get("offV"):
-            out = {"t": "_off", "how": "cmd", "e": st["e"], "v": st["offV"]}
+        elif tv.off_btn(st):
+            how, e, cmd = tv.off_btn(st)
+            out = {"t": "_off", "how": how, "e": e, "v": cmd}
     if out is None:
         raise ValueError("Nothing in Setup switches this TV off. Set Switched off by for the TV in this room")
     if key in w.cur or key in w.active:

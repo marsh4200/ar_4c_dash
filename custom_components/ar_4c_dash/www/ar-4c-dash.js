@@ -10,7 +10,7 @@
  * Also usable as a card on any dashboard: type: custom:ar-4c-dash
  */
 (() => {
-const VERSION = "8.5.0";
+const VERSION = "8.5.2";
 // weather: a small coloured picture for each of Home Assistant's conditions
 const WXP = {
   sun: '<circle cx="12" cy="12" r="4.2" stroke="#f6c15b"/><path stroke="#f6c15b" d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
@@ -33,8 +33,12 @@ const IR_KEYS = [["up", "Up", ["up"]], ["down", "Down", ["down"]], ["left", "Lef
 // (the same names as IR_NAMES in watch.py)
 const NUM_KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((i) => ["n" + i, String(i), [String(i), ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][i]].concat(["num", "number", "numeric", "digit", "numpad", "kp"].map((p) => p + i))]);
 const CH_KEYS = [["chup", "Channel up", ["up", "plus"]], ["chdn", "Channel down", ["down", "dn", "minus"]]].map((k) => [k[0], k[1], [].concat(...["channel", "ch", "chan", "program", "programme", "prog", "pr"].map((c) => k[2].map((d) => c + d)))]);
-const PAD_KEYS = NUM_KEYS.concat(CH_KEYS);
+// under the numbers, for a decoder: Play and Pause apart, when it has both
+const MORE_KEYS = [["info", "Info", ["info", "information", "i", "moreinfo", "programinfo", "programmeinfo"]], ["exit", "Exit", ["exit", "quit"]], ["rec", "Record", ["record", "rec", "recording", "mediarecord", "pvrrecord"]], ["pplay", "Play", ["play", "mediaplay"]], ["ppause", "Pause", ["pause", "mediapause"]]];
+const PAD_KEYS = NUM_KEYS.concat(CH_KEYS, MORE_KEYS);
 const ARROWS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.5l3-3 3 3M9 17.5l3 3 3-3M6.5 9l-3 3 3 3M17.5 9l3 3-3 3"/><circle cx="12" cy="12" r="1.6"/></svg>';
+// lists of codes that aren't a device a whole remote can be
+const NOT_REMOTE = ["Streaming remotes", "Media players"];
 // the volume buttons of an IR / RF device
 const VOL_KEYS = [["vup", "Volume up", ["volumeup", "volup", "volumeplus"]], ["vdn", "Volume down", ["volumedown", "voldown", "voldn", "volumeminus"]], ["mute", "Mute", ["mute", "volumemute"]]];
 // the learned codes that go with the remote's keys, by name: "Cursor Up", "KEY_UP" and "up" are all Up
@@ -1016,6 +1020,7 @@ svg{flex:none}
 .dk svg{width:26px;height:26px}
 .dk.u{top:4px;left:75px}.dk.d{bottom:4px;left:75px}.dk.l{left:4px;top:75px}.dk.r{right:4px;top:75px}
 .okk{position:absolute;left:56px;top:56px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;font-size:17px;letter-spacing:.08em;cursor:pointer}
+.pkb{padding:4px 4px 12px 12px;margin:-2px 0 6px;border-left:2px solid rgba(var(--accrgb),.35)}.pkb .chip,.stp .chip.cd{max-width:100%;height:auto;min-height:36px;white-space:normal;text-align:left}
 .wpad{position:relative}
 .wpt{position:absolute;right:-4px;top:0;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.06);display:grid;place-items:center;font-size:15px;cursor:pointer;z-index:1}.wpt svg{width:24px;height:24px}.wpt:active{background:rgba(var(--accrgb),.35)}
 .wpn{position:absolute;left:0;top:11px;font-size:19px;color:var(--acc);letter-spacing:.04em}
@@ -1025,6 +1030,8 @@ svg{flex:none}
 .npad div{height:47px;border-radius:16px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);display:grid;place-items:center;font-size:23px;font-weight:300;cursor:pointer;user-select:none;-webkit-user-select:none}
 .npad div:active{background:rgba(var(--accrgb),.35)}.npad .k{font-size:16px;font-weight:400;letter-spacing:.06em}.npad .no,.wch .no{opacity:.28;pointer-events:none}.npad .z{visibility:hidden}
 .okk:active{background:rgba(var(--accrgb),.35)}
+.wmore{display:flex;gap:7px}.wmore div{flex:1;min-width:0;height:44px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;gap:5px;font-size:14px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.wmore div:active{background:rgba(var(--accrgb),.35)}.wmore svg{width:19px;height:19px}.wmore i{width:9px;height:9px;border-radius:50%;background:#e5484d;flex:none}
 .wkeys{display:flex;justify-content:space-between;padding:0 4px}
 .wkeys .ib{width:46px;height:46px}
 .wkeys .ib.big{background:var(--fg);color:#17161a;border-color:transparent}
@@ -1527,6 +1534,7 @@ class Ar4cDash extends HTMLElement {
           if (t.value) {
             const os = this.stepOpts(rem.e, "ir").opts.filter((o) => o.d === t.value);
             rem.dev = t.value;
+            if (os[0] && os[0].rd) { rem.e = os[0].r; rem.dev = os[0].rd; if (rem.name) rem.name = os[0].dl; this.dirty = true; this._render(true); return; }
             // the remote was picked as a device: it is now this one
             if (rem.name && os[0]) { const was = rem.e; rem.name = os[0].dl || os[0].d; rem.e = os[0].e || rem.e; if (this._sopt && this._sopt["ir|" + was]) this._sopt["ir|" + rem.e] = this._sopt["ir|" + rem.e] || this._sopt["ir|" + was]; }
           }
@@ -1534,16 +1542,17 @@ class Ar4cDash extends HTMLElement {
         } else if (k === "irkey") {
           const rem = remote(), rk = t.getAttribute("data-k"); if (!rem) return;
           rem.kind = "ir";
-          if (t.value === "__pick") { t.blur(); this.pick = "w:" + key.slice(0, 2).join(":") + ":k" + rk; this.pickQ = ""; this._render(true); return; }
+          if (t.value === "__pick") { t.blur(); this.pick = "w:" + key.slice(0, 2).join(":") + ":k" + rk; this.pickQ = ""; this.pickDev = null; this._render(true); return; }
           rem.keys = rem.keys || {};
           if (t.value.trim()) rem.keys[rk] = t.value.trim(); else delete rem.keys[rk];
         }
         else if (k === "tvwarm" || k === "tvwatts") { this.draft.rooms[Number(key[0])][k === "tvwarm" ? "tvWarm" : "tvWatts"] = Number(t.value); this.dirty = true; this._render(true); return; }
         else if (k === "stoff") {
           // a power button: what switches the device off again
-          const st = this.stepAt(key.join(":")), f = isBtn(st.e) ? "offE" : "offV";
-          if (t.value === "__pick") { t.blur(); this.pick = "w:" + key.slice(0, 2).join(":") + ":o" + key[2]; this.pickQ = ""; this._render(true); return; }
-          if (t.value) { st[f] = t.value; delete st.keepOn; } else { delete st[f]; st.keepOn = true; }
+          const st = this.stepAt(key.join(":"));
+          if (t.value === "__pick") { t.blur(); this.pick = "w:" + key.slice(0, 2).join(":") + ":o" + key[2]; this.pickQ = ""; this.pickDev = null; this._render(true); return; }
+          if (t.value === "__other") return;
+          this.setOff(st, t.value === "__same" ? [st.e, isBtn(st.e) ? "" : st.v] : t.value ? [st.e, t.value] : null);
           this.dirty = true; this._render(true); return;
         }
         else {
@@ -1552,11 +1561,11 @@ class Ar4cDash extends HTMLElement {
             if (t.value === "__type") { st._typed = true; this.dirty = true; this._render(true); return; }
             const kind = st.t === "cmd" || st.t === "on" ? "cmd" : st.t === "app" ? "app" : "input";
             const o = ((this._sopt || {})[kind + "|" + st.e] || { opts: [] }).opts.filter((x) => x.v === t.value)[0];
-            if (key[1] === "tv" && (!st.offV || st.offV === st.v)) st.offV = t.value; // most remotes have one power button
+            if (key[1] === "tv" && !st.offE && (!st.offV || st.offV === st.v)) st.offV = t.value; // most remotes have one power button
             st.v = t.value;
             if (o && o.via) st.via = o.via; else delete st.via;
             if (o && o.l && o.l !== o.v) st.label = o.l; else delete st.label;
-          } else if (k === "stv") { if (key[1] === "tv" && (!st.offV || st.offV === st.v)) st.offV = t.value; st.v = t.value; delete st.via; delete st.label; }
+          } else if (k === "stv") { if (key[1] === "tv" && !st.offE && (!st.offV || st.offV === st.v)) st.offV = t.value; st.v = t.value; delete st.via; delete st.label; }
           else if (k === "sts") st.s = Math.max(0, Math.min(30, Number(t.value) || 0));
           else if (k === "stn") st.n = Math.max(0, Math.min(100, Number(t.value) || 0));
           else if (k === "stm") {
@@ -3117,8 +3126,11 @@ class Ar4cDash extends HTMLElement {
           '<div class="npad">' + NUM_KEYS.slice(0, 9).map((k) => nk(k[0])).join("") + '<div class="z"></div>' + nk("n0") + '<div class="k" data-act="wnum" data-v="ok">OK</div></div>';
       } else if (hasRemote) h += '<div class="dpad"><div class="dk u" data-hold="key" data-v="up">' + line("up") + '</div><div class="dk l" data-hold="key" data-v="left">' + line("chevl") + '</div><div class="dk r" data-hold="key" data-v="right">' + line("chevr") + '</div><div class="dk d" data-hold="key" data-v="down">' + line("down") + '</div><div class="okk" data-act="wkey" data-v="ok">OK</div></div>';
       if (has) h += "</div>";
+      // info, exit, record, play, pause: the ones this source has. Play alone is the round button below
+      const more = pad ? MORE_KEYS.filter((k) => nums.indexOf(k[0]) >= 0 && (k[0] !== "pplay" || nums.indexOf("ppause") >= 0)) : [], apart = more.some((k) => k[0] === "pplay");
+      if (more.length) h += '<div class="wmore">' + more.map((k) => '<div data-act="wnum" data-v="' + k[0] + '" role="button" aria-label="' + k[1] + '">' + ({ rec: "<i></i>Rec", pplay: PLAY, ppause: PAUSE }[k[0]] || k[1]) + "</div>").join("") + "</div>";
       const keys = hasRemote ? [["back", line("chevl")], ["home", line("home")], ["menu", MENU], ["rew", line("prev")], ["play", PLAY], ["ff", line("next")]] : [["rew", line("prev")], ["play", PLAY], ["ff", line("next")]];
-      h += '<div class="wkeys">' + keys.map((k) => '<div class="ib' + (k[0] === "play" ? " big" : "") + '" data-act="wkey" data-v="' + k[0] + '">' + k[1] + "</div>").join("") + "</div></div>";
+      h += '<div class="wkeys">' + keys.filter((k) => !(apart && k[0] === "play")).map((k) => '<div class="ib' + (k[0] === "play" ? " big" : "") + '" data-act="wkey" data-v="' + k[0] + '">' + k[1] + "</div>").join("") + "</div></div>";
     }
     if (vol) h += '<div class="card"><div class="wvol"><div class="ib" data-hold="vol" data-v="-1">' + line("minus") + '</div><div class="n">' + (vol.pct === null ? "Volume" : vol.mute ? "Muted" : vol.pct + "%") + "<b>" + esc(vol.name) + "</b>" + (vol.pct === null ? "" : '<i><u style="width:' + vol.pct + '%"></u></i>') + '</div><div class="ib" data-hold="vol" data-v="1">' + line("plus") + '</div><div class="ib' + (vol.mute ? " on" : "") + '" data-act="wmute">' + line("mute") + "</div></div></div>";
     const fx = (act, v, b, sm) => '<div class="wfix" data-act="' + act + '" data-' + (act === "woff" ? "k" : "v") + '="' + v + '"><div><b>' + b + "</b><small>" + sm + "</small></div>" + line("chev") + "</div>";
@@ -4755,10 +4767,14 @@ class Ar4cDash extends HTMLElement {
         const re = sc.remote && sc.remote.e, kind = re && this.irKind(re) ? "ir" : (sc.remote && sc.remote.kind) || "appletv"; // a remote that learns codes is always IR
         h += one("Remote", "remote", re, re && !(this.irKind(re) && domain(re) !== "remote") ? '<select class="inp sel" data-in="rkind" data-v="' + key + '">' + [["appletv", "Apple TV"], ["androidtv", "Android TV"], ["roku", "Roku"], ["ir", "IR / other"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === kind ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>" : "");
         if (re && kind === "ir") h += this.irHtml(sc.remote, key);
-        else if (re && (domain(re) === "media_player" || /^(androidtv_remote|roku)$/.test(this.plat(re)) || (kind !== "appletv" && this.plat(re) !== "apple_tv"))) h += this.padHtml(key); // Android TV and Roku have their own numbers
+        else if (re) {
+          const atv = domain(re) !== "media_player" && (this.plat(re) === "apple_tv" || (kind === "appletv" && !/^(androidtv_remote|roku)$/.test(this.plat(re)))); // it has no number buttons of its own
+          h += this.ownKeysHtml(sc.remote, key, atv);
+          if (!atv || PAD_KEYS.some((k) => (sc.remote.keys || {})[k[0]])) h += this.padHtml(key);
+        }
         h += one("Player (play / pause)", "player", sc.player);
         const vb = this.volBy(sc);
-        h += '<div class="lbl">Volume</div><div class="wrapc" style="justify-content:flex-start">' + [["device", "Smart device"], ["ir", "IR buttons"]].map((o) => '<div class="chip' + (vb === o[0] ? " on" : "") + '" data-act="w-volby" data-v="' + key + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div>";
+        h += '<div class="lbl">Volume</div><div class="wrapc" style="justify-content:flex-start">' + [["device", "Smart device"], ["ir", "IR or other buttons"]].map((o) => '<div class="chip' + (vb === o[0] ? " on" : "") + '" data-act="w-volby" data-v="' + key + '" data-k="' + o[0] + '">' + o[1] + "</div>").join("") + "</div>";
         h += vb === "ir" ? this.irHtml(this.volRem(sc), key + ":v", VOL_KEYS) : one("Volume device", "volume", sc.volume);
         h += '<div class="wrapc" style="justify-content:flex-start;margin-top:6px"><div class="chip" data-act="w-del" data-v="' + key + '" style="color:#ff9a8a">' + (this.wDelArm === key ? "Tap again to delete" : "Delete source") + "</div></div></div>";
       }
@@ -4774,6 +4790,32 @@ class Ar4cDash extends HTMLElement {
   // except an Apple TV / Android TV / Roku remote and an ADB player
   irKind(e) { const d = domain(e || ""); return !!e && (this.learns(e) || this.built(e) || (d === "media_player" && this.plat(e) !== "androidtv") || (d !== "remote" && d !== "media_player")); }
   // the devices the remote can be: [{d, name, group, n, e}] from Home Assistant's list
+  // what a button of a source's remote (or its volume) sends
+  setKey(sc, k, o) {
+    const vol = VOL_KEYS.some((x) => x[0] === k), rem = vol ? (sc.volir = this.volRem(sc)) : sc.remote; if (!rem) return;
+    (rem.keys = rem.keys || {})[k] = o.d ? this.codeKey(o, rem) : o.c;
+    if (vol || this.irKind(rem.e)) rem.kind = "ir"; // an Android TV remote stays one: only this button is another device's
+  }
+  // the name of what a button sends, with its device when it's another one
+  codeName(c, dev, opts) {
+    const hit = opts.filter((o) => o.d === dev && o.c === c)[0]; if (hit) return hit.cl || hit.c;
+    const o = opts.concat(this.stepOpts("manual.all", "ir").opts).filter((x) => x.c === c || (/^arir:/.test(c) && x.v === c))[0];
+    if (o) return (o.dl && !this.isEnt(c) ? o.dl + " \u00b7 " : "") + (this.isEnt(c) ? this.name(c) : o.cl || o.c);
+    if (this.isEnt(c)) return this.name(c);
+    if (/^b64:/.test(c)) return "IR code";
+    if (/^ir:/.test(c)) { const p = c.split("|"); return (p[1] ? p[1] : this.name(p[0].slice(3))) + " \u00b7 " + p.slice(2).join("|"); }
+    return /^(arir|sir|mp):/.test(c) ? c.split("|").pop() : c;
+  }
+  // Android TV, Apple TV and Roku: their buttons work by themselves, and any of them can be another device's
+  ownKeysHtml(rem, key, atv) {
+    const open = this.btnsOpen === key, keys = rem.keys || {}, n = IR_KEYS.concat(PAD_KEYS).filter((k) => keys[k[0]]).length;
+    let h = '<div class="wfix" style="border-top:0" data-act="w-btns" data-v="' + key + '"><div><b>Buttons and numbers</b><small>' + (n ? n + (n === 1 ? " button sends" : " buttons send") + " something else" : "All its own. Any of them can control another device") + "</small></div>" + line(open ? "up" : "down") + "</div>";
+    if (open) IR_KEYS.concat(PAD_KEYS).forEach((k) => {
+      const c = keys[k[0]], w = ' data-act="s-pick" data-w="w:' + key + ":k" + k[0] + '"', none = PAD_KEYS.indexOf(k) >= 0 && (atv || (MORE_KEYS.indexOf(k) >= 0 && k[0] !== "info"));
+      h += '<div class="stp"><span style="flex:0 0 96px;font-size:14px">' + k[1] + "</span>" + (c ? '<div class="chip cd"' + w + ">" + esc(this.codeName(c, null, [])) + '</div><div class="chip" data-act="ir-clr" data-v="' + key + '" data-k="' + k[0] + '">' + line("x") + "</div>" : '<div class="chip" style="border-style:dashed"' + w + ">" + (none ? line("plus") + "Choose" : "Its own") + "</div>") + "</div>";
+    });
+    return h;
+  }
   irDevs(opts) {
     const m = {}, out = [];
     opts.forEach((o) => { if (!m[o.d]) out.push((m[o.d] = { d: o.d, name: o.dl || o.d, group: o.g || "", n: 0, e: o.e || "" })); m[o.d].n++; });
@@ -4823,15 +4865,15 @@ class Ar4cDash extends HTMLElement {
     h += '</div><div class="wrapc" style="justify-content:flex-start"><div class="chip" data-act="ir-again" data-v="' + esc(rem.e) + '">Read again</div>' +
       (domain(rem.e) === "remote" ? '<div class="chip" data-act="ir-type" data-v="' + key + '">' + (typing ? "Back to the lists" : "Type names instead") + "</div>" : "") + "</div>";
     const mine = opts.filter((o) => o.d === dev), auto = irMatch(mine.map((o) => [o.c, o.cl || o.c]), list);
-    const cl = (c) => { const o = mine.filter((x) => x.c === c)[0] || opts.filter((x) => x.c === c && /[.:]/.test(c))[0]; return o ? o.cl || o.c : this.isEnt(c) ? this.name(c) : c; };
-    h += '<div class="lbl">What each button sends</div>' + (typing ? "" : hint("Choose from the device’s buttons, or take any button, script, scene or switch in Home Assistant."));
+    const cl = (c) => this.codeName(c, dev, opts);
+    h += '<div class="lbl">What each button sends</div>' + (typing ? "" : hint("These don\u2019t have to be the same device: for any of them choose \u201cFrom another device\u201d and take any IR code, button, script or media player in Home Assistant."));
     const row = (k) => {
       const c = keys[k[0]] || "", w = "w:" + key.split(":").slice(0, 2).join(":") + ":k" + k[0], lab = ' data-k="' + k[0] + '"';
       h += '<div class="stp">' + rowL(k[1]);
       if (typing) h += '<input class="inp"' + at("irkey", k[1], lab) + ' value="' + esc(c) + '" placeholder="Command name" autocapitalize="off" autocomplete="off" spellcheck="false">';
       else if (mine.length) h += '<select class="inp sel opts"' + at("irkey", k[1], lab) + ">" + opt("", auto[k[0]] ? "Automatic: " + cl(auto[k[0]]) : "Choose…", c) +
-        (c && !mine.some((o) => o.c === c) ? opt(c, cl(c), c) : "") + mine.map((o) => opt(o.c, o.cl || o.c, c)).join("") + '<option value="__pick">Any other button, script or scene…</option></select>';
-      else h += c ? '<div class="chip" data-act="s-pick" data-w="' + w + '">' + esc(cl(c)) + '</div><div class="chip" data-act="ir-clr" data-v="' + key + '"' + lab + ">" + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="' + w + '">' + line("plus") + "Choose</div>";
+        (c && !mine.some((o) => o.c === c) ? opt(c, cl(c), c) : "") + mine.map((o) => opt(o.c, o.cl || o.c, c)).join("") + '<option value="__pick">From another device\u2026</option></select>';
+      else h += c ? '<div class="chip cd" data-act="s-pick" data-w="' + w + '">' + esc(cl(c)) + '</div><div class="chip" data-act="ir-clr" data-v="' + key + '"' + lab + ">" + line("x") + "</div>" : '<div class="chip" style="border-style:dashed" data-act="s-pick" data-w="' + w + '">' + line("plus") + "Choose</div>";
       h += "</div>";
     };
     (list || IR_KEYS).forEach(row);
@@ -4839,10 +4881,10 @@ class Ar4cDash extends HTMLElement {
       h += this.padHtml(key);
       if (this.srcAt(key).keypad !== false) {
         Object.assign(auto, irMatch(mine.map((o) => [o.c, o.cl || o.c]), PAD_KEYS));
-        const open = this.padsOpen === key, got = (l) => l.filter((k) => keys[k[0]] || auto[k[0]]).length, n = got(NUM_KEYS), ch = got(CH_KEYS);
+        const open = this.padsOpen === key, got = (l) => l.filter((k) => keys[k[0]] || auto[k[0]]).length, n = got(NUM_KEYS), ch = got(CH_KEYS), has = (k) => keys[k[0]] || auto[k[0]], no = MORE_KEYS.filter((k) => !has(k)).map((k) => k[1]);
         // a remote with no list of codes takes the usual names (watch.py)
         const own = !dev && domain(rem.e) === "remote" && !this.learns(rem.e) && !opts.some((o) => /^(Learned on the remote|AR Smart IR Builder)$/.test(o.g));
-        h += '<div class="wfix" style="border-top:0" data-act="w-pads" data-v="' + key + '"><div><b>Numbers and channels</b><small>' + (own && n < 10 ? "Sent by name (1, 2, 3\u2026), unless you choose one" : n ? (n === 10 ? "All 10 numbers" : n + " of 10 numbers") + (ch === 2 ? ", channel up and down" : "") : "No codes yet. 123 shows on the remote once a number has one") + "</small></div>" + line(open ? "up" : "down") + "</div>";
+        h += '<div class="wfix" style="border-top:0" data-act="w-pads" data-v="' + key + '"><div><b>Numbers, channels, Info, Record\u2026</b><small>' + (own && n < 10 ? "Sent by name (1, 2, 3\u2026), unless you choose one" : n ? (n === 10 ? "All 10 numbers" : n + " of 10 numbers") + (ch === 2 ? ", channel up and down" : "") + (no.length === MORE_KEYS.length ? "" : ", " + MORE_KEYS.filter(has).map((k) => k[1]).join(", ")) + (no.length ? ". No code yet: " + no.join(", ") : "") : "No codes yet. 123 shows on the remote once a number has one") + "</small></div>" + line(open ? "up" : "down") + "</div>";
         if (open) PAD_KEYS.forEach(row);
       }
     }
@@ -4986,6 +5028,12 @@ class Ar4cDash extends HTMLElement {
     if (st.t === "on") return isBtn(st.e) || (domain(st.e || "") === "remote" && !!st.v) || this.irPlayer(st.e);
     return (st.t === "press" || st.t === "cmd") && this.powery(this.stepWords(st));
   }
+  setOff(st, o) {
+    delete st.offE; delete st.offV; delete st.keepOn;
+    if (!o) st.keepOn = true;
+    else if (!o[1]) st.offE = o[0];
+    else { st.offV = o[1]; if (o[0] !== st.e || isBtn(st.e)) st.offE = o[0]; }
+  }
   // [the entity that says whether the room's TV is on, how it was found]
   tvSense(rm) {
     if (rm.tvSense === "none") return [null, "none"];
@@ -5055,14 +5103,14 @@ class Ar4cDash extends HTMLElement {
     // 1. on and off
     h += '<div class="r"><span>Switched on by</span>';
     if (pw) {
-      h += chip("s-pick", 'data-w="w:' + key + '"', pw.e ? esc(this.name(pw.e)) : line("plus") + "IR remote or button", !pw.e) + chip("tv-pow", 'data-v="' + i + '" data-k=""', line("x"));
+      h += chip("s-pick", 'data-w="w:' + key + '"', pw.e ? esc(this.name(pw.e)) : line("plus") + "Choose any device\u2019s button", !pw.e) + chip("tv-pow", 'data-v="' + i + '" data-k=""', line("x"));
       if (pw.e && domain(pw.e) === "remote") {
         const r = this.stepOpts(pw.e, "cmd"), o = r.opts || [], cur = pw.v || "";
         h += o.length ? '<select class="inp sel opts" data-in="stv" data-v="' + key + '"><option value="">Choose its power button\u2026</option>' + (cur && !o.some((x) => x.v === cur) ? '<option selected value="' + esc(cur) + '">' + esc(pw.label || cur) + "</option>" : "") + o.map((x) => '<option value="' + esc(x.v) + '"' + (x.v === cur ? " selected" : "") + ">" + esc(x.l || x.v) + "</option>").join("") + "</select>"
           : r.loading ? hint("Reading its buttons\u2026") : '<input class="inp" data-in="stv" data-v="' + key + '" value="' + esc(cur) + '" placeholder="Power command, e.g. TV/Power">';
       }
     } else if (found) h += "<b>" + esc(nm(found)) + "</b>" + chip("tv-pow", 'data-v="' + i + '" data-k="found"', "Use for every source");
-    else h += chip("tv-pow", 'data-v="' + i + '" data-k="new"', line("plus") + "IR remote or button", true);
+    else h += chip("tv-pow", 'data-v="' + i + '" data-k="new"', line("plus") + "Choose any device\u2019s button", true);
     h += "</div>";
     const st = pw || found, ok = st && this.powerBtn(Object.assign({}, st, { t: "on" }));
     if (pw && ok && !this.irPlayer(pw.e)) h += '<div class="r"><span>Switched off by</span>' + this.offSel(pw, key, true) + "</div>";
@@ -5087,14 +5135,21 @@ class Ar4cDash extends HTMLElement {
     return h + "</div>";
   }
   // what switches a power button's device off again
+  // the button that switches a step's device off (off_btn in tv.py): [entity, code], maybe on another device
+  offOf(st) {
+    if (st.offE && !isBtn(st.offE)) return st.offV ? [st.offE, st.offV] : null;
+    return st.offE ? [st.offE, ""] : st.offV && st.e ? [st.e, st.offV] : null;
+  }
+  offName(o) { if (!o[1]) return this.name(o[0]); const [d, c] = this.irName({ v: o[1] }); return (d ? d + " \u00b7 " : "") + (c.indexOf("sir:") === 0 ? this.name(o[0]) + " \u00b7 " + c.split("|").pop() : c); }
   offSel(st, key, tv) {
-    const same = isBtn(st.e) ? st.e : st.v, set = isBtn(st.e) ? st.offE : st.offV, off = set || (tv && !st.keepOn ? same : ""), opt = (v, l) => '<option value="' + esc(v) + '"' + (v === (off || "") ? " selected" : "") + ">" + esc(l) + "</option>";
-    const codes = isBtn(st.e) || !st.e ? [] : ((this.stepOpts(st.e, "cmd") || {}).opts || []);
-    return '<select class="inp sel opts" data-in="stoff" data-v="' + key + '">' + opt("", "Nothing: it stays on") + opt(same, "The same button (on / off)") + (off && off !== same && !codes.some((o) => o.v === off) ? opt(off, isBtn(off) ? this.name(off) : off) : "") + codes.filter((o) => o.v !== same).map((o) => opt(o.v, o.l || o.v)).join("") + (isBtn(st.e) ? '<option value="__pick">Another button\u2026</option>' : "") + "</select>";
+    const own = isBtn(st.e) ? [st.e, ""] : [st.e, st.v || ""], o = this.offOf(st) || (tv && !st.keepOn && (isBtn(st.e) || st.v) ? own : null);
+    const same = o && o[0] === own[0] && o[1] === own[1], codes = isBtn(st.e) || !st.e ? [] : ((this.stepOpts(st.e, "cmd") || {}).opts || []).filter((x) => x.v !== st.v);
+    const here = o && !same && o[0] === st.e && codes.some((x) => x.v === o[1]), opt = (v, l, on) => '<option value="' + esc(v) + '"' + (on ? " selected" : "") + ">" + esc(l) + "</option>";
+    return '<select class="inp sel opts" data-in="stoff" data-v="' + key + '">' + opt("", "Nothing: it stays on", !o) + opt("__same", "The same button (on / off)", same) + (o && !same && !here ? opt("__other", this.offName(o), true) : "") + codes.map((x) => opt(x.v, x.l || x.v, here && x.v === o[1])).join("") + opt("__pick", "From another device\u2026") + "</select>";
   }
   // Setup: under a power button step: whose it is, when it's sent, what switches it off
   powerBtnHtml(rm, sc, k, key) {
-    const st = sc.steps[k], [sense] = this.tvSense(rm), role = this.tvRoles(sc, sc.steps, sense)[k], ir = this.irPlayer(st.e), same = isBtn(st.e) ? st.e : st.v, off = ir ? st.e : isBtn(st.e) ? st.offE : st.offV;
+    const st = sc.steps[k], [sense] = this.tvSense(rm), role = this.tvRoles(sc, sc.steps, sense)[k], ir = this.irPlayer(st.e), off = ir ? st.e : this.offOf(st);
     const seg = (r, l) => '<div class="' + (role === r ? "on" : "") + '" data-act="st-tv" data-v="' + key + '" data-k="' + r + '">' + l + "</div>";
     const left = (sc.exit || []).some((x, n) => (this.tvRoles(sc, sc.exit, sense)[n] === role && role === "tv") || (x.e === st.e && (x.v || "") === (st.v || "")));
     if (rm.tvPower && role === "tv" && this.roomPower(rm, sense)[1]) return '<div class="pwb"><div>Not needed any more: this room\u2019s TV is switched on by its own setting above, for every source.</div></div>';
@@ -5138,7 +5193,7 @@ class Ar4cDash extends HTMLElement {
     ex.forEach((st, i) => { const go = st.t !== "press" || this.exitOn(st, "tv"); if (go && exr[i] === "tv") tvOff = true; h += row(go, this.stepText(st)[0], go ? "leaving step" : "changing source only", go ? ++n : 0); });
     const seen = [], dev = (e) => this.powerDevs({ sources: [sc] }).filter((x) => x.e === e)[0] || { e, keep: false };
     steps.forEach((st, i) => {
-      const off = isBtn(st.e) ? st.offE : domain(st.e || "") === "remote" ? st.offV : null, id = off ? "b" + st.e + off : st.e;
+      const off = isBtn(st.e) || domain(st.e || "") === "remote" ? this.offOf(st) : null, id = off ? "b" + off.join("|") : st.e;
       if (!st.e || seen.indexOf(id) >= 0 || /^(scene|script)\./.test(st.e) || ["on", "input", "source", "app", "press", "cmd"].indexOf(st.t) < 0) return;
       if (!off && (isBtn(st.e) || domain(st.e) === "remote")) return;
       seen.push(id);
@@ -5146,7 +5201,7 @@ class Ar4cDash extends HTMLElement {
       if (!off && byIr && tvs.indexOf(st.e) >= 0) return; // the TV goes off by its button, not over the network
       const go = this.powerOn(rm, dev(st.e), "tv", sc);
       if (go && (roles[i] === "tv" || st.e === sense)) tvOff = true;
-      h += row(go, off ? "Sending " + (isBtn(off) ? this.name(off) : this.irName({ v: off }).join(" ").trim()) : "Turning off " + this.name(st.e), go ? (roles[i] === "tv" && sense ? "if the TV is on" : "") : "stays on", go ? ++n : 0);
+      h += row(go, off ? "Sending " + this.offName(off) : "Turning off " + this.name(st.e), go ? (roles[i] === "tv" && sense ? "if the TV is on" : "") : "stays on", go ? ++n : 0);
     });
     [sc.player, sc.volume].forEach((e) => { if (!e || seen.indexOf(e) >= 0 || (byIr && tvs.indexOf(e) >= 0)) return; seen.push(e); const go = this.powerOn(rm, dev(e), "tv", sc); if (go && e === sense) tvOff = true; h += row(go, "Turning off " + this.name(e), go ? "" : "stays on", go ? ++n : 0); });
     if (!tvOff && Object.keys(roles).some((k) => roles[k] === "tv")) h += '<div class="warnt" style="padding:6px 2px 0">Nothing here switches the TV itself off. Set its \u201cSwitched off by\u201d.</div>';
@@ -5193,7 +5248,7 @@ class Ar4cDash extends HTMLElement {
       (sc.steps || []).forEach((st) => {
         if (!st || !st.e || (["on", "input", "source", "app"].indexOf(st.t) < 0 && !st.offE && !st.offV) || /^(scene|script)\./.test(st.e)) return;
         if (/^(input_)?button\./.test(st.e) && !st.offE) return;
-        if (/^remote\./.test(st.e) && st.t !== "on" && !st.offV) return;
+        if (/^remote\./.test(st.e) && st.t !== "on" && !this.offOf(st)) return;
         add(st.e, nm, st.off === false);
       });
       [sc.player, sc.volume].forEach((e) => e && add(e, nm, false));
@@ -5276,7 +5331,49 @@ class Ar4cDash extends HTMLElement {
     return this._hass.callWS({ type: "ar_4c_dash/logo", op: "list" }).then((r) => { this.logos = (r && r.logos) || []; this._render(true); }).catch(() => {});
   }
   pickHtml() {
-    return '<div class="pick"><div class="shh"><b>Add</b><div class="ib" data-act="p-done">' + line("x") + '</div></div><div style="padding:0 12px 8px"><input class="inp" data-in="q" placeholder="Search" value="' + esc(this.pickQ || "") + '"></div><div class="shb pres">' + this.pickList() + "</div></div>";
+    return '<div class="pick"><div class="shh"><b>' + (this.codeFor() ? "Choose a button" : "Add") + '</b><div class="ib" data-act="p-done">' + line("x") + '</div></div><div style="padding:0 12px 8px"><input class="inp" data-in="q" placeholder="Search" value="' + esc(this.pickQ || "") + '"></div><div class="shb pres">' + this.pickList() + "</div></div>";
+  }
+  // what the open picker is for: "k" a remote / keypad / volume button, "on" / "off" a power
+  // button, "cmd" a step that sends a code, or "" (it picks an entity)
+  codeFor() {
+    const w = (this.pick || "").split(":"), f = w[3] || "";
+    if (w[0] !== "w") return "";
+    if (/^k/.test(f)) return "k";
+    if (/^o\d+$/.test(f)) return "off";
+    if (w[2] === "tv") return f === "0" ? "on" : "";
+    if (!/^\d+$/.test(f)) return "";
+    const st = this.stepAt(w[1] + ":" + w[2] + ":" + f) || {};
+    return st.t === "on" ? "on" : ["cmd", "press", "input"].indexOf(st.t) >= 0 ? "cmd" : "";
+  }
+  // a code as a step has it: [remote, code], or null: it can't be used for this
+  codeStep(o, kind) {
+    if (isBtn(o.c)) return [o.c, ""];
+    if (o.r && o.v) return [o.r, o.v];
+    return kind !== "on" && /^sir:/.test(o.c) ? [o.e, o.c] : null;
+  }
+  // a code as a remote's button has it: it says by itself what to do, whichever device the remote is
+  codeKey(o, rem) {
+    if (rem && rem.dev && o.d === rem.dev) return o.c;
+    if (/^arir:/.test(o.d)) return o.v;
+    return o.g === "Learned on the remote" ? "ir:" + o.r + "|" + o.d + "|" + o.c : o.c;
+  }
+  codeList(kind, q, seen) {
+    const r = this.stepOpts("manual.all", "ir"), all = r.opts.map((o, i) => [o, i]).filter((x) => x[0].d && x[0].c && (kind === "k" || this.codeStep(x[0], kind)));
+    if (r.loading) return '<div class="hint" style="text-align:left">Reading your devices and learned buttons\u2026</div>';
+    all.forEach((x) => seen.push(x[0].c));
+    const sec = (x) => '<div class="lbl" style="padding:12px 4px 4px">' + esc(x) + "</div>", chip = (x, l) => '<div class="chip" data-act="p-code" data-v="' + x[1] + '">' + esc(l) + "</div>";
+    if (q) {
+      // every word, in the device's or the button's name: "dstv up"
+      const ws = q.split(/\s+/).filter(Boolean), hit = all.filter((x) => { const n = (x[0].dl + " " + x[0].cl + " " + x[0].g).toLowerCase(); return ws.every((y) => n.indexOf(y) >= 0); });
+      const rank = (x) => { const c = x[0].cl.toLowerCase(); return ws.some((y, n) => c === ws.slice(n).join(" ")) ? 0 : ws.some((y) => c.indexOf(y) === 0) ? 1 : 2; };
+      hit.sort((x, y) => rank(x) - rank(y)); // the button of that very name first
+      return hit.slice(0, 120).map((x) => '<div class="rm" data-act="p-code" data-v="' + x[1] + '"><b>' + esc(x[0].cl) + "</b><small>" + esc(x[0].dl) + "</small></div>").join("");
+    }
+    const devs = this.irDevs(all.map((x) => x[0]));
+    return devs.map((d) => d.group).filter((g, n, a) => a.indexOf(g) === n).map((g) => sec(g) + devs.filter((d) => d.group === g).map((d) => {
+      const open = this.pickDev === d.d;
+      return '<div class="rm" data-act="p-open" data-v="' + esc(d.d) + '" aria-expanded="' + open + '"><b>' + esc(d.name) + "</b><small>" + d.n + (d.n === 1 ? " button" : " buttons") + "</small></div>" + (open ? '<div class="pkb wrapc" style="justify-content:flex-start">' + all.filter((x) => x[0].d === d.d).map((x) => chip(x, x[0].cl)).join("") + "</div>" : "");
+    }).join("")).join("");
   }
   pickList() {
     const w = this.pick.split(":"), k = w[1];
@@ -5316,15 +5413,24 @@ class Ar4cDash extends HTMLElement {
     let h = cSw && this.pickSw ? '<div class="pmode"><div class="chip" data-act="p-sw" data-v="0">' + line("chevl") + 'Aircons</div><span class="hint">Switches &amp; fans for Comfort</span></div>' : "";
     if (rem) {
       // a remote can be any device with buttons, not only a remote / media player entity
-      const r = this.stepOpts("manual.all", "ir"), devs = this.irDevs(r.opts), used = devs.map((x) => x.e), row = (d, n, s) => '<div class="rm" data-act="p-dev" data-v="' + esc(d) + '"><b>' + esc(n) + "</b><small>" + esc(s) + "</small></div>";
-      const sec = (x) => '<div class="lbl" style="padding:12px 4px 4px">' + esc(x) + "</div>", hit = devs.filter((x) => !q || x.name.toLowerCase().indexOf(q) >= 0);
+      const r = this.stepOpts("manual.all", "ir"), devs = this.irDevs(r.opts), used = devs.filter((x) => NOT_REMOTE.indexOf(x.group) < 0).map((x) => x.e), row = (d, n, s) => '<div class="rm" data-act="p-dev" data-v="' + esc(d) + '"><b>' + esc(n) + "</b><small>" + esc(s) + "</small></div>";
+      const sec = (x) => '<div class="lbl" style="padding:12px 4px 4px">' + esc(x) + "</div>"; let hit = devs.filter((x) => !q || x.name.toLowerCase().indexOf(q) >= 0);
       if (!q) h += row("", "Pick each button myself", "Any button, script, scene or switch");
       if (r.loading) h += '<div class="hint" style="text-align:left">Reading your devices\u2026</div>';
+      hit = hit.filter((x) => NOT_REMOTE.indexOf(x.group) < 0);
       hit.map((x) => x.group).filter((x, n, a) => a.indexOf(x) === n).forEach((g) => (h += sec(g) + hit.filter((x) => x.group === g).map((x) => row(x.d, x.name, x.n + (x.n === 1 ? " button" : " buttons"))).join("")));
       for (let n = ids.length - 1; n >= 0; n--) if (domain(ids[n]) === "media_player" && used.indexOf(ids[n]) >= 0) ids.splice(n, 1); // already listed as a device
       ids.sort((a, b) => (domain(b) === "remote") - (domain(a) === "remote"));
       if (ids.length) h += sec("Remotes and media players");
       if (!ids.length && (hit.length || !q)) return h;
+    }
+    const cf = this.codeFor();
+    if (cf) {
+      // any code of any device first, then what isn't listed under a device
+      const seen = [], c = this.codeList(cf, q.trim(), seen); h += c;
+      for (let n = ids.length - 1; n >= 0; n--) if (seen.indexOf(ids[n]) >= 0) ids.splice(n, 1);
+      if (c && !ids.length) return h;
+      if (ids.length) h += '<div class="lbl" style="padding:12px 4px 4px">' + (cf === "k" ? "Buttons, scripts and scenes" : cf === "off" ? "Buttons" : "Devices") + "</div>";
     }
     ids.slice(0, 200).forEach((e) => (h += '<div class="rm" data-act="p-add" data-e="' + esc(e) + '"><b>' + esc(this.name(e)) + "</b><small>" + (irB(e) ? "Learned in IR Builder \u00b7 " : "") + esc(e) + "</small></div>"));
     if (!ids.length) h += '<div class="empty">Nothing ' + (q ? "matches" : "left to add") + ".</div>";
@@ -6357,6 +6463,7 @@ class Ar4cDash extends HTMLElement {
       case "wnum": this.numKey(v); return;
       case "wpad": this.npad = this.npad === v ? null : v; this.nk = ""; break;
       case "w-pad": { const sc = this.srcAt(v); if (t.getAttribute("data-k") === "off") sc.keypad = false; else delete sc.keypad; this.dirty = true; break; }
+      case "w-btns": this.btnsOpen = this.btnsOpen === v ? null : v; break;
       case "w-pads": this.padsOpen = this.padsOpen === v ? null : v; break;
       case "wmute": this._hass.callWS({ type: "ar_4c_dash/watch", action: "mute", room: this.wTarget(this.wv && this.wv.src).room, src: this.wTarget(this.wv && this.wv.src).src || undefined, home: this.homeId() }).then(() => this._toast("Mute")).catch((er) => this._toast((er && er.message) || "That didn't work")); return;
       case "stab": this.setTab = v; if (v === "setup") { this._sopt = null; this.haUsers = null; this._usersAsked = false; this.draftStart(); } break;
@@ -6364,11 +6471,31 @@ class Ar4cDash extends HTMLElement {
       case "ir-type": { const T = this._irType || (this._irType = {}); T[v] = !T[v]; break; }
       case "w-volby": this.srcAt(v).volBy = t.getAttribute("data-k"); this.dirty = true; break;
       case "ir-clr": { const s1 = this.srcAt(v), rm = v.split(":")[2] === "v" ? s1.volir : s1.remote; if (rm && rm.keys) delete rm.keys[t.getAttribute("data-k")]; this.dirty = true; break; }
+      case "p-open": this.pickDev = this.pickDev === v ? null : v; break;
+      case "p-code": {
+        const w = this.pick.split(":"), kind = this.codeFor(), o = this.stepOpts("manual.all", "ir").opts[Number(v)], f = w[3]; if (!o) break;
+        if (kind === "k") this.setKey(this.srcAt(w[1] + ":" + w[2]), f.slice(1), o);
+        else {
+          const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.replace(/^o/, "")), c = this.codeStep(o, kind); if (!c) break;
+          if (kind === "off") this.setOff(st, c);
+          else {
+            const same = !st.keepOn && (!this.offOf(st) || (st.offE || "") === (isBtn(st.e) ? st.e : "") && (!st.offV || st.offV === st.v)); // off was the same button, or not chosen
+            if (st.e !== c[0] || (st.v || "") !== c[1]) ["v", "via", "label", "_typed"].concat(same || w[2] !== "tv" ? ["offE", "offV"] : [], w[2] === "tv" ? [] : ["tv"]).forEach((x) => delete st[x]);
+            // an off button on its own remote stays that one's
+            if (w[2] === "tv" && !same && st.offV && !st.offE && st.e !== c[0]) st.offE = st.e;
+            st.e = c[0];
+            if (c[1]) { st.v = c[1]; const l = o.l || (o.dl ? o.dl + " \u00b7 " + o.cl : o.cl); if (l !== o.v) st.label = l; if (st.t === "press") st.t = "cmd"; }
+            else if (st.t === "cmd") st.t = "press";
+            if (w[2] === "tv" && same) this.setOff(st, c);
+          }
+        }
+        this.pick = null; this.dirty = true; break;
+      }
       case "p-dev": {
         // the remote is a device (or "": every button picked by hand)
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), o = this.stepOpts("manual.all", "ir").opts.filter((x) => x.d === v)[0];
         const own = "manual." + String(sc.id).toLowerCase().replace(/[^a-z0-9_]/g, "_");
-        sc.remote = v && o ? { e: o.e || own, kind: "ir", dev: v, name: o.dl || o.d } : { e: own, kind: "ir", name: "Picked by hand" };
+        sc.remote = v && o ? { e: (o.rd ? o.r : o.e) || own, kind: "ir", dev: o.rd || v, name: o.dl || o.d } : { e: own, kind: "ir", name: "Picked by hand" };
         this.pick = null; this.dirty = true; break;
       }
       case "menu": this._haMenu(); return;
@@ -6378,7 +6505,7 @@ class Ar4cDash extends HTMLElement {
       case "s-del": { const i = Number(v); if (this.delArm !== i) { this.delArm = i; break; } this.draft.rooms.splice(i, 1); this.delArm = null; this.sOpen = null; this.dirty = true; break; }
       case "s-mv": { const i = Number(v), j = i + Number(t.getAttribute("data-d")); const a = this.draft.rooms; [a[i], a[j]] = [a[j], a[i]]; this.sOpen = j; this.dirty = true; break; }
       case "s-rm": { this.pick = t.getAttribute("data-w"); const w = this.pick.split(":"); if (w[1] === "weather") delete this.draft.weather; else this.pickArr(true).splice(Number(v), 1); this.pick = null; this.dirty = true; break; }
-      case "s-pick": this.pick = t.getAttribute("data-w"); this.pickQ = ""; this.pickSw = false; break;
+      case "s-pick": this.pick = t.getAttribute("data-w"); this.pickDev = null; this.pickQ = ""; this.pickSw = false; break;
       case "p-sw": this.pickSw = v === "1"; this.pickQ = ""; break;
       case "p-add": if (this.pick.indexOf("t:") === 0) { 
         // a plug's switch only says the plug has power: its power sensor is what's wanted
@@ -6391,8 +6518,8 @@ class Ar4cDash extends HTMLElement {
         const w = this.pick.split(":"), sc = this.srcAt(w[1] + ":" + w[2]), f = w[3];
         if (f === "remote") sc.remote = { e, kind: this.irKind(e) ? "ir" : (sc.remote && sc.remote.kind) || "appletv" };
         else if (f === "player" || f === "volume") sc[f] = e;
-        else if (f.charAt(0) === "k") { const rm = VOL_KEYS.some((x) => x[0] === f.slice(1)) ? (sc.volir = this.volRem(sc)) : sc.remote; if (rm) { (rm.keys = rm.keys || {})[f.slice(1)] = e; rm.kind = "ir"; } }
-        else if (/^o\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.offE = e; }
+        else if (f.charAt(0) === "k") this.setKey(sc, f.slice(1), { c: e });
+        else if (/^o\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) this.setOff(st, [e, ""]); }
         else if (/^c\d+$/.test(f)) { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f.slice(1)); if (st) st.chk = e; }
         else { const st = this.stepAt(w[1] + ":" + w[2] + ":" + f); if (st.e !== e) { ["v", "via", "label", "_typed", "offE", "offV", "tv"].forEach((x) => delete st[x]); if (w[2] === "tv" && isBtn(e)) st.offE = e; } st.e = e; }
         this.pick = null; this.dirty = true; break;
@@ -6415,7 +6542,7 @@ class Ar4cDash extends HTMLElement {
         const rm = this.draft.rooms[Number(v)], k = t.getAttribute("data-k");
         if (!k) delete rm.tvPower;
         else if (k === "found") { const f = this.roomPower(rm, this.tvSense(rm)[0])[0]; if (f) { delete f.tv; rm.tvPower = f; if (!f.offE && !f.offV && !this.irPlayer(f.e) && !(rm.sources || []).some((sc) => { const r = this.tvRoles(sc, sc.exit || [], null); return Object.keys(r).some((x) => r[x] === "tv"); })) { if (isBtn(f.e)) f.offE = f.e; else f.offV = f.v; } } }
-        else { rm.tvPower = { t: "on" }; this.pick = "w:" + v + ":tv:0"; this.pickQ = ""; }
+        else { rm.tvPower = { t: "on" }; this.pick = "w:" + v + ":tv:0"; this.pickQ = ""; this.pickDev = null; }
         this.dirty = true; break;
       }
       case "tv-disc": { const rm = this.draft.rooms[Number(v)]; if (t.getAttribute("data-k")) rm.tvDiscrete = true; else delete rm.tvDiscrete; this.dirty = true; break; }
