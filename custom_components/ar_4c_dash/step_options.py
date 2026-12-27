@@ -190,6 +190,7 @@ async def learned_codes(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
 # ---- AR Smart IR Builder: devices built from learned buttons (a DSTV, a TV...).
 # It keeps them in its config entries and sends a button by device and command name.
 BUILDER = "ar_smart_ir_builder"
+ALL = "manual.all"  # no device: everything there is
 BUILT = "arir:"  # a built device's id here: "arir:<entry id>|<device key>"
 
 
@@ -227,7 +228,7 @@ def nice(c: str) -> str:
 
 
 def _built_opts(devs: list[dict[str, Any]]) -> list[dict[str, str]]:
-    return [{"v": f"{b['id']}|{c}", "l": f"{b['name']} · {nice(c)}", "d": b["id"], "c": c, "dl": b["name"], "cl": nice(c), "g": "AR Smart IR Builder"} for b in devs for c in b["cmds"]]
+    return [{"v": f"{b['id']}|{c}", "l": f"{b['name']} · {nice(c)}", "d": b["id"], "c": c, "dl": b["name"], "cl": nice(c), "g": "AR Smart IR Builder", "r": b.get("remote") or ""} for b in devs for c in b["cmds"]]
 
 
 # ---- anything else in Home Assistant a dash button can use. An option's "c" says by
@@ -235,8 +236,12 @@ def _built_opts(devs: list[dict[str, Any]]) -> list[dict[str, str]]:
 #   button.x / script.x ...          press / run it
 #   "mp:<media player>|<action>"     something a media player can do
 #   "sir:<media player>|<command>"   a code in a SmartIR-style code set
+#   "ir:<remote>|<device>|<command>" a code learned on a blaster (any of them), or with no
+#                                    device a key of an Android TV / Apple TV / Roku remote
+#   "arir:<entry>|<device>|<cmd>"    a button of a device made in AR Smart IR Builder
+# A code's "r" and "v" are the same for a Watch step: the remote, and what it's sent.
 HA_PRESS = ("button", "input_button", "script", "scene", "switch", "input_boolean")
-MP, SIR = "mp:", "sir:"
+MP, SIR, IRC = "mp:", "sir:", "ir:"
 #: media player action -> (name, the MediaPlayerEntityFeature bits it needs)
 MP_ACTIONS: dict[str, tuple[str, int]] = {
     "play_pause": ("Play / pause", 16384 | 1), "stop": ("Stop", 4096), "next": ("Next", 32), "previous": ("Previous", 16),
@@ -355,10 +360,27 @@ def _ha_devices(hass: HomeAssistant) -> list[dict[str, str]]:
     return out
 
 
-async def ir_codes(hass: HomeAssistant, e: str) -> tuple[list[dict[str, str]], str]:
+async def _elsewhere(hass: HomeAssistant, e: str) -> list[dict[str, str]]:
+    """The codes learned on every other blaster, and the keys of streaming remotes."""
+    out: list[dict[str, str]] = []
+    for st in sorted(hass.states.async_all("remote"), key=lambda s: s.entity_id):
+        r = st.entity_id
+        if r == e:
+            continue
+        name, plat = st.attributes.get("friendly_name") or r, platform(hass, r)
+        if plat in REMOTE_KEYS:
+            out += [{"d": f"{IRC}{r}|", "c": f"{IRC}{r}||{v}", "dl": name, "cl": label, "g": "Streaming remotes", "e": r, "r": r, "v": v} for v, label in REMOTE_KEYS[plat]]
+        else:
+            out += [{"d": f"{IRC}{r}|{o['d']}", "c": f"{IRC}{r}|{o['d']}|{o['c']}", "dl": o["d"], "cl": o["c"], "g": "Learned on " + name, "e": r, "r": r, "v": o["v"], "rd": o["d"]}
+                    for o in await learned_codes(hass, r) if "|" not in o["d"]]
+    return out
+
+
+async def ir_codes(hass: HomeAssistant, e: str, others: bool = False) -> tuple[list[dict[str, str]], str]:
     """Everything the dash's remote buttons can send: the IR Builder's devices, codes
     learned on the remote itself, pre-built code sets, any device with buttons, and what
-    the picked media player can do. And the device that's meant when none is chosen."""
+    the picked media player can do. And the device that's meant when none is chosen.
+    others: the codes on every other blaster and streaming remote too."""
     reg = er.async_get(hass)
     mine, all_built = built_of(hass, e), built(hass)
     all_built.sort(key=lambda b: (b["id"] != mine, b["remote"] != e, b["name"].lower()))
@@ -368,7 +390,8 @@ async def ir_codes(hass: HomeAssistant, e: str) -> tuple[list[dict[str, str]], s
         o["e"] = reg.async_get_entity_id("media_player", BUILDER, f"{entry}_{key}_media_player") or ""
     own = await learned_codes(hass, e) if e.startswith("remote.") else []
     for o in own:
-        o["g"] = "Learned on the remote"
+        o["g"], o["r"] = "Learned on the remote", e
+    far = await _elsewhere(hass, e) if others else []
     sets, devs = _code_players(hass), _ha_devices(hass)
     acts: list[dict[str, str]] = []
     if e.startswith("media_player.") and not mine and not any(o["e"] == e for o in sets):
@@ -385,7 +408,13 @@ async def ir_codes(hass: HomeAssistant, e: str) -> tuple[list[dict[str, str]], s
         auto = SIR + e if any(o["e"] == e for o in sets) else here or (MP + e if acts else "")
     else:
         auto = ""
-    return opts + own + sets + acts + devs, auto
+    if e == ALL:  # Setup's list of everything: what every media player can do too
+        for st in sorted(hass.states.async_all("media_player"), key=lambda s: s.entity_id):
+            p = st.entity_id
+            if platform(hass, p) != BUILDER and not any(o["e"] == p for o in sets):
+                acts += [{"d": MP + p, "c": c, "dl": st.attributes.get("friendly_name") or p, "cl": label, "g": "Media players", "e": p} for c, label in _player_acts(hass, p) if "|source:" not in c]
+    keys = [o for o in far if o["g"] == "Streaming remotes"]
+    return opts + own + [o for o in far if o["g"] != "Streaming remotes"] + sets + acts + devs + keys, auto
 
 
 async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
@@ -397,7 +426,7 @@ async def options(hass: HomeAssistant, e: str, kind: str) -> dict[str, Any]:
     name = (attrs.get("friendly_name") if st else None) or e
 
     if kind == "ir":
-        codes, auto = await ir_codes(hass, e)
+        codes, auto = await ir_codes(hass, e, True)
         return {"opts": codes, "auto": auto, "note": "", "live": True}
 
     mine = built_of(hass, e)

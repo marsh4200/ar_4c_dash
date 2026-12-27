@@ -275,6 +275,18 @@ def _own(hass: Any, src: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def off_btn(st: dict[str, Any]) -> tuple[str, str, str | None] | None:
+    """The button that switches a step's device off again: (how, entity, code). It can be on
+    another device or blaster than the one that switches it on: offE, with offV its code."""
+    e, v = ent(st.get("offE")), st.get("offV")
+    v = v if isinstance(v, str) and v else None
+    if e and dom(e) not in BUTTONS:
+        return ("cmd", e, v) if v else None
+    if e:
+        return ("press", e, None)
+    return ("cmd", st["e"], v) if v and ent(st.get("e")) else None
+
+
 def _as_power(st: dict[str, Any]) -> dict[str, Any]:
     return {**{k: st[k] for k in ("e", "v", "label", "offE", "offV", "keepOn") if st.get(k)}, "t": "on", "tv": True}
 
